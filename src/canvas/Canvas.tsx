@@ -73,10 +73,12 @@ export function Canvas({
   const menuRef = useRef<MenuState>(null)
   const [pan, setPan] = useState({ x: 80, y: 60 })
   const [spaceHeld, setSpaceHeld] = useState(false)
+  const [optionHeld, setOptionHeld] = useState(false)
   const [isPanning, setIsPanning] = useState(false)
   const [menu, setMenu] = useState<MenuState>(null)
   const [undoToast, setUndoToast] = useState<UndoToastState | null>(null)
   const spaceHeldRef = useRef(false)
+  const optionHeldRef = useRef(false)
   const panRef = useRef(pan)
   const scaleRef = useRef(scale)
   const drag = useRef<{
@@ -123,7 +125,16 @@ export function Canvas({
   )
 
   useEffect(() => {
+    const setOption = (held: boolean) => {
+      optionHeldRef.current = held
+      setOptionHeld(held)
+    }
+
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Alt' || e.code === 'AltLeft' || e.code === 'AltRight') {
+        setOption(true)
+      }
+
       if (isTypingTarget(e.target)) return
 
       const mod = e.metaKey || e.ctrlKey
@@ -160,22 +171,36 @@ export function Canvas({
     }
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Alt' || e.code === 'AltLeft' || e.code === 'AltRight') {
+        setOption(false)
+      }
       if (e.code !== 'Space' && e.key !== ' ') return
       spaceHeldRef.current = false
       setSpaceHeld(false)
     }
 
+    const syncOptionFromEvent = (e: KeyboardEvent | MouseEvent) => {
+      if (e.altKey !== optionHeldRef.current) setOption(e.altKey)
+    }
+
     const onBlur = () => {
       spaceHeldRef.current = false
       setSpaceHeld(false)
+      setOption(false)
     }
 
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('keydown', syncOptionFromEvent)
+    window.addEventListener('keyup', syncOptionFromEvent)
+    window.addEventListener('mousemove', syncOptionFromEvent)
     window.addEventListener('blur', onBlur)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('keydown', syncOptionFromEvent)
+      window.removeEventListener('keyup', syncOptionFromEvent)
+      window.removeEventListener('mousemove', syncOptionFromEvent)
       window.removeEventListener('blur', onBlur)
     }
   }, [zoomAt, zoomByFactor])
@@ -248,11 +273,13 @@ export function Canvas({
     }
   }
 
-  const modeClass = isPanning
-    ? 'is-panning'
-    : spaceHeld
-      ? 'is-pan-ready'
-      : ''
+  const modeClass = [
+    isPanning ? 'is-panning' : '',
+    !isPanning && spaceHeld ? 'is-pan-ready' : '',
+    optionHeld ? 'is-inspecting' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   const menuScreen =
     menu?.kind === 'screen'
@@ -268,6 +295,13 @@ export function Canvas({
               menuScreen?.statusBar === false
                 ? 'Show status bar'
                 : 'Hide status bar',
+          },
+          {
+            id: 'toggle-home-indicator',
+            label:
+              menuScreen?.homeIndicator === false
+                ? 'Show home indicator'
+                : 'Hide home indicator',
           },
           { id: 'delete', label: 'Delete screen', danger: true },
         ]
@@ -317,6 +351,15 @@ export function Canvas({
             op: 'updateScreen',
             screenId: current.screenId,
             props: { statusBar: next },
+          })
+          return
+        }
+        if (action === 'toggle-home-indicator') {
+          const next = screen.homeIndicator === false
+          await mutate({
+            op: 'updateScreen',
+            screenId: current.screenId,
+            props: { homeIndicator: next },
           })
           return
         }
@@ -404,6 +447,7 @@ export function Canvas({
             screen={screen}
             scene={scene}
             selection={selection}
+            inspectMode={optionHeld}
             onSelectScreen={(screenId) => onSelect({ kind: 'screen', screenId })}
             onSelectElement={(screenId, elementId) =>
               onSelect({ kind: 'element', screenId, elementId })

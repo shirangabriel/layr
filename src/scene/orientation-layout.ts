@@ -1,4 +1,9 @@
-import { frameForDevice, getDevice, inferDeviceId } from './devices'
+import {
+  deviceHasHomeIndicator,
+  frameForDevice,
+  getDevice,
+  inferDeviceId,
+} from './devices'
 import type { MobileScreen, UIElement } from './types'
 
 /**
@@ -25,6 +30,16 @@ export function deriveLandscapeElements(
 
 export function screenShowsStatusBar(screen: Pick<MobileScreen, 'statusBar'>): boolean {
   return screen.statusBar !== false
+}
+
+export function screenShowsHomeIndicator(
+  screen: Pick<MobileScreen, 'homeIndicator' | 'deviceId' | 'width' | 'height' | 'orientation'>,
+): boolean {
+  if (screen.homeIndicator === false) return false
+  const deviceId =
+    screen.deviceId ??
+    inferDeviceId(screen.width, screen.height, screen.orientation)
+  return deviceHasHomeIndicator(deviceId)
 }
 
 export function resolveDeviceId(screen: MobileScreen): string {

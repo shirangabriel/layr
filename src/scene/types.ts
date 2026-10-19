@@ -84,6 +84,12 @@ export interface MobileScreen {
    * Hide only when the user explicitly asks (immersive / media / games).
    */
   statusBar?: boolean
+  /**
+   * Bottom home indicator / gesture bar. Defaults to true when omitted.
+   * Hidden automatically on devices without one (e.g. iPhone SE).
+   * Hide only when the user explicitly asks (immersive / media / games).
+   */
+  homeIndicator?: boolean
   /** Portrait (default) layout elements */
   elements: UIElement[]
   /**
@@ -95,6 +101,8 @@ export interface MobileScreen {
 
 /** Device status bar height inside mockup frames (logical px). */
 export const STATUS_BAR_HEIGHT = 54
+/** Bottom home-indicator / gesture-bar chrome height (logical px). */
+export const HOME_INDICATOR_HEIGHT = 34
 /** Comfortable bottom inset for primary CTAs (home indicator). */
 export const SAFE_BOTTOM = 34
 

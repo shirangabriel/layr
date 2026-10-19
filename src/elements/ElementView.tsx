@@ -41,6 +41,7 @@ export function ElementView({
       element.color === '#9A9AA0'
     return (
       <div
+        data-el-id={element.id}
         className={`el el-label ${ring ?? ''}`}
         style={{
           left: element.x,
@@ -68,6 +69,7 @@ export function ElementView({
     return (
       <button
         type="button"
+        data-el-id={element.id}
         className={`el el-button ${ring ?? ''}`}
         style={{
           left: element.x,
@@ -96,6 +98,7 @@ export function ElementView({
   if (element.type === 'image') {
     return (
       <div
+        data-el-id={element.id}
         className={`el el-image ${ring ?? ''} ${element.src ? '' : 'el-image-placeholder'}`}
         style={{
           left: element.x,
@@ -130,6 +133,7 @@ export function ElementView({
 
   return (
     <div
+      data-el-id={element.id}
       className={`el el-textfield ${ring ?? ''}`}
       style={{
         left: element.x,

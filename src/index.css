@@ -9,6 +9,9 @@
   --chrome-text: #1a1a1c;
   --chrome-muted: #6b6b70;
   --selection: #2f6fed;
+  --inspect: #f24822;
+  --inspect-label-bg: #f24822;
+  --inspect-label-fg: #fff;
   --screen-shadow: 0 18px 50px rgba(0, 0, 0, 0.18);
   --empty-text: #4a4a4e;
   color-scheme: light;
@@ -1208,9 +1211,18 @@ button {
 }
 
 .canvas-viewport.is-pan-ready .screen-insert,
-.canvas-viewport.is-panning .screen-insert {
+.canvas-viewport.is-panning .screen-insert,
+.canvas-viewport.is-inspecting .screen-insert {
   opacity: 0 !important;
   pointer-events: none !important;
+}
+
+.canvas-viewport.is-inspecting {
+  cursor: crosshair;
+}
+
+.canvas-viewport.is-inspecting .el {
+  cursor: crosshair;
 }
 
 .screen-insert-icon {
@@ -1385,6 +1397,46 @@ button {
   box-sizing: border-box;
 }
 
+/* —— Home indicator / gesture bar (bottom chrome) —— */
+.device-home-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+  pointer-events: none;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.device-home-indicator-pill {
+  display: block;
+  width: 134px;
+  height: 5px;
+  border-radius: 100px;
+  background: #000;
+  opacity: 0.22;
+}
+
+.device-home-indicator.is-android .device-home-indicator-pill {
+  width: 108px;
+  height: 4px;
+  opacity: 0.28;
+}
+
+.device-home-indicator.is-light .device-home-indicator-pill {
+  background: #fff;
+  opacity: 0.55;
+}
+
+.device-home-indicator.is-android.is-light .device-home-indicator-pill {
+  opacity: 0.6;
+}
+
 .device-status-bar.is-apple {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -1468,6 +1520,117 @@ button {
 
 .el.element-selected {
   outline-color: var(--selection);
+}
+
+/* —— Inspect mode (Option / Alt) —— */
+.inspect-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+  overflow: visible;
+}
+
+.inspect-outline {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid var(--inspect);
+  pointer-events: none;
+}
+
+.inspect-outline-origin {
+  background: color-mix(in srgb, var(--inspect) 8%, transparent);
+}
+
+.inspect-outline-target {
+  background: color-mix(in srgb, var(--inspect) 12%, transparent);
+}
+
+.inspect-guide {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.inspect-line {
+  position: absolute;
+  background: var(--inspect);
+}
+
+.inspect-line-h {
+  height: 1px;
+  transform: translateY(-0.5px);
+}
+
+.inspect-line-h::before,
+.inspect-line-h::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 1px;
+  height: 7px;
+  background: var(--inspect);
+  transform: translateY(-50%);
+}
+
+.inspect-line-h::before {
+  left: 0;
+}
+
+.inspect-line-h::after {
+  right: 0;
+}
+
+.inspect-line-v {
+  width: 1px;
+  transform: translateX(-0.5px);
+}
+
+.inspect-line-v::before,
+.inspect-line-v::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 7px;
+  height: 1px;
+  background: var(--inspect);
+  transform: translateX(-50%);
+}
+
+.inspect-line-v::before {
+  top: 0;
+}
+
+.inspect-line-v::after {
+  bottom: 0;
+}
+
+.inspect-label,
+.inspect-size {
+  position: absolute;
+  z-index: 1;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--inspect-label-bg);
+  color: var(--inspect-label-fg);
+  font-family: 'Sora', sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+.inspect-size {
+  transform: translate(-50%, -100%);
+  margin-top: -4px;
+}
+
+.mobile-screen.is-inspecting .el.element-selected {
+  outline-color: transparent;
 }
 
 .el-label {

@@ -35,17 +35,18 @@ Set `"deviceId"` on every new screen. Portrait/landscape frames come from that p
 When **adding a screen**, always:
 
 1. Set `"statusBar": true` (device status bar is rendered by the app).
-2. Set `"deviceId"` (default `iphone-14` unless the user names another device).
-3. Keep content **below** the status bar — first interactive/content `y >= 58` (status bar is `54px`). Scale insets with device height when far from 844.
-4. Keep primary CTAs above the home-indicator zone — bottom padding ≈ `34px` (`SAFE_BOTTOM`), so CTA `y + height <= height - 24`.
-5. Author **both** layouts for the chosen device size:
+2. Set `"homeIndicator": true` (iOS swipe-up bar / Android gesture hint — rendered by the app; auto-hidden on iPhone SE).
+3. Set `"deviceId"` (default `iphone-14` unless the user names another device).
+4. Keep content **below** the status bar — first interactive/content `y >= 58` (status bar is `54px`). Scale insets with device height when far from 844.
+5. Keep primary CTAs above the home-indicator zone — bottom padding ≈ `34px` (`SAFE_BOTTOM` / `HOME_INDICATOR_HEIGHT`), so CTA `y + height <= height - 34`.
+6. Author **both** layouts for the chosen device size:
    - `elements` — portrait
    - `landscapeElements` — landscape (required for every real screen)
-6. Use the same element `id`s across portrait and landscape when they represent the same control.
+7. Use the same element `id`s across portrait and landscape when they represent the same control.
 
 Appearance bar **Screen size** scales all screens. Per-screen toolbar size changes only that screen. Prefer authoring at the target device size when the user specifies one.
 
-Hide the status bar **only** when the user explicitly asks (immersive media, games, cinematic onboarding). Set `"statusBar": false`.
+Hide the status bar or home indicator **only** when the user explicitly asks (immersive media, games, cinematic onboarding). Set `"statusBar": false` and/or `"homeIndicator": false`.
 
 ## Orientation & landscape best practices
 
@@ -70,7 +71,7 @@ Element mutations accept `"slot": "elements" | "landscapeElements"` (default `el
 ## Visual craft
 
 - One clear primary CTA per screen; secondary actions quieter.
-- 8pt rhythm. Consistent side inset (typically `24`).
+- **Spacing is mandatory** — follow `.cursor/rules/spacing.mdc` on every screen add/edit (8pt rhythm, inset 24 L=R, label→field 8, equal side margins). Do not mark a command done if gaps are off-grid.
 - Title → supporting → inputs → primary action hierarchy.
 - Avoid decorative clutter, emoji decoration, and competing accent colors.
 - Match Material vs Apple radius/type via the active pack — scene JSON stays semantic (content + layout).
@@ -94,7 +95,7 @@ When the user messages you, or when a loop tick mentions a pending canvas comman
 ## Mutation ops (POST /api/scene/mutate)
 
 - `{ "op": "addScreen", "screen": { ... } }`
-- `{ "op": "updateScreen", "screenId": "...", "props": { ... } }` — may include `statusBar`, `landscapeElements`, `elements`, `orientation`, …
+- `{ "op": "updateScreen", "screenId": "...", "props": { ... } }` — may include `statusBar`, `homeIndicator`, `landscapeElements`, `elements`, `orientation`, …
 - `{ "op": "removeScreen", "screenId": "..." }`
 - `{ "op": "addElement", "screenId": "...", "element": { ... }, "slot?": "elements" | "landscapeElements" }`
 - `{ "op": "updateElement", "screenId": "...", "elementId": "...", "props": { ... }, "slot?" }`

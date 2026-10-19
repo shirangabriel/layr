@@ -51,6 +51,7 @@ function createBlankScreen(
     orientation,
     deviceId,
     statusBar: true,
+    homeIndicator: true,
     elements: [],
     landscapeElements: [],
   }

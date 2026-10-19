@@ -1,3 +1,9 @@
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import { DeviceSizePicker } from '../DeviceSizePicker'
 import { ElementView } from '../elements/ElementView'
 import { useDesignSystem } from '../design-system/DesignSystemContext'
@@ -9,6 +15,7 @@ import { getDevice } from '../scene/devices'
 import {
   elementsForOrientation,
   resolveDeviceId,
+  screenShowsHomeIndicator,
   screenShowsStatusBar,
 } from '../scene/orientation-layout'
 import {
@@ -23,12 +30,15 @@ import {
   type Selection,
   screenOrientation,
 } from '../scene/types'
+import { DeviceHomeIndicator } from './DeviceHomeIndicator'
 import { DeviceStatusBar } from './DeviceStatusBar'
+import { InspectOverlay } from './InspectOverlay'
 
 interface Props {
   screen: MobileScreenData
   scene: Scene
   selection: Selection
+  inspectMode: boolean
   onSelectScreen: (screenId: string) => void
   onSelectElement: (screenId: string, elementId: string) => void
   onScreenContextMenu: (
@@ -68,6 +78,7 @@ export function MobileScreen({
   screen,
   scene,
   selection,
+  inspectMode,
   onSelectScreen,
   onSelectElement,
   onScreenContextMenu,
@@ -76,6 +87,8 @@ export function MobileScreen({
   onScreenInserted,
 }: Props) {
   const { pack, fontFamily } = useDesignSystem()
+  const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null)
+  const [inspectHoverId, setInspectHoverId] = useState<string | null>(null)
   const screenSelected =
     selection?.kind === 'screen' && selection.screenId === screen.id
   const elementOnScreen =
@@ -86,10 +99,30 @@ export function MobileScreen({
   const deviceId = resolveDeviceId(screen)
   const device = getDevice(deviceId)
   const showStatusBar = screenShowsStatusBar(screen)
+  const showHomeIndicator = screenShowsHomeIndicator(screen)
   const visibleElements = elementsForOrientation(screen)
   const surface = pack.tokens.color.surface
   const statusLight = isDarkHex(screen.background) || isDarkHex(surface)
   const isEmpty = screen.elements.length === 0
+
+  const bodyCallbackRef = useCallback((node: HTMLDivElement | null) => {
+    setBodyEl(node)
+  }, [])
+
+  useEffect(() => {
+    if (!inspectMode) setInspectHoverId(null)
+  }, [inspectMode])
+
+  const onInspectPointerMove = (e: ReactPointerEvent) => {
+    if (!inspectMode) return
+    const hit = (e.target as HTMLElement | null)?.closest?.('[data-el-id]')
+    const id = hit?.getAttribute('data-el-id') ?? null
+    setInspectHoverId((prev) => (prev === id ? prev : id))
+  }
+
+  const onInspectPointerLeave = () => {
+    if (inspectMode) setInspectHoverId(null)
+  }
 
   const setOrientation = (next: ScreenOrientation) => {
     if (next === orientation) return
@@ -112,7 +145,7 @@ export function MobileScreen({
 
   return (
     <div
-      className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'} ${isEmpty ? 'is-empty' : ''}`}
+      className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'} ${isEmpty ? 'is-empty' : ''} ${inspectMode ? 'is-inspecting' : ''}`}
       data-design-system={pack.id}
       data-device={deviceId}
       style={{
@@ -133,6 +166,8 @@ export function MobileScreen({
         onSelectScreen(screen.id)
         onScreenContextMenu(screen.id, e.clientX, e.clientY)
       }}
+      onPointerMove={onInspectPointerMove}
+      onPointerLeave={onInspectPointerLeave}
     >
       {(
         [
@@ -232,7 +267,7 @@ export function MobileScreen({
         </div>
       )}
 
-      <div className="mobile-screen-body">
+      <div ref={bodyCallbackRef} className="mobile-screen-body">
         {showStatusBar && (
           <DeviceStatusBar platform={device.platform} light={statusLight} />
         )}
@@ -252,6 +287,15 @@ export function MobileScreen({
             }
           />
         ))}
+        {showHomeIndicator && (
+          <DeviceHomeIndicator platform={device.platform} light={statusLight} />
+        )}
+        <InspectOverlay
+          bodyEl={bodyEl}
+          selectedId={selectedElementId}
+          hoveredId={inspectHoverId}
+          active={inspectMode}
+        />
       </div>
     </div>
   )

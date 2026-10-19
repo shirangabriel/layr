@@ -29,6 +29,7 @@ function mutationsAfterReflow(
       'elements',
       'landscapeElements',
       'statusBar',
+      'homeIndicator',
       'background',
       'name',
     ]
