@@ -7,6 +7,8 @@ import {
   useDesignSystem,
 } from './design-system/DesignSystemContext'
 import { findGoogleFont } from './design-system/fonts'
+import { ProjectsSidebar } from './ProjectsSidebar'
+import { useProjects } from './projects/useProjects'
 import { SettingsMenu } from './SettingsMenu'
 import { useScene } from './scene/useScene'
 import type { Selection } from './scene/types'
@@ -25,7 +27,17 @@ function selectionLabel(selection: Selection): string {
 }
 
 function AppShell() {
-  const { scene, loading, error, mutate } = useScene()
+  const {
+    projects,
+    activeId,
+    recentProjects,
+    createProject,
+    switchProject,
+    renameProject,
+    duplicateProject,
+    deleteProject,
+  } = useProjects()
+  const { scene, loading, error, mutate, replaceScene } = useScene(activeId)
   const {
     pack,
     packs,
@@ -38,6 +50,19 @@ function AppShell() {
   const [selection, setSelection] = useState<Selection>(null)
   const [scale, setScale] = useState(1)
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode())
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    const v = localStorage.getItem('uiux-sidebar-open')
+    return v === null ? true : v === 'true'
+  })
+  const [freshProject, setFreshProject] = useState(false)
+  const [commandFocusToken, setCommandFocusToken] = useState(0)
+
+  useEffect(() => {
+    localStorage.setItem('uiux-sidebar-open', String(sidebarOpen))
+  }, [sidebarOpen])
+
+  const isEmptyCanvas = !loading && scene.screens.length === 0
+  const spotlightCommand = freshProject || isEmptyCanvas
 
   const packFontLabel =
     findGoogleFont(pack.tokens.googleFontId ?? '')?.family ??
@@ -57,58 +82,166 @@ function AppShell() {
     return () => mq.removeEventListener('change', sync)
   }, [themeMode])
 
+  useEffect(() => {
+    setSelection(null)
+    syncSelection(null)
+  }, [activeId])
+
+  useEffect(() => {
+    if (!isEmptyCanvas) setFreshProject(false)
+  }, [isEmptyCanvas])
+
+  const onSelectProject = async (projectId: string) => {
+    if (projectId === activeId) return
+    const data = await switchProject(projectId)
+    replaceScene(data.scene, data.revision)
+    setSelection(null)
+    syncSelection(null)
+    setFreshProject(data.scene.screens.length === 0)
+    if (data.scene.screens.length === 0) {
+      setCommandFocusToken((n) => n + 1)
+    }
+  }
+
+  const onNewProject = async () => {
+    await createProject('Untitled')
+    setSelection(null)
+    syncSelection(null)
+    setFreshProject(true)
+    setCommandFocusToken((n) => n + 1)
+  }
+
+  const onDuplicateProject = async (projectId: string) => {
+    const data = await duplicateProject(projectId)
+    replaceScene(data.scene, data.revision)
+    setSelection(null)
+    syncSelection(null)
+    setFreshProject(data.scene.screens.length === 0)
+    if (data.scene.screens.length === 0) {
+      setCommandFocusToken((n) => n + 1)
+    }
+  }
+
+  const onDeleteProject = async (projectId: string) => {
+    const data = await deleteProject(projectId)
+    replaceScene(data.scene, data.revision)
+    setSelection(null)
+    syncSelection(null)
+    setFreshProject(data.scene.screens.length === 0)
+  }
+
   return (
-    <div className="app">
-      <DesignSystemBar
-        designSystem={pack}
-        designSystems={packs}
-        onDesignSystemChange={setDesignSystemId}
-        fontId={fontId}
-        previewFontId={previewFontId}
-        onFontCommit={setFontId}
-        onFontPreview={setPreviewFontId}
-        packDefaultFontLabel={packFontLabel}
-      />
-      <SettingsMenu themeMode={themeMode} onThemeChange={setThemeMode} />
-
-      {error && <div className="scene-error">{error}</div>}
-
-      <Canvas
-        scene={loading ? { version: 1, screens: [] } : scene}
-        selection={selection}
-        onSelect={(next) => {
-          setSelection(next)
-          syncSelection(next)
+    <div
+      className={`app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${spotlightCommand ? 'is-fresh' : ''}`}
+    >
+      <ProjectsSidebar
+        open={sidebarOpen}
+        projects={projects}
+        recentProjects={recentProjects}
+        activeId={activeId}
+        onSelect={(id) => {
+          void onSelectProject(id)
         }}
-        scale={scale}
-        onScaleChange={setScale}
-        mutate={mutate}
+        onNewProject={() => {
+          void onNewProject()
+        }}
+        onRename={(id, name) => {
+          void renameProject(id, name)
+        }}
+        onDuplicate={(id) => {
+          void onDuplicateProject(id)
+        }}
+        onDelete={(id) => {
+          void onDeleteProject(id)
+        }}
+        onClose={() => setSidebarOpen(false)}
       />
 
-      <CommandBubble selection={selection} />
+      <div className="app-main">
+        {!sidebarOpen && (
+          <button
+            type="button"
+            className="projects-open"
+            onClick={() => setSidebarOpen(true)}
+            title="Open projects"
+            aria-label="Open projects panel"
+          >
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
+              <path
+                fill="currentColor"
+                d="M2 3.5A1.5 1.5 0 0 1 3.5 2h2.878a1.5 1.5 0 0 1 1.06.44l.622.62a.5.5 0 0 0 .353.147H12.5A1.5 1.5 0 0 1 14 4.5v8A1.5 1.5 0 0 1 12.5 14h-9A1.5 1.5 0 0 1 2 12.5v-9z"
+              />
+            </svg>
+          </button>
+        )}
+        {!spotlightCommand && (
+          <>
+            <DesignSystemBar
+              designSystem={pack}
+              designSystems={packs}
+              onDesignSystemChange={setDesignSystemId}
+              fontId={fontId}
+              previewFontId={previewFontId}
+              onFontCommit={setFontId}
+              onFontPreview={setPreviewFontId}
+              packDefaultFontLabel={packFontLabel}
+            />
+            <SettingsMenu themeMode={themeMode} onThemeChange={setThemeMode} />
+          </>
+        )}
 
-      <footer className="chrome-bottom">
-        <div className="chrome-zoom">
-          <button
-            type="button"
-            className="chrome-btn"
-            onClick={() => setScale((s) => Math.max(0.25, +(s - 0.1).toFixed(2)))}
-          >
-            −
-          </button>
-          <span>{Math.round(scale * 100)}%</span>
-          <button
-            type="button"
-            className="chrome-btn"
-            onClick={() => setScale((s) => Math.min(3, +(s + 0.1).toFixed(2)))}
-          >
-            +
-          </button>
-        </div>
-        <div className="chrome-selection" title="Point at this when telling the agent what to change">
-          {selectionLabel(selection)}
-        </div>
-      </footer>
+        {error && <div className="scene-error">{error}</div>}
+
+        <Canvas
+          scene={loading ? { version: 1, screens: [] } : scene}
+          selection={selection}
+          onSelect={(next) => {
+            setSelection(next)
+            syncSelection(next)
+          }}
+          scale={scale}
+          onScaleChange={setScale}
+          mutate={mutate}
+        />
+
+        <CommandBubble
+          selection={selection}
+          spotlight={spotlightCommand}
+          focusToken={commandFocusToken}
+        />
+
+        {!spotlightCommand && (
+          <footer className="chrome-bottom">
+            <div className="chrome-zoom">
+              <button
+                type="button"
+                className="chrome-btn"
+                onClick={() =>
+                  setScale((s) => Math.max(0.25, +(s - 0.1).toFixed(2)))
+                }
+              >
+                −
+              </button>
+              <span>{Math.round(scale * 100)}%</span>
+              <button
+                type="button"
+                className="chrome-btn"
+                onClick={() =>
+                  setScale((s) => Math.min(3, +(s + 0.1).toFixed(2)))
+                }
+              >
+                +
+              </button>
+            </div>
+            <div
+              className="chrome-selection"
+              title="Point at this when telling the agent what to change"
+            >
+              {selectionLabel(selection)}
+            </div>
+          </footer>
+        )}
+      </div>
     </div>
   )
 }

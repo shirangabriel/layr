@@ -9,7 +9,7 @@ async function fetchScene(): Promise<Scene> {
   return (await res.json()) as Scene
 }
 
-export function useScene() {
+export function useScene(activeProjectId: string) {
   const [scene, setScene] = useState<Scene>(EMPTY_SCENE)
   const [revision, setRevision] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -28,10 +28,10 @@ export function useScene() {
   }, [])
 
   useEffect(() => {
+    setLoading(true)
     void refresh()
-  }, [refresh])
+  }, [refresh, activeProjectId])
 
-  // Live updates when the agent writes scene.json or mutates via API
   useEffect(() => {
     const onUpdate = (data: { revision?: number }) => {
       if (typeof data?.revision === 'number') setRevision(data.revision)
@@ -46,7 +46,6 @@ export function useScene() {
       }
     }
 
-    // Fallback poll if HMR socket unavailable
     const id = window.setInterval(() => {
       void fetch('/api/scene/revision')
         .then((r) => r.json())
@@ -80,5 +79,18 @@ export function useScene() {
     [],
   )
 
-  return { scene, loading, error, refresh, mutate, revision }
+  const replaceScene = useCallback((next: Scene, nextRevision?: number) => {
+    setScene(next)
+    if (typeof nextRevision === 'number') setRevision(nextRevision)
+  }, [])
+
+  return {
+    scene,
+    loading,
+    error,
+    refresh,
+    mutate,
+    revision,
+    replaceScene,
+  }
 }

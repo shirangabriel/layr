@@ -1,20 +1,37 @@
 ---
-description: Execute pending canvas commands against the JSON scene document
+description: Execute pending canvas commands against the active project scene
 alwaysApply: true
 ---
 
 # Canvas agent commands
 
-Scene data lives in `src/scene/scene.json` (not TypeScript). Types/mutations live in `src/scene/types.ts` and `src/scene/mutations.ts`.
+## Projects
 
-Design systems are **pluggable adapters** under `src/design-system/`. Built-ins: Material + Apple HIG. Register new systems via `registerAdapter` / `registerPack` — do not hardcode looks in `ElementView`. Mockup visuals come from the active pack; scene JSON stays semantic (content + layout).
+Each project lives under `src/projects/<project-id>/`:
+
+- `project.json` — id, name, timestamps
+- `scene.json` — screens + elements for that project
+
+Active project is in `src/projects/active.json` (`activeId`, `recents`).
+
+**Always edit the active project's scene**, not a global `scene.json`.
+Read `src/projects/active.json` first, then edit `src/projects/<activeId>/scene.json`.
+
+Prefer `POST /api/scene/mutate` for small updates (applies to the active project).
+
+## Design systems
+
+Pluggable adapters under `src/design-system/`. Built-ins: Material + Apple HIG.
+Register via `registerAdapter` / `registerPack`. Mockup visuals come from the active pack.
+
+## Pending commands
 
 When the user messages you, or when a loop tick mentions a pending canvas command:
 
 1. Read `src/scene/pending-command.json`.
 2. If `status` is `"pending"`, treat `prompt` as the user's instruction. Use `selection` as the target for words like "this" / "it".
-3. Apply design changes by editing **`src/scene/scene.json`** or by posting mutations to `POST /api/scene/mutate` (preferred for small updates). Prefer small patches over rewriting the whole document when practical.
-4. Only change React/view code when adding a **new element type** or chrome behavior — not for ordinary screen/element content edits.
+3. Apply design changes to the **active project scene** (file or mutate API).
+4. Only change React/view code when adding a **new element type** or chrome behavior.
 5. Mark the command done by writing `src/scene/pending-command.json` as:
 
 ```json
@@ -24,8 +41,6 @@ When the user messages you, or when a loop tick mentions a pending canvas comman
 6. Also read `src/scene/selection.json` if selection context is needed and the pending payload's selection is null.
 
 ## Mutation ops (POST /api/scene/mutate)
-
-Send one op or an array:
 
 - `{ "op": "addScreen", "screen": { ... } }`
 - `{ "op": "updateScreen", "screenId": "...", "props": { ... } }`

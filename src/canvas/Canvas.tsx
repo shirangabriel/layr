@@ -321,10 +321,7 @@ export function Canvas({
 
       {scene.screens.length === 0 && (
         <div className="canvas-empty">
-          <p>Empty canvas</p>
-          <p className="canvas-empty-hint">
-            Tell the agent: “Add a mobile screen”
-          </p>
+          <p className="canvas-empty-hint">Start by describing a screen below</p>
         </div>
       )}
 
