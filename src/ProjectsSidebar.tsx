@@ -161,7 +161,7 @@ export function ProjectsSidebar({
   return (
     <aside className="projects-sidebar" aria-label="Projects">
       <div className="projects-sidebar-header">
-        <div className="projects-brand">UIUX</div>
+        <div className="projects-brand">Layr</div>
         <button
           type="button"
           className="projects-close"

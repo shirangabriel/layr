@@ -1,5 +1,5 @@
-const STORAGE_KEY = 'uiux-design-system'
-const PRIMARY_KEY = 'uiux-primary-color'
+const STORAGE_KEY = 'layr-design-system'
+const PRIMARY_KEY = 'layr-primary-color'
 
 export function loadDesignSystemId(fallback: string): string {
   return localStorage.getItem(STORAGE_KEY) || fallback

@@ -1,32 +1,43 @@
-# React + TypeScript + Vite
+# Layr
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Agent-driven UI/UX design canvas for mobile screens.
 
-Currently, two official plugins are available:
+Layr is a Figma-like infinite canvas where you describe screens in plain language and an agent designs them — with real device chrome, design systems, and 8pt spacing discipline.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+- Multi-project canvas with rename, duplicate, and delete
+- Pluggable design systems (Apple HIG + Material)
+- iOS / Android device presets, status bars, and home indicators
+- Portrait + landscape layouts
+- Option-key inspect mode (Figma-style spacing guides)
+- Trackpad pan / pinch zoom
+- Cursor agent loop via `pending-command.json` + scene mutations
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Quick start
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Open the local URL Vite prints, then describe a screen in the command bubble.
+
+## Stack
+
+- Vite + React + TypeScript
+- Scene source of truth: `src/projects/<id>/scene.json`
+- Agent rules: `.cursor/rules/canvas-commands.mdc`, `.cursor/rules/spacing.mdc`
+
+## Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the canvas |
+| `npm run build` | Production build |
+| `npm run lint` | Oxlint |
+| `npm run preview` | Preview the production build |
+
+## License
+
+MIT

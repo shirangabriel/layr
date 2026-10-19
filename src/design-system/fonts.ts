@@ -111,7 +111,7 @@ export function findGoogleFont(idOrFamily: string): GoogleFontOption | undefined
   )
 }
 
-const FONT_STORAGE_KEY = 'uiux-mockup-font'
+const FONT_STORAGE_KEY = 'layr-mockup-font'
 
 /** `pack` = use design-system default font; otherwise a Google font id */
 export type MockupFontId = 'pack' | string

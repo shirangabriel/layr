@@ -60,22 +60,22 @@ function AppShell() {
   const [scale, setScale] = useState(1)
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode())
   const [sidebarOpen, setSidebarOpen] = useState(() => {
-    const v = localStorage.getItem('uiux-sidebar-open')
+    const v = localStorage.getItem('layr-sidebar-open')
     return v === null ? true : v === 'true'
   })
   const [dsBarOpen, setDsBarOpen] = useState(() => {
-    const v = localStorage.getItem('uiux-ds-bar-open')
+    const v = localStorage.getItem('layr-ds-bar-open')
     return v === null ? true : v === 'true'
   })
   const [freshProject, setFreshProject] = useState(false)
   const [commandFocusToken, setCommandFocusToken] = useState(0)
 
   useEffect(() => {
-    localStorage.setItem('uiux-sidebar-open', String(sidebarOpen))
+    localStorage.setItem('layr-sidebar-open', String(sidebarOpen))
   }, [sidebarOpen])
 
   useEffect(() => {
-    localStorage.setItem('uiux-ds-bar-open', String(dsBarOpen))
+    localStorage.setItem('layr-ds-bar-open', String(dsBarOpen))
   }, [dsBarOpen])
 
   const isEmptyCanvas = !loading && scene.screens.length === 0

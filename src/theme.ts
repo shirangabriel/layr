@@ -1,6 +1,6 @@
 export type ThemeMode = 'system' | 'light' | 'dark'
 
-const STORAGE_KEY = 'uiux-theme'
+const STORAGE_KEY = 'layr-theme'
 
 export function loadThemeMode(): ThemeMode {
   const v = localStorage.getItem(STORAGE_KEY)
