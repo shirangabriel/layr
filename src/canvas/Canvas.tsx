@@ -6,8 +6,11 @@ import {
   type PointerEvent,
   type WheelEvent,
 } from 'react'
-import { MobileScreen } from './MobileScreen'
-import type { Scene, Selection } from '../scene/types'
+import { ContextMenu, type ContextMenuItem } from '../ContextMenu'
+import { UndoToast, type UndoToastState } from '../UndoToast'
+import type { SceneMutation } from '../scene/mutations'
+import type { MobileScreen, Scene, Selection, UIElement } from '../scene/types'
+import { MobileScreen as MobileScreenView } from './MobileScreen'
 
 interface Props {
   scene: Scene
@@ -15,26 +18,54 @@ interface Props {
   onSelect: (selection: Selection) => void
   scale: number
   onScaleChange: (scale: number) => void
+  mutate: (mutations: SceneMutation | SceneMutation[]) => Promise<Scene>
 }
 
 const MIN_SCALE = 0.25
 const MAX_SCALE = 3
+const UNDO_MS = 5000
+
+type MenuState =
+  | { kind: 'screen'; screenId: string; x: number; y: number }
+  | {
+      kind: 'element'
+      screenId: string
+      elementId: string
+      x: number
+      y: number
+    }
+  | null
 
 function isTypingTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false
   const tag = target.tagName
-  return (
-    tag === 'INPUT' ||
-    tag === 'TEXTAREA' ||
-    target.isContentEditable
-  )
+  return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable
 }
 
-export function Canvas({ scene, selection, onSelect, scale, onScaleChange }: Props) {
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    window.prompt('Copy id:', text)
+  }
+}
+
+export function Canvas({
+  scene,
+  selection,
+  onSelect,
+  scale,
+  onScaleChange,
+  mutate,
+}: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
+  const sceneRef = useRef(scene)
+  const menuRef = useRef<MenuState>(null)
   const [pan, setPan] = useState({ x: 80, y: 60 })
   const [spaceHeld, setSpaceHeld] = useState(false)
   const [isPanning, setIsPanning] = useState(false)
+  const [menu, setMenu] = useState<MenuState>(null)
+  const [undoToast, setUndoToast] = useState<UndoToastState | null>(null)
   const spaceHeldRef = useRef(false)
   const drag = useRef<{
     pointerId: number
@@ -43,6 +74,9 @@ export function Canvas({ scene, selection, onSelect, scale, onScaleChange }: Pro
     originX: number
     originY: number
   } | null>(null)
+
+  sceneRef.current = scene
+  menuRef.current = menu
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -78,6 +112,7 @@ export function Canvas({ scene, selection, onSelect, scale, onScaleChange }: Pro
   const onWheel = useCallback(
     (e: WheelEvent) => {
       e.preventDefault()
+      setMenu(null)
       const rect = viewportRef.current?.getBoundingClientRect()
       if (!rect) return
 
@@ -98,15 +133,20 @@ export function Canvas({ scene, selection, onSelect, scale, onScaleChange }: Pro
 
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0) return
+    const target = e.target as HTMLElement
+    if (target.closest('.context-menu') || target.closest('.undo-toast')) return
 
-    const onScreen = !!(e.target as HTMLElement).closest('.mobile-screen')
+    const onScreen = !!target.closest('.mobile-screen')
 
-    // Empty canvas click clears selection; pan only with Space held
     if (!spaceHeldRef.current) {
-      if (!onScreen) onSelect(null)
+      if (!onScreen) {
+        onSelect(null)
+        setMenu(null)
+      }
       return
     }
 
+    setMenu(null)
     drag.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -139,6 +179,102 @@ export function Canvas({ scene, selection, onSelect, scale, onScaleChange }: Pro
       ? 'is-pan-ready'
       : ''
 
+  const menuItems: ContextMenuItem[] =
+    menu?.kind === 'screen'
+      ? [
+          { id: 'copy-id', label: 'Copy screen id' },
+          { id: 'delete', label: 'Delete screen', danger: true },
+        ]
+      : menu?.kind === 'element'
+        ? [
+            { id: 'copy-id', label: 'Copy element id' },
+            { id: 'delete', label: 'Delete', danger: true },
+          ]
+        : []
+
+  const showUndo = useCallback(
+    (message: string, restore: () => Promise<void>) => {
+      const id = `undo-${Date.now()}`
+      setUndoToast({
+        id,
+        message,
+        durationMs: UNDO_MS,
+        onUndo: async () => {
+          setUndoToast(null)
+          await restore()
+        },
+        onDismiss: () => {
+          setUndoToast((t) => (t?.id === id ? null : t))
+        },
+      })
+    },
+    [],
+  )
+
+  const onMenuAction = async (action: string) => {
+    const current = menuRef.current
+    const currentScene = sceneRef.current
+    if (!current) return
+
+    try {
+      if (current.kind === 'screen') {
+        const screen = currentScene.screens.find((s) => s.id === current.screenId)
+        if (!screen) return
+
+        if (action === 'copy-id') {
+          await copyText(current.screenId)
+          return
+        }
+        if (action === 'delete') {
+          const snapshot: MobileScreen = structuredClone(screen)
+          await mutate({ op: 'removeScreen', screenId: current.screenId })
+          onSelect(null)
+          showUndo(`Deleted “${snapshot.name}”`, async () => {
+            await mutate({ op: 'addScreen', screen: snapshot })
+            onSelect({ kind: 'screen', screenId: snapshot.id })
+          })
+          return
+        }
+      }
+
+      if (current.kind === 'element') {
+        const screen = currentScene.screens.find((s) => s.id === current.screenId)
+        const element = screen?.elements.find((el) => el.id === current.elementId)
+        if (!screen || !element) return
+
+        if (action === 'copy-id') {
+          await copyText(current.elementId)
+          return
+        }
+        if (action === 'delete') {
+          const snapshot: UIElement = structuredClone(element)
+          const screenId = current.screenId
+          await mutate({
+            op: 'removeElement',
+            screenId,
+            elementId: current.elementId,
+          })
+          onSelect({ kind: 'screen', screenId })
+          showUndo('Element deleted', async () => {
+            await mutate({
+              op: 'addElement',
+              screenId,
+              element: snapshot,
+            })
+            onSelect({
+              kind: 'element',
+              screenId,
+              elementId: snapshot.id,
+            })
+          })
+        }
+      }
+    } catch (err) {
+      console.error(err)
+      window.alert(err instanceof Error ? err.message : 'Action failed')
+    }
+  }
+
   return (
     <div
       ref={viewportRef}
@@ -148,6 +284,12 @@ export function Canvas({ scene, selection, onSelect, scale, onScaleChange }: Pro
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onContextMenu={(e) => {
+        if (!(e.target as HTMLElement).closest('.mobile-screen')) {
+          e.preventDefault()
+          setMenu(null)
+        }
+      }}
     >
       <div
         className="canvas-world"
@@ -157,13 +299,19 @@ export function Canvas({ scene, selection, onSelect, scale, onScaleChange }: Pro
       >
         <div className="canvas-grid" aria-hidden />
         {scene.screens.map((screen) => (
-          <MobileScreen
+          <MobileScreenView
             key={screen.id}
             screen={screen}
             selection={selection}
             onSelectScreen={(screenId) => onSelect({ kind: 'screen', screenId })}
             onSelectElement={(screenId, elementId) =>
               onSelect({ kind: 'element', screenId, elementId })
+            }
+            onScreenContextMenu={(screenId, x, y) =>
+              setMenu({ kind: 'screen', screenId, x, y })
+            }
+            onElementContextMenu={(screenId, elementId, x, y) =>
+              setMenu({ kind: 'element', screenId, elementId, x, y })
             }
           />
         ))}
@@ -177,6 +325,20 @@ export function Canvas({ scene, selection, onSelect, scale, onScaleChange }: Pro
           </p>
         </div>
       )}
+
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          items={menuItems}
+          onAction={(id) => {
+            void onMenuAction(id)
+          }}
+          onClose={() => setMenu(null)}
+        />
+      )}
+
+      <UndoToast toast={undoToast} />
     </div>
   )
 }

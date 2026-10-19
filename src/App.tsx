@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Canvas } from './canvas/Canvas'
 import { CommandBubble } from './CommandBubble'
 import { SettingsMenu } from './SettingsMenu'
-import { scene } from './scene/scene'
+import { useScene } from './scene/useScene'
 import type { Selection } from './scene/types'
 import { syncSelection } from './selectionSync'
 import {
@@ -19,6 +19,7 @@ function selectionLabel(selection: Selection): string {
 }
 
 export default function App() {
+  const { scene, loading, error, mutate } = useScene()
   const [selection, setSelection] = useState<Selection>(null)
   const [scale, setScale] = useState(1)
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode())
@@ -40,8 +41,10 @@ export default function App() {
     <div className="app">
       <SettingsMenu themeMode={themeMode} onThemeChange={setThemeMode} />
 
+      {error && <div className="scene-error">{error}</div>}
+
       <Canvas
-        scene={scene}
+        scene={loading ? { version: 1, screens: [] } : scene}
         selection={selection}
         onSelect={(next) => {
           setSelection(next)
@@ -49,6 +52,7 @@ export default function App() {
         }}
         scale={scale}
         onScaleChange={setScale}
+        mutate={mutate}
       />
 
       <CommandBubble selection={selection} />

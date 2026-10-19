@@ -1,21 +1,36 @@
 ---
-description: Execute pending canvas commands from the UIUX web app
+description: Execute pending canvas commands against the JSON scene document
 alwaysApply: true
 ---
 
 # Canvas agent commands
 
+Scene data lives in `src/scene/scene.json` (not TypeScript). Types/mutations live in `src/scene/types.ts` and `src/scene/mutations.ts`.
+
 When the user messages you, or when a loop tick mentions a pending canvas command:
 
 1. Read `src/scene/pending-command.json`.
 2. If `status` is `"pending"`, treat `prompt` as the user's instruction. Use `selection` as the target for words like "this" / "it".
-3. Apply the change by editing `src/scene/scene.ts` (and related types/views only if needed).
-4. Mark the command done by writing `src/scene/pending-command.json` as:
+3. Apply design changes by editing **`src/scene/scene.json`** or by posting mutations to `POST /api/scene/mutate` (preferred for small updates). Prefer small patches over rewriting the whole document when practical.
+4. Only change React/view code when adding a **new element type** or chrome behavior — not for ordinary screen/element content edits.
+5. Mark the command done by writing `src/scene/pending-command.json` as:
 
 ```json
 { "status": "done", "prompt": "<original>", "selection": <original or null>, "at": "<original>", "doneAt": "<iso>" }
 ```
 
-5. Also read `src/scene/selection.json` if selection context is needed and the pending payload's selection is null.
+6. Also read `src/scene/selection.json` if selection context is needed and the pending payload's selection is null.
+
+## Mutation ops (POST /api/scene/mutate)
+
+Send one op or an array:
+
+- `{ "op": "addScreen", "screen": { ... } }`
+- `{ "op": "updateScreen", "screenId": "...", "props": { ... } }`
+- `{ "op": "removeScreen", "screenId": "..." }`
+- `{ "op": "addElement", "screenId": "...", "element": { ... } }`
+- `{ "op": "updateElement", "screenId": "...", "elementId": "...", "props": { ... } }`
+- `{ "op": "removeElement", "screenId": "...", "elementId": "..." }`
+- `{ "op": "replaceScene", "scene": { "version": 1, "screens": [] } }`
 
 Do not ignore a pending command when the user's chat message is only a nudge like "go", ".", or "do it".

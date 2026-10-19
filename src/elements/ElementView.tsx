@@ -5,12 +5,25 @@ interface Props {
   element: UIElement
   selected: boolean
   onSelect: (elementId: string) => void
+  onContextMenu: (elementId: string, clientX: number, clientY: number) => void
 }
 
-export function ElementView({ element, selected, onSelect }: Props) {
+export function ElementView({
+  element,
+  selected,
+  onSelect,
+  onContextMenu,
+}: Props) {
   const select = (e: MouseEvent) => {
     e.stopPropagation()
     onSelect(element.id)
+  }
+
+  const context = (e: MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    onSelect(element.id)
+    onContextMenu(element.id, e.clientX, e.clientY)
   }
 
   const ring = selected ? 'element-selected' : undefined
@@ -29,6 +42,7 @@ export function ElementView({ element, selected, onSelect }: Props) {
           textAlign: element.align ?? 'left',
         }}
         onClick={select}
+        onContextMenu={context}
       >
         {element.text}
       </div>
@@ -50,6 +64,7 @@ export function ElementView({ element, selected, onSelect }: Props) {
           borderRadius: element.borderRadius ?? 12,
         }}
         onClick={select}
+        onContextMenu={context}
       >
         {element.label}
       </button>
@@ -69,6 +84,7 @@ export function ElementView({ element, selected, onSelect }: Props) {
           background: element.background ?? '#F0EEF8',
         }}
         onClick={select}
+        onContextMenu={context}
       >
         {element.src ? (
           <img
@@ -84,7 +100,6 @@ export function ElementView({ element, selected, onSelect }: Props) {
     )
   }
 
-  // textfield
   return (
     <div
       className={`el el-textfield ${ring ?? ''}`}
@@ -98,6 +113,7 @@ export function ElementView({ element, selected, onSelect }: Props) {
         background: element.background ?? '#fff',
       }}
       onClick={select}
+      onContextMenu={context}
     >
       <span className="el-textfield-placeholder">
         {element.value || element.placeholder || ''}

@@ -74,8 +74,12 @@ export interface MobileScreen {
 }
 
 export interface Scene {
+  /** Document schema version for future migrations */
+  version: 1
   screens: MobileScreen[]
 }
+
+export const EMPTY_SCENE: Scene = { version: 1, screens: [] }
 
 export type Selection =
   | { kind: 'screen'; screenId: string }

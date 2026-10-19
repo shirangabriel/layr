@@ -55,6 +55,19 @@ button {
   height: 100%;
 }
 
+.scene-error {
+  position: absolute;
+  z-index: 40;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #3b1212;
+  color: #ffb4b4;
+  font-size: 12px;
+}
+
 /* —— Chrome —— */
 .chrome-bottom {
   position: absolute;
@@ -165,6 +178,107 @@ button {
 .settings-check {
   color: var(--selection);
   font-size: 12px;
+}
+
+/* —— Context menu —— */
+.context-menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 168px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--chrome-border);
+  background: var(--chrome-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+}
+
+.context-menu-item {
+  width: 100%;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--chrome-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.context-menu-item:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--chrome-text) 8%, transparent);
+}
+
+.context-menu-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.context-menu-item.is-danger {
+  color: #e85d5d;
+}
+
+/* —— Undo toast —— */
+.undo-toast {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  bottom: 88px;
+  transform: translateX(-50%);
+  min-width: 260px;
+  max-width: min(420px, calc(100% - 28px));
+  border-radius: 14px;
+  border: 1px solid var(--chrome-border);
+  background: var(--chrome-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+
+.undo-toast-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+}
+
+.undo-toast-message {
+  font-size: 13px;
+  color: var(--chrome-text);
+}
+
+.undo-toast-undo {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--selection);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.undo-toast-undo:hover {
+  background: color-mix(in srgb, var(--selection) 14%, transparent);
+}
+
+.undo-toast-track {
+  height: 3px;
+  background: color-mix(in srgb, var(--chrome-text) 10%, transparent);
+}
+
+.undo-toast-progress {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: var(--selection);
 }
 
 .chrome-btn {

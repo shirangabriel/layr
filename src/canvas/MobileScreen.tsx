@@ -6,6 +6,17 @@ interface Props {
   selection: Selection
   onSelectScreen: (screenId: string) => void
   onSelectElement: (screenId: string, elementId: string) => void
+  onScreenContextMenu: (
+    screenId: string,
+    clientX: number,
+    clientY: number,
+  ) => void
+  onElementContextMenu: (
+    screenId: string,
+    elementId: string,
+    clientX: number,
+    clientY: number,
+  ) => void
 }
 
 export function MobileScreen({
@@ -13,6 +24,8 @@ export function MobileScreen({
   selection,
   onSelectScreen,
   onSelectElement,
+  onScreenContextMenu,
+  onElementContextMenu,
 }: Props) {
   const screenSelected =
     selection?.kind === 'screen' && selection.screenId === screen.id
@@ -35,6 +48,12 @@ export function MobileScreen({
         e.stopPropagation()
         onSelectScreen(screen.id)
       }}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        onSelectScreen(screen.id)
+        onScreenContextMenu(screen.id, e.clientX, e.clientY)
+      }}
     >
       <div className="mobile-screen-label">{screen.name}</div>
       <div className="mobile-screen-body">
@@ -44,6 +63,9 @@ export function MobileScreen({
             element={el}
             selected={selectedElementId === el.id}
             onSelect={(elementId) => onSelectElement(screen.id, elementId)}
+            onContextMenu={(elementId, x, y) =>
+              onElementContextMenu(screen.id, elementId, x, y)
+            }
           />
         ))}
       </div>
