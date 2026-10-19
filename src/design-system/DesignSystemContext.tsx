@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { normalizeHex, onPrimaryFor } from './color'
 import {
   ensureGoogleFontLoaded,
   findGoogleFont,
@@ -20,15 +21,26 @@ import {
   getDesignSystem,
   listDesignSystems,
 } from './index'
-import { loadDesignSystemId, saveDesignSystemId } from './storage'
+import {
+  loadDesignSystemId,
+  loadPrimaryColor,
+  saveDesignSystemId,
+  savePrimaryColor,
+} from './storage'
 import type { DesignSystemPack } from './types'
 
 bootstrapDesignSystems()
 
 interface DesignSystemContextValue {
+  /** Pack with primary override applied */
   pack: DesignSystemPack
   packs: DesignSystemPack[]
   setDesignSystemId: (id: string) => void
+  /** Active primary hex (always resolved) */
+  primaryColor: string
+  /** True when using the pack’s default primary */
+  primaryIsDefault: boolean
+  setPrimaryColor: (hex: string | null) => void
   /** Committed font (`pack` = design-system default) */
   fontId: MockupFontId
   setFontId: (id: MockupFontId) => void
@@ -56,6 +68,35 @@ function resolveFontFamily(pack: DesignSystemPack, fontId: MockupFontId): string
   return pack.tokens.fontFamily
 }
 
+function withPrimary(
+  base: DesignSystemPack,
+  primaryOverride: string | null,
+): DesignSystemPack {
+  const primary = primaryOverride
+    ? normalizeHex(primaryOverride)
+    : base.tokens.color.primary
+  if (normalizeHex(primary) === normalizeHex(base.tokens.color.primary)) {
+    return base
+  }
+  const swatch = base.recommendedPrimaries.find(
+    (s) => normalizeHex(s.value) === normalizeHex(primary),
+  )
+  const onPrimary = onPrimaryFor(primary, swatch?.onPrimary)
+  const tintCaption = base.adapterId === 'material'
+  return {
+    ...base,
+    tokens: {
+      ...base.tokens,
+      color: {
+        ...base.tokens.color,
+        primary,
+        onPrimary,
+        imageCaption: tintCaption ? primary : base.tokens.color.imageCaption,
+      },
+    },
+  }
+}
+
 export function DesignSystemProvider({ children }: { children: ReactNode }) {
   const packs = useMemo(() => listDesignSystems(), [])
   const defaultId = packs[0]?.id ?? 'material'
@@ -63,10 +104,21 @@ export function DesignSystemProvider({ children }: { children: ReactNode }) {
     const stored = loadDesignSystemId(defaultId)
     return getDesignSystem(stored) ? stored : defaultId
   })
+  const [primaryOverride, setPrimaryOverride] = useState<string | null>(() =>
+    loadPrimaryColor(),
+  )
   const [fontId, setFontIdState] = useState<MockupFontId>(() => loadMockupFontId())
   const [previewFontId, setPreviewFontId] = useState<MockupFontId | null>(null)
 
-  const pack = getDesignSystem(id) ?? packs[0]!
+  const basePack = getDesignSystem(id) ?? packs[0]!
+  const pack = useMemo(
+    () => withPrimary(basePack, primaryOverride),
+    [basePack, primaryOverride],
+  )
+  const primaryColor = pack.tokens.color.primary
+  const primaryIsDefault =
+    normalizeHex(primaryColor) === normalizeHex(basePack.tokens.color.primary)
+
   const activeFontId = previewFontId ?? fontId
   const fontFamily = resolveFontFamily(pack, activeFontId)
 
@@ -80,6 +132,26 @@ export function DesignSystemProvider({ children }: { children: ReactNode }) {
     setPreviewFontId(null)
   }, [])
 
+  const setPrimaryColor = useCallback(
+    (hex: string | null) => {
+      if (!hex) {
+        setPrimaryOverride(null)
+        savePrimaryColor(null)
+        return
+      }
+      const next = normalizeHex(hex)
+      const defaultPrimary = normalizeHex(basePack.tokens.color.primary)
+      if (next === defaultPrimary) {
+        setPrimaryOverride(null)
+        savePrimaryColor(null)
+        return
+      }
+      setPrimaryOverride(next)
+      savePrimaryColor(next)
+    },
+    [basePack],
+  )
+
   const value = useMemo<DesignSystemContextValue>(
     () => ({
       pack,
@@ -89,13 +161,26 @@ export function DesignSystemProvider({ children }: { children: ReactNode }) {
         setId(next)
         saveDesignSystemId(next)
       },
+      primaryColor,
+      primaryIsDefault,
+      setPrimaryColor,
       fontId,
       setFontId,
       previewFontId,
       setPreviewFontId,
       fontFamily,
     }),
-    [pack, packs, fontId, setFontId, previewFontId, fontFamily],
+    [
+      pack,
+      packs,
+      primaryColor,
+      primaryIsDefault,
+      setPrimaryColor,
+      fontId,
+      setFontId,
+      previewFontId,
+      fontFamily,
+    ],
   )
 
   return (

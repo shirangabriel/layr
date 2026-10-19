@@ -1,11 +1,17 @@
 import { FontPicker } from './FontPicker'
+import { PrimaryColorPicker } from './PrimaryColorPicker'
 import type { MockupFontId } from './design-system/fonts'
-import type { DesignSystemPack } from './design-system/types'
+import type { DesignSystemPack, PrimarySwatch } from './design-system/types'
 
 interface Props {
+  open: boolean
+  onOpenChange: (open: boolean) => void
   designSystem: DesignSystemPack
   designSystems: DesignSystemPack[]
   onDesignSystemChange: (id: string) => void
+  primaryColor: string
+  recommendedPrimaries: PrimarySwatch[]
+  onPrimaryChange: (hex: string | null) => void
   fontId: MockupFontId
   previewFontId: MockupFontId | null
   onFontCommit: (id: MockupFontId) => void
@@ -14,17 +20,41 @@ interface Props {
 }
 
 export function DesignSystemBar({
+  open,
+  onOpenChange,
   designSystem,
   designSystems,
   onDesignSystemChange,
+  primaryColor,
+  recommendedPrimaries,
+  onPrimaryChange,
   fontId,
   previewFontId,
   onFontCommit,
   onFontPreview,
   packDefaultFontLabel,
 }: Props) {
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className="ds-bar-collapsed"
+        onClick={() => onOpenChange(true)}
+        title="Show appearance"
+        aria-label="Show appearance controls"
+      >
+        <span
+          className="ds-bar-collapsed-swatch"
+          style={{ background: primaryColor }}
+          aria-hidden
+        />
+        <span className="ds-bar-collapsed-label">Appearance</span>
+      </button>
+    )
+  }
+
   return (
-    <div className="ds-bar">
+    <div className="ds-bar" role="toolbar" aria-label="Appearance">
       <label className="ds-field">
         <span className="ds-field-label">Design system</span>
         <select
@@ -41,6 +71,12 @@ export function DesignSystemBar({
         </select>
       </label>
 
+      <PrimaryColorPicker
+        primaryColor={primaryColor}
+        swatches={recommendedPrimaries}
+        onChange={onPrimaryChange}
+      />
+
       <FontPicker
         fontId={fontId}
         previewFontId={previewFontId}
@@ -48,6 +84,21 @@ export function DesignSystemBar({
         onPreview={onFontPreview}
         packDefaultFontLabel={packDefaultFontLabel}
       />
+
+      <button
+        type="button"
+        className="ds-bar-collapse"
+        onClick={() => onOpenChange(false)}
+        title="Collapse appearance"
+        aria-label="Collapse appearance controls"
+      >
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
+          <path
+            fill="currentColor"
+            d="M3.2 10.7a.75.75 0 0 0 1.06 0L8 6.96l3.74 3.74a.75.75 0 1 0 1.06-1.06L8.53 5.37a.75.75 0 0 0-1.06 0L3.2 9.64a.75.75 0 0 0 0 1.06z"
+          />
+        </svg>
+      </button>
     </div>
   )
 }

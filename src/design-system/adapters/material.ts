@@ -1,19 +1,35 @@
-import type { DesignSystemAdapter, DesignSystemPack } from '../types'
+import type { DesignSystemAdapter, DesignSystemPack, PrimarySwatch } from '../types'
+
+/** Material 3–inspired seed / brand colors for mockups. */
+const MATERIAL_PRIMARIES: PrimarySwatch[] = [
+  { id: 'purple', label: 'Purple', value: '#6750A4' },
+  { id: 'blue', label: 'Blue', value: '#0061A4' },
+  { id: 'cyan', label: 'Cyan', value: '#006876' },
+  { id: 'teal', label: 'Teal', value: '#006A60' },
+  { id: 'green', label: 'Green', value: '#006E1C' },
+  { id: 'yellow', label: 'Yellow', value: '#7D5800', onPrimary: '#FFFFFF' },
+  { id: 'orange', label: 'Orange', value: '#8B5000' },
+  { id: 'red', label: 'Red', value: '#B3261E' },
+  { id: 'pink', label: 'Pink', value: '#B3265A' },
+  { id: 'brown', label: 'Brown', value: '#7A5900' },
+]
 
 /** Material 3–inspired adapter (approximation for mockups). */
 export const materialAdapter: DesignSystemAdapter = {
   id: 'material',
   name: 'Material Design',
   adapt(): DesignSystemPack {
+    const primary = MATERIAL_PRIMARIES[0]!
     return {
       id: 'material',
       name: 'Material Design',
       adapterId: 'material',
+      recommendedPrimaries: MATERIAL_PRIMARIES,
       tokens: {
         fontFamily: "'Roboto', 'Helvetica Neue', sans-serif",
         googleFontId: 'roboto',
         color: {
-          primary: '#6750A4',
+          primary: primary.value,
           onPrimary: '#FFFFFF',
           surface: '#FFFBFE',
           onSurface: '#1C1B1F',
@@ -23,7 +39,7 @@ export const materialAdapter: DesignSystemAdapter = {
           placeholder: '#49454F',
           imagePlaceholder: '#E8DEF8',
           imagePlaceholderBorder: '#CAC4D0',
-          imageCaption: '#6750A4',
+          imageCaption: primary.value,
         },
         radius: {
           button: 20,

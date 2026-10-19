@@ -2,6 +2,16 @@
  * Normalized design-system pack. Adapters (Material, Apple, future custom)
  * all produce this shape so the canvas never depends on a specific system.
  */
+
+/** Recommended primary swatch for a design system (shown in the primary picker). */
+export interface PrimarySwatch {
+  id: string
+  label: string
+  value: string
+  /** Optional explicit on-primary; otherwise contrast is derived */
+  onPrimary?: string
+}
+
 export interface DesignTokens {
   /** CSS font-family stack for mockups */
   fontFamily: string
@@ -47,6 +57,8 @@ export interface DesignSystemPack {
   /** Adapter that produced this pack */
   adapterId: string
   tokens: DesignTokens
+  /** Suggested primary colors for this system (first entry matches pack default) */
+  recommendedPrimaries: PrimarySwatch[]
 }
 
 /**

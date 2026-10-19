@@ -24,6 +24,7 @@ export type {
   DesignSystemAdapter,
   DesignSystemPack,
   DesignTokens,
+  PrimarySwatch,
 } from './types'
 export {
   GOOGLE_FONTS,

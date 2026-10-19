@@ -42,6 +42,8 @@ function AppShell() {
     pack,
     packs,
     setDesignSystemId,
+    primaryColor,
+    setPrimaryColor,
     fontId,
     setFontId,
     previewFontId,
@@ -54,12 +56,20 @@ function AppShell() {
     const v = localStorage.getItem('uiux-sidebar-open')
     return v === null ? true : v === 'true'
   })
+  const [dsBarOpen, setDsBarOpen] = useState(() => {
+    const v = localStorage.getItem('uiux-ds-bar-open')
+    return v === null ? true : v === 'true'
+  })
   const [freshProject, setFreshProject] = useState(false)
   const [commandFocusToken, setCommandFocusToken] = useState(0)
 
   useEffect(() => {
     localStorage.setItem('uiux-sidebar-open', String(sidebarOpen))
   }, [sidebarOpen])
+
+  useEffect(() => {
+    localStorage.setItem('uiux-ds-bar-open', String(dsBarOpen))
+  }, [dsBarOpen])
 
   const isEmptyCanvas = !loading && scene.screens.length === 0
   const spotlightCommand = freshProject || isEmptyCanvas
@@ -177,9 +187,14 @@ function AppShell() {
         {!spotlightCommand && (
           <>
             <DesignSystemBar
+              open={dsBarOpen}
+              onOpenChange={setDsBarOpen}
               designSystem={pack}
               designSystems={packs}
               onDesignSystemChange={setDesignSystemId}
+              primaryColor={primaryColor}
+              recommendedPrimaries={pack.recommendedPrimaries}
+              onPrimaryChange={setPrimaryColor}
               fontId={fontId}
               previewFontId={previewFontId}
               onFontCommit={setFontId}
