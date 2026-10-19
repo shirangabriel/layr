@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Canvas } from './canvas/Canvas'
 import { CommandBubble } from './CommandBubble'
+import { DesignSystemBar } from './DesignSystemBar'
+import {
+  DesignSystemProvider,
+  useDesignSystem,
+} from './design-system/DesignSystemContext'
+import { findGoogleFont } from './design-system/fonts'
 import { SettingsMenu } from './SettingsMenu'
 import { useScene } from './scene/useScene'
 import type { Selection } from './scene/types'
@@ -18,11 +24,25 @@ function selectionLabel(selection: Selection): string {
   return `element · ${selection.screenId} / ${selection.elementId}`
 }
 
-export default function App() {
+function AppShell() {
   const { scene, loading, error, mutate } = useScene()
+  const {
+    pack,
+    packs,
+    setDesignSystemId,
+    fontId,
+    setFontId,
+    previewFontId,
+    setPreviewFontId,
+  } = useDesignSystem()
   const [selection, setSelection] = useState<Selection>(null)
   const [scale, setScale] = useState(1)
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode())
+
+  const packFontLabel =
+    findGoogleFont(pack.tokens.googleFontId ?? '')?.family ??
+    pack.tokens.fontFamily.split(',')[0]?.replace(/'/g, '').trim() ??
+    'Default'
 
   useEffect(() => {
     applyTheme(themeMode)
@@ -39,6 +59,16 @@ export default function App() {
 
   return (
     <div className="app">
+      <DesignSystemBar
+        designSystem={pack}
+        designSystems={packs}
+        onDesignSystemChange={setDesignSystemId}
+        fontId={fontId}
+        previewFontId={previewFontId}
+        onFontCommit={setFontId}
+        onFontPreview={setPreviewFontId}
+        packDefaultFontLabel={packFontLabel}
+      />
       <SettingsMenu themeMode={themeMode} onThemeChange={setThemeMode} />
 
       {error && <div className="scene-error">{error}</div>}
@@ -80,5 +110,13 @@ export default function App() {
         </div>
       </footer>
     </div>
+  )
+}
+
+export default function App() {
+  return (
+    <DesignSystemProvider>
+      <AppShell />
+    </DesignSystemProvider>
   )
 }

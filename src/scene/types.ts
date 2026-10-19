@@ -61,6 +61,8 @@ export type UIElement =
   | TextFieldElement
   | ImageElement
 
+export type ScreenOrientation = 'portrait' | 'landscape'
+
 export interface MobileScreen {
   id: string
   name: string
@@ -69,6 +71,8 @@ export interface MobileScreen {
   y: number
   width: number
   height: number
+  /** Explicit orientation; derived from width/height when omitted */
+  orientation?: ScreenOrientation
   background?: string
   elements: UIElement[]
 }
@@ -86,5 +90,18 @@ export type Selection =
   | { kind: 'element'; screenId: string; elementId: string }
   | null
 
-/** Default iPhone-ish frame */
+/** Default iPhone-ish frames */
 export const MOBILE_FRAME = { width: 390, height: 844 } as const
+export const MOBILE_FRAME_LANDSCAPE = {
+  width: MOBILE_FRAME.height,
+  height: MOBILE_FRAME.width,
+} as const
+
+export function screenOrientation(screen: Pick<MobileScreen, 'width' | 'height' | 'orientation'>): ScreenOrientation {
+  if (screen.orientation) return screen.orientation
+  return screen.width >= screen.height ? 'landscape' : 'portrait'
+}
+
+export function frameForOrientation(orientation: ScreenOrientation) {
+  return orientation === 'landscape' ? MOBILE_FRAME_LANDSCAPE : MOBILE_FRAME
+}

@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react'
+import { useDesignSystem } from '../design-system/DesignSystemContext'
 import type { UIElement } from '../scene/types'
 
 interface Props {
@@ -14,6 +15,9 @@ export function ElementView({
   onSelect,
   onContextMenu,
 }: Props) {
+  const { pack, fontFamily } = useDesignSystem()
+  const { tokens: t } = pack
+
   const select = (e: MouseEvent) => {
     e.stopPropagation()
     onSelect(element.id)
@@ -28,7 +32,13 @@ export function ElementView({
 
   const ring = selected ? 'element-selected' : undefined
 
+  // Visuals come from the active design-system pack so switching systems
+  // restyles the whole mockup. Scene JSON supplies content + layout.
   if (element.type === 'label') {
+    const muted =
+      element.color === '#6B6B70' ||
+      element.color === '#6b6b70' ||
+      element.color === '#9A9AA0'
     return (
       <div
         className={`el el-label ${ring ?? ''}`}
@@ -36,9 +46,10 @@ export function ElementView({
           left: element.x,
           top: element.y,
           width: element.width,
-          fontSize: element.fontSize ?? 16,
-          fontWeight: element.fontWeight ?? 400,
-          color: element.color ?? '#111',
+          fontFamily,
+          fontSize: element.fontSize ?? t.typography.labelFontSize,
+          fontWeight: element.fontWeight ?? t.typography.labelFontWeight,
+          color: muted ? t.color.onSurfaceVariant : t.color.onSurface,
           textAlign: element.align ?? 'left',
         }}
         onClick={select}
@@ -50,6 +61,10 @@ export function ElementView({
   }
 
   if (element.type === 'button') {
+    const secondary =
+      element.background === 'transparent' ||
+      element.background === '#F2F2F4' ||
+      element.background === '#f2f2f4'
     return (
       <button
         type="button"
@@ -58,10 +73,17 @@ export function ElementView({
           left: element.x,
           top: element.y,
           width: element.width,
-          height: element.height ?? 48,
-          background: element.background ?? '#6C3CE1',
-          color: element.color ?? '#fff',
-          borderRadius: element.borderRadius ?? 12,
+          height: element.height ?? t.button.height,
+          fontFamily,
+          fontSize: t.typography.buttonFontSize,
+          fontWeight: t.typography.buttonFontWeight,
+          background: secondary
+            ? element.background === 'transparent'
+              ? 'transparent'
+              : t.color.fieldBackground
+            : t.color.primary,
+          color: secondary ? t.color.onSurfaceVariant : t.color.onPrimary,
+          borderRadius: t.radius.button,
         }}
         onClick={select}
         onContextMenu={context}
@@ -80,8 +102,9 @@ export function ElementView({
           top: element.y,
           width: element.width,
           height: element.height,
-          borderRadius: element.borderRadius ?? 20,
-          background: element.background ?? '#F0EEF8',
+          borderRadius: t.radius.image,
+          background: t.color.imagePlaceholder,
+          borderColor: t.color.imagePlaceholderBorder,
         }}
         onClick={select}
         onContextMenu={context}
@@ -94,7 +117,12 @@ export function ElementView({
             draggable={false}
           />
         ) : (
-          <span className="el-image-caption">{element.alt ?? 'Image'}</span>
+          <span
+            className="el-image-caption"
+            style={{ color: t.color.imageCaption, fontFamily }}
+          >
+            {element.alt ?? 'Image'}
+          </span>
         )}
       </div>
     )
@@ -107,15 +135,29 @@ export function ElementView({
         left: element.x,
         top: element.y,
         width: element.width,
-        height: element.height ?? 48,
-        borderRadius: element.borderRadius ?? 10,
-        borderColor: element.borderColor ?? '#D0D0D5',
-        background: element.background ?? '#fff',
+        height: element.height ?? t.field.height,
+        borderRadius: t.radius.field,
+        borderWidth: t.field.borderWidth,
+        borderStyle: t.field.borderWidth > 0 ? 'solid' : 'none',
+        borderColor: t.color.outline,
+        background: t.color.fieldBackground,
+        fontFamily,
+        boxShadow:
+          t.field.borderWidth === 0
+            ? `inset 0 -1px 0 ${t.color.outline}`
+            : undefined,
       }}
       onClick={select}
       onContextMenu={context}
     >
-      <span className="el-textfield-placeholder">
+      <span
+        className="el-textfield-placeholder"
+        style={{
+          color: t.color.placeholder,
+          fontSize: t.typography.fieldFontSize,
+          fontFamily,
+        }}
+      >
         {element.value || element.placeholder || ''}
       </span>
     </div>

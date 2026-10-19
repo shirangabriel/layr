@@ -7,6 +7,8 @@ alwaysApply: true
 
 Scene data lives in `src/scene/scene.json` (not TypeScript). Types/mutations live in `src/scene/types.ts` and `src/scene/mutations.ts`.
 
+Design systems are **pluggable adapters** under `src/design-system/`. Built-ins: Material + Apple HIG. Register new systems via `registerAdapter` / `registerPack` — do not hardcode looks in `ElementView`. Mockup visuals come from the active pack; scene JSON stays semantic (content + layout).
+
 When the user messages you, or when a loop tick mentions a pending canvas command:
 
 1. Read `src/scene/pending-command.json`.

@@ -114,7 +114,8 @@
           "color": "#ffffff",
           "borderRadius": 14
         }
-      ]
+      ],
+      "orientation": "portrait"
     },
     {
       "id": "screen-2",

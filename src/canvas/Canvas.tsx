@@ -302,6 +302,7 @@ export function Canvas({
           <MobileScreenView
             key={screen.id}
             screen={screen}
+            scene={scene}
             selection={selection}
             onSelectScreen={(screenId) => onSelect({ kind: 'screen', screenId })}
             onSelectElement={(screenId, elementId) =>
@@ -313,6 +314,7 @@ export function Canvas({
             onElementContextMenu={(screenId, elementId, x, y) =>
               setMenu({ kind: 'element', screenId, elementId, x, y })
             }
+            mutate={mutate}
           />
         ))}
       </div>

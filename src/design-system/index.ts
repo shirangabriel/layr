@@ -1,0 +1,32 @@
+import { appleAdapter } from './adapters/apple'
+import { materialAdapter } from './adapters/material'
+import { registerAdapter } from './registry'
+
+let bootstrapped = false
+
+/** Register built-in adapters. Safe to call more than once. */
+export function bootstrapDesignSystems() {
+  if (bootstrapped) return
+  registerAdapter(materialAdapter)
+  registerAdapter(appleAdapter)
+  bootstrapped = true
+}
+
+export {
+  getAdapter,
+  getDesignSystem,
+  listAdapters,
+  listDesignSystems,
+  registerAdapter,
+  registerPack,
+} from './registry'
+export type {
+  DesignSystemAdapter,
+  DesignSystemPack,
+  DesignTokens,
+} from './types'
+export {
+  GOOGLE_FONTS,
+  ensureGoogleFontLoaded,
+  findGoogleFont,
+} from './fonts'

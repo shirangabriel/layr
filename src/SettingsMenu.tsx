@@ -66,7 +66,6 @@ export function SettingsMenu({ themeMode, onThemeChange }: Props) {
 
       {open && (
         <div className="settings-menu" role="menu" aria-label="Settings">
-          {/* Theme — more settings rows can be added below */}
           <button
             type="button"
             role="menuitem"
