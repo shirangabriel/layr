@@ -4,7 +4,6 @@ import {
   useRef,
   useState,
   type PointerEvent,
-  type WheelEvent,
 } from 'react'
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu'
 import { UndoToast, type UndoToastState } from '../UndoToast'
@@ -23,7 +22,12 @@ interface Props {
 
 const MIN_SCALE = 0.25
 const MAX_SCALE = 3
+const ZOOM_STEP = 1.1
 const UNDO_MS = 5000
+
+function clampScale(n: number) {
+  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, n))
+}
 
 type MenuState =
   | { kind: 'screen'; screenId: string; x: number; y: number }
@@ -67,6 +71,8 @@ export function Canvas({
   const [menu, setMenu] = useState<MenuState>(null)
   const [undoToast, setUndoToast] = useState<UndoToastState | null>(null)
   const spaceHeldRef = useRef(false)
+  const panRef = useRef(pan)
+  const scaleRef = useRef(scale)
   const drag = useRef<{
     pointerId: number
     startX: number
@@ -77,11 +83,70 @@ export function Canvas({
 
   sceneRef.current = scene
   menuRef.current = menu
+  panRef.current = pan
+  scaleRef.current = scale
+
+  const zoomAt = useCallback(
+    (clientX: number, clientY: number, nextScale: number) => {
+      const rect = viewportRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const next = clampScale(nextScale)
+      const current = scaleRef.current
+      if (next === current) return
+      const mx = clientX - rect.left
+      const my = clientY - rect.top
+      const ratio = next / current
+      const p = panRef.current
+      setPan({
+        x: mx - (mx - p.x) * ratio,
+        y: my - (my - p.y) * ratio,
+      })
+      onScaleChange(next)
+    },
+    [onScaleChange],
+  )
+
+  const zoomByFactor = useCallback(
+    (factor: number, clientX?: number, clientY?: number) => {
+      const rect = viewportRef.current?.getBoundingClientRect()
+      const cx = clientX ?? (rect ? rect.left + rect.width / 2 : 0)
+      const cy = clientY ?? (rect ? rect.top + rect.height / 2 : 0)
+      zoomAt(cx, cy, scaleRef.current * factor)
+    },
+    [zoomAt],
+  )
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' && e.key !== ' ') return
       if (isTypingTarget(e.target)) return
+
+      const mod = e.metaKey || e.ctrlKey
+      if (mod && (e.key === '=' || e.key === '+' || e.code === 'Equal')) {
+        e.preventDefault()
+        setMenu(null)
+        zoomByFactor(ZOOM_STEP)
+        return
+      }
+      if (mod && (e.key === '-' || e.key === '_' || e.code === 'Minus')) {
+        e.preventDefault()
+        setMenu(null)
+        zoomByFactor(1 / ZOOM_STEP)
+        return
+      }
+      if (mod && (e.key === '0' || e.code === 'Digit0')) {
+        e.preventDefault()
+        setMenu(null)
+        zoomAt(
+          (viewportRef.current?.getBoundingClientRect().left ?? 0) +
+            (viewportRef.current?.clientWidth ?? 0) / 2,
+          (viewportRef.current?.getBoundingClientRect().top ?? 0) +
+            (viewportRef.current?.clientHeight ?? 0) / 2,
+          1,
+        )
+        return
+      }
+
+      if (e.code !== 'Space' && e.key !== ' ') return
       if (e.repeat) return
       e.preventDefault()
       spaceHeldRef.current = true
@@ -107,29 +172,33 @@ export function Canvas({
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [])
+  }, [zoomAt, zoomByFactor])
 
-  const onWheel = useCallback(
-    (e: WheelEvent) => {
+  // Trackpad: two-finger scroll pans; pinch / ctrl·cmd+scroll zooms (Figma-style).
+  useEffect(() => {
+    const el = viewportRef.current
+    if (!el) return
+
+    const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       setMenu(null)
-      const rect = viewportRef.current?.getBoundingClientRect()
-      if (!rect) return
 
-      const mx = e.clientX - rect.left
-      const my = e.clientY - rect.top
-      const delta = -e.deltaY * 0.0015
-      const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale * (1 + delta)))
-      const ratio = next / scale
+      // Pinch-to-zoom is reported as wheel + ctrlKey on Chrome/Safari/Firefox.
+      if (e.ctrlKey || e.metaKey) {
+        const factor = Math.exp(-e.deltaY * 0.01)
+        zoomAt(e.clientX, e.clientY, scaleRef.current * factor)
+        return
+      }
 
       setPan((p) => ({
-        x: mx - (mx - p.x) * ratio,
-        y: my - (my - p.y) * ratio,
+        x: p.x - e.deltaX,
+        y: p.y - e.deltaY,
       }))
-      onScaleChange(next)
-    },
-    [scale, onScaleChange],
-  )
+    }
+
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [zoomAt])
 
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0) return
@@ -279,7 +348,6 @@ export function Canvas({
     <div
       ref={viewportRef}
       className={`canvas-viewport ${modeClass}`}
-      onWheel={onWheel}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
