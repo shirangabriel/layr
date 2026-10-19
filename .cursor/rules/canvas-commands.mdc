@@ -1,0 +1,21 @@
+---
+description: Execute pending canvas commands from the UIUX web app
+alwaysApply: true
+---
+
+# Canvas agent commands
+
+When the user messages you, or when a loop tick mentions a pending canvas command:
+
+1. Read `src/scene/pending-command.json`.
+2. If `status` is `"pending"`, treat `prompt` as the user's instruction. Use `selection` as the target for words like "this" / "it".
+3. Apply the change by editing `src/scene/scene.ts` (and related types/views only if needed).
+4. Mark the command done by writing `src/scene/pending-command.json` as:
+
+```json
+{ "status": "done", "prompt": "<original>", "selection": <original or null>, "at": "<original>", "doneAt": "<iso>" }
+```
+
+5. Also read `src/scene/selection.json` if selection context is needed and the pending payload's selection is null.
+
+Do not ignore a pending command when the user's chat message is only a nudge like "go", ".", or "do it".

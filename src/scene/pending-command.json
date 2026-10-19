@@ -1,0 +1,11 @@
+{
+  "status": "done",
+  "prompt": "for the first onboarding screen there shouldn't be a previous button right?",
+  "selection": {
+    "kind": "element",
+    "screenId": "screen-2",
+    "elementId": "s2-prev"
+  },
+  "at": "2026-10-19T19:48:05.234Z",
+  "doneAt": "2026-10-19T19:48:30.000Z"
+}
