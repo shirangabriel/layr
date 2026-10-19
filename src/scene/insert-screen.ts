@@ -1,5 +1,5 @@
 import { frameForDevice } from './devices'
-import { SCREEN_GAP, reflowScreensHorizontally } from './layout'
+import { SCREEN_GAP, reflowRow } from './layout'
 import type { SceneMutation } from './mutations'
 import { resolveDeviceId } from './orientation-layout'
 import {
@@ -9,8 +9,6 @@ import {
 } from './types'
 
 export type InsertSide = 'left' | 'right' | 'above' | 'below'
-
-const ROW_Y_TOLERANCE = 48
 
 function uniqueScreenId(scene: Scene): string {
   const used = new Set(scene.screens.map((s) => s.id))
@@ -56,24 +54,6 @@ function createBlankScreen(
     elements: [],
     landscapeElements: [],
   }
-}
-
-/** Reflow only screens that share the anchor’s row (similar y). */
-function reflowRow(
-  screens: MobileScreen[],
-  anchorId: string,
-): MobileScreen[] {
-  const anchor = screens.find((s) => s.id === anchorId)
-  if (!anchor) return screens
-
-  const inRow = screens.filter(
-    (s) => Math.abs(s.y - anchor.y) <= ROW_Y_TOLERANCE,
-  )
-  const laid = reflowScreensHorizontally(
-    inRow.map((s) => ({ ...s, y: anchor.y })),
-  )
-  const byId = new Map(laid.map((s) => [s.id, s]))
-  return screens.map((s) => byId.get(s.id) ?? s)
 }
 
 function mutationsFromDiff(

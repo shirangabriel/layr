@@ -8,6 +8,10 @@ import {
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu'
 import { UndoToast, type UndoToastState } from '../UndoToast'
 import type { SceneMutation } from '../scene/mutations'
+import {
+  removeScreenAndReflow,
+  restoreScreenAndReflow,
+} from '../scene/remove-screen'
 import type { MobileScreen, Scene, Selection, UIElement } from '../scene/types'
 import { MobileScreen as MobileScreenView } from './MobileScreen'
 
@@ -318,10 +322,16 @@ export function Canvas({
         }
         if (action === 'delete') {
           const snapshot: MobileScreen = structuredClone(screen)
-          await mutate({ op: 'removeScreen', screenId: current.screenId })
+          const mutations = removeScreenAndReflow(
+            currentScene,
+            current.screenId,
+          )
+          if (!mutations) return
+          await mutate(mutations)
           onSelect(null)
           showUndo(`Deleted “${snapshot.name}”`, async () => {
-            await mutate({ op: 'addScreen', screen: snapshot })
+            const latest = sceneRef.current
+            await mutate(restoreScreenAndReflow(latest, snapshot))
             onSelect({ kind: 'screen', screenId: snapshot.id })
           })
           return
