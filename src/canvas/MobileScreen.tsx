@@ -1,18 +1,23 @@
+import { DeviceSizePicker } from '../DeviceSizePicker'
 import { ElementView } from '../elements/ElementView'
 import { useDesignSystem } from '../design-system/DesignSystemContext'
-import { reflowScreensHorizontally } from '../scene/layout'
+import {
+  applyDeviceToScreen,
+  applyOrientationToScreen,
+} from '../scene/device-actions'
+import { getDevice } from '../scene/devices'
 import {
   elementsForOrientation,
+  resolveDeviceId,
   screenShowsStatusBar,
 } from '../scene/orientation-layout'
 import type { SceneMutation } from '../scene/mutations'
 import {
-  frameForOrientation,
-  screenOrientation,
   type MobileScreen as MobileScreenData,
   type Scene,
   type ScreenOrientation,
   type Selection,
+  screenOrientation,
 } from '../scene/types'
 import { DeviceStatusBar } from './DeviceStatusBar'
 
@@ -71,6 +76,8 @@ export function MobileScreen({
   const showChrome = screenSelected || elementOnScreen
   const selectedElementId = elementOnScreen ? selection.elementId : null
   const orientation = screenOrientation(screen)
+  const deviceId = resolveDeviceId(screen)
+  const device = getDevice(deviceId)
   const showStatusBar = screenShowsStatusBar(screen)
   const visibleElements = elementsForOrientation(screen)
   const surface = pack.tokens.color.surface
@@ -78,32 +85,13 @@ export function MobileScreen({
 
   const setOrientation = (next: ScreenOrientation) => {
     if (next === orientation) return
-    const frame = frameForOrientation(next)
+    const mutations = applyOrientationToScreen(scene, screen.id, next)
+    if (mutations.length > 0) void mutate(mutations)
+  }
 
-    const resized = scene.screens.map((s) =>
-      s.id === screen.id
-        ? {
-            ...s,
-            orientation: next,
-            width: frame.width,
-            height: frame.height,
-          }
-        : s,
-    )
-    const laidOut = reflowScreensHorizontally(resized)
-
-    const mutations: SceneMutation[] = laidOut.flatMap((s) => {
-      const prev = scene.screens.find((p) => p.id === s.id)
-      if (!prev) return []
-      const props: Partial<MobileScreenData> = {}
-      if (s.x !== prev.x) props.x = s.x
-      if (s.width !== prev.width) props.width = s.width
-      if (s.height !== prev.height) props.height = s.height
-      if (s.orientation !== prev.orientation) props.orientation = s.orientation
-      if (Object.keys(props).length === 0) return []
-      return [{ op: 'updateScreen' as const, screenId: s.id, props }]
-    })
-
+  const setDevice = (nextDeviceId: string) => {
+    if (nextDeviceId === deviceId) return
+    const mutations = applyDeviceToScreen(scene, screen.id, nextDeviceId)
     if (mutations.length > 0) void mutate(mutations)
   }
 
@@ -111,6 +99,7 @@ export function MobileScreen({
     <div
       className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'}`}
       data-design-system={pack.id}
+      data-device={deviceId}
       style={{
         left: screen.x,
         top: screen.y,
@@ -130,34 +119,47 @@ export function MobileScreen({
         onScreenContextMenu(screen.id, e.clientX, e.clientY)
       }}
     >
-      <div className="mobile-screen-label">{screen.name}</div>
+      <div className="mobile-screen-label">
+        {screen.name}
+        <span className="mobile-screen-label-meta">
+          {device.width}×{device.height}
+        </span>
+      </div>
 
       {showChrome && (
         <div
-          className="mobile-screen-orient"
+          className="mobile-screen-toolbar"
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <button
-            type="button"
-            className={`orient-btn ${orientation === 'portrait' ? 'is-active' : ''}`}
-            title="Portrait"
-            aria-label="Portrait"
-            aria-pressed={orientation === 'portrait'}
-            onClick={() => setOrientation('portrait')}
-          >
-            <span className="orient-icon orient-icon-portrait" aria-hidden />
-          </button>
-          <button
-            type="button"
-            className={`orient-btn ${orientation === 'landscape' ? 'is-active' : ''}`}
-            title="Landscape"
-            aria-label="Landscape"
-            aria-pressed={orientation === 'landscape'}
-            onClick={() => setOrientation('landscape')}
-          >
-            <span className="orient-icon orient-icon-landscape" aria-hidden />
-          </button>
+          <div className="mobile-screen-orient" role="group" aria-label="Orientation">
+            <button
+              type="button"
+              className={`orient-btn ${orientation === 'portrait' ? 'is-active' : ''}`}
+              title="Portrait"
+              aria-label="Portrait"
+              aria-pressed={orientation === 'portrait'}
+              onClick={() => setOrientation('portrait')}
+            >
+              <span className="orient-icon orient-icon-portrait" aria-hidden />
+            </button>
+            <button
+              type="button"
+              className={`orient-btn ${orientation === 'landscape' ? 'is-active' : ''}`}
+              title="Landscape"
+              aria-label="Landscape"
+              aria-pressed={orientation === 'landscape'}
+              onClick={() => setOrientation('landscape')}
+            >
+              <span className="orient-icon orient-icon-landscape" aria-hidden />
+            </button>
+          </div>
+
+          <DeviceSizePicker
+            variant="compact"
+            deviceId={deviceId}
+            onChange={setDevice}
+          />
         </div>
       )}
 

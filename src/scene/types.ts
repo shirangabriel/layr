@@ -73,6 +73,11 @@ export interface MobileScreen {
   height: number
   /** Explicit orientation; derived from width/height when omitted */
   orientation?: ScreenOrientation
+  /**
+   * Device preset id from `DEVICE_PRESETS` (e.g. `iphone-14`, `pixel-7`).
+   * When omitted, inferred from width/height.
+   */
+  deviceId?: string
   background?: string
   /**
    * Device status bar chrome. Defaults to true when omitted.
@@ -106,7 +111,7 @@ export type Selection =
   | { kind: 'element'; screenId: string; elementId: string }
   | null
 
-/** Default iPhone-ish frames */
+/** Default iPhone 14/15 frames (also `DEFAULT_DEVICE_ID`) */
 export const MOBILE_FRAME = { width: 390, height: 844 } as const
 export const MOBILE_FRAME_LANDSCAPE = {
   width: MOBILE_FRAME.height,

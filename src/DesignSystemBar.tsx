@@ -1,3 +1,4 @@
+import { DeviceSizePicker } from './DeviceSizePicker'
 import { FontPicker } from './FontPicker'
 import { PrimaryColorPicker } from './PrimaryColorPicker'
 import type { MockupFontId } from './design-system/fonts'
@@ -12,6 +13,9 @@ interface Props {
   primaryColor: string
   recommendedPrimaries: PrimarySwatch[]
   onPrimaryChange: (hex: string | null) => void
+  deviceId: string
+  deviceMixed?: boolean
+  onDeviceChange: (deviceId: string) => void
   fontId: MockupFontId
   previewFontId: MockupFontId | null
   onFontCommit: (id: MockupFontId) => void
@@ -28,6 +32,9 @@ export function DesignSystemBar({
   primaryColor,
   recommendedPrimaries,
   onPrimaryChange,
+  deviceId,
+  deviceMixed = false,
+  onDeviceChange,
   fontId,
   previewFontId,
   onFontCommit,
@@ -75,6 +82,12 @@ export function DesignSystemBar({
         primaryColor={primaryColor}
         swatches={recommendedPrimaries}
         onChange={onPrimaryChange}
+      />
+
+      <DeviceSizePicker
+        deviceId={deviceId}
+        mixed={deviceMixed}
+        onChange={onDeviceChange}
       />
 
       <FontPicker

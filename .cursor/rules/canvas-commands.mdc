@@ -29,17 +29,21 @@ Respect the active primary color and font — do not hardcode competing brand co
 
 ## Screen chrome (required defaults)
 
-Frame size: portrait `390×844`, landscape `844×390` (`MOBILE_FRAME` / `MOBILE_FRAME_LANDSCAPE`).
+Default device: `iphone-14` (390×844). Presets live in `src/scene/devices.ts` (iOS + Android).
+Set `"deviceId"` on every new screen. Portrait/landscape frames come from that preset (`frameForDevice`).
 
 When **adding a screen**, always:
 
 1. Set `"statusBar": true` (device status bar is rendered by the app).
-2. Keep content **below** the status bar — first interactive/content `y >= 58` (status bar is `54px`).
-3. Keep primary CTAs above the home-indicator zone — bottom padding ≈ `34px` (`SAFE_BOTTOM`), so CTA `y + height <= height - 24`.
-4. Author **both** layouts:
+2. Set `"deviceId"` (default `iphone-14` unless the user names another device).
+3. Keep content **below** the status bar — first interactive/content `y >= 58` (status bar is `54px`). Scale insets with device height when far from 844.
+4. Keep primary CTAs above the home-indicator zone — bottom padding ≈ `34px` (`SAFE_BOTTOM`), so CTA `y + height <= height - 24`.
+5. Author **both** layouts for the chosen device size:
    - `elements` — portrait
    - `landscapeElements` — landscape (required for every real screen)
-5. Use the same element `id`s across portrait and landscape when they represent the same control.
+6. Use the same element `id`s across portrait and landscape when they represent the same control.
+
+Appearance bar **Screen size** scales all screens. Per-screen toolbar size changes only that screen. Prefer authoring at the target device size when the user specifies one.
 
 Hide the status bar **only** when the user explicitly asks (immersive media, games, cinematic onboarding). Set `"statusBar": false`.
 

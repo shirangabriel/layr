@@ -1,9 +1,5 @@
-import {
-  frameForOrientation,
-  MOBILE_FRAME,
-  type MobileScreen,
-  type UIElement,
-} from './types'
+import { frameForDevice, getDevice, inferDeviceId } from './devices'
+import type { MobileScreen, UIElement } from './types'
 
 /**
  * Fallback landscape layout: keep a readable content column centered
@@ -11,8 +7,8 @@ import {
  */
 export function deriveLandscapeElements(
   elements: UIElement[],
-  portraitWidth = MOBILE_FRAME.width,
-  landscapeWidth = frameForOrientation('landscape').width,
+  portraitWidth: number,
+  landscapeWidth: number,
 ): UIElement[] {
   const colW = Math.min(400, landscapeWidth - 64)
   const offsetX = Math.round((landscapeWidth - colW) / 2)
@@ -31,6 +27,11 @@ export function screenShowsStatusBar(screen: Pick<MobileScreen, 'statusBar'>): b
   return screen.statusBar !== false
 }
 
+export function resolveDeviceId(screen: MobileScreen): string {
+  if (screen.deviceId) return getDevice(screen.deviceId).id
+  return inferDeviceId(screen.width, screen.height, screen.orientation)
+}
+
 /** Elements to render for the screen’s current orientation. */
 export function elementsForOrientation(screen: MobileScreen): UIElement[] {
   const orientation =
@@ -40,9 +41,6 @@ export function elementsForOrientation(screen: MobileScreen): UIElement[] {
   if (screen.landscapeElements && screen.landscapeElements.length > 0) {
     return screen.landscapeElements
   }
-  return deriveLandscapeElements(
-    screen.elements,
-    MOBILE_FRAME.width,
-    screen.width,
-  )
+  const device = getDevice(resolveDeviceId(screen))
+  return deriveLandscapeElements(screen.elements, device.width, screen.width)
 }

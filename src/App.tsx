@@ -10,6 +10,12 @@ import { findGoogleFont } from './design-system/fonts'
 import { ProjectsSidebar } from './ProjectsSidebar'
 import { useProjects } from './projects/useProjects'
 import { SettingsMenu } from './SettingsMenu'
+import {
+  applyDeviceToAllScreens,
+  sceneDeviceId,
+  sceneHasMixedDevices,
+} from './scene/device-actions'
+import { DEFAULT_DEVICE_ID } from './scene/devices'
 import { useScene } from './scene/useScene'
 import type { Selection } from './scene/types'
 import { syncSelection } from './selectionSync'
@@ -78,6 +84,14 @@ function AppShell() {
     findGoogleFont(pack.tokens.googleFontId ?? '')?.family ??
     pack.tokens.fontFamily.split(',')[0]?.replace(/'/g, '').trim() ??
     'Default'
+
+  const globalDeviceId = sceneDeviceId(scene, DEFAULT_DEVICE_ID)
+  const deviceMixed = sceneHasMixedDevices(scene)
+
+  const onGlobalDeviceChange = async (deviceId: string) => {
+    const mutations = applyDeviceToAllScreens(scene, deviceId)
+    if (mutations.length > 0) await mutate(mutations)
+  }
 
   useEffect(() => {
     applyTheme(themeMode)
@@ -195,6 +209,11 @@ function AppShell() {
               primaryColor={primaryColor}
               recommendedPrimaries={pack.recommendedPrimaries}
               onPrimaryChange={setPrimaryColor}
+              deviceId={globalDeviceId}
+              deviceMixed={deviceMixed}
+              onDeviceChange={(id) => {
+                void onGlobalDeviceChange(id)
+              }}
               fontId={fontId}
               previewFontId={previewFontId}
               onFontCommit={setFontId}
