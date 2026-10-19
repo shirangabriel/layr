@@ -11,6 +11,10 @@ import {
   resolveDeviceId,
   screenShowsStatusBar,
 } from '../scene/orientation-layout'
+import {
+  insertScreenAdjacent,
+  type InsertSide,
+} from '../scene/insert-screen'
 import type { SceneMutation } from '../scene/mutations'
 import {
   type MobileScreen as MobileScreenData,
@@ -39,6 +43,8 @@ interface Props {
     clientY: number,
   ) => void
   mutate: (mutations: SceneMutation | SceneMutation[]) => Promise<unknown>
+  /** Called after a blank screen is inserted beside this one */
+  onScreenInserted?: (screenId: string) => void
 }
 
 function isDarkHex(hex?: string): boolean {
@@ -67,6 +73,7 @@ export function MobileScreen({
   onScreenContextMenu,
   onElementContextMenu,
   mutate,
+  onScreenInserted,
 }: Props) {
   const { pack, fontFamily } = useDesignSystem()
   const screenSelected =
@@ -82,6 +89,7 @@ export function MobileScreen({
   const visibleElements = elementsForOrientation(screen)
   const surface = pack.tokens.color.surface
   const statusLight = isDarkHex(screen.background) || isDarkHex(surface)
+  const isEmpty = screen.elements.length === 0
 
   const setOrientation = (next: ScreenOrientation) => {
     if (next === orientation) return
@@ -95,9 +103,16 @@ export function MobileScreen({
     if (mutations.length > 0) void mutate(mutations)
   }
 
+  const insertBeside = async (side: InsertSide) => {
+    const result = insertScreenAdjacent(scene, screen.id, side)
+    if (!result) return
+    await mutate(result.mutations)
+    onScreenInserted?.(result.screenId)
+  }
+
   return (
     <div
-      className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'}`}
+      className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'} ${isEmpty ? 'is-empty' : ''}`}
       data-design-system={pack.id}
       data-device={deviceId}
       style={{
@@ -119,6 +134,60 @@ export function MobileScreen({
         onScreenContextMenu(screen.id, e.clientX, e.clientY)
       }}
     >
+      {(
+        [
+          ['left', 'Add screen to the left'],
+          ['right', 'Add screen to the right'],
+          ['above', 'Add screen above'],
+          ['below', 'Add screen below'],
+        ] as const
+      ).map(([side, label]) => (
+        <button
+          key={side}
+          type="button"
+          className={`screen-insert screen-insert-${side}`}
+          title={label}
+          aria-label={label}
+          onClick={(e) => {
+            e.stopPropagation()
+            void insertBeside(side)
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <svg
+            className="screen-insert-icon"
+            viewBox="0 0 16 16"
+            width="14"
+            height="14"
+            aria-hidden
+          >
+            {side === 'left' && (
+              <path
+                fill="currentColor"
+                d="M9.8 3.2a.75.75 0 0 1 0 1.06L6.06 8l3.74 3.74a.75.75 0 1 1-1.06 1.06L4.47 8.53a.75.75 0 0 1 0-1.06l3.27-3.27a.75.75 0 0 1 1.06 0z"
+              />
+            )}
+            {side === 'right' && (
+              <path
+                fill="currentColor"
+                d="M6.2 3.2a.75.75 0 0 1 1.06 0l3.27 3.27a.75.75 0 0 1 0 1.06L7.26 12.8a.75.75 0 1 1-1.06-1.06L9.94 8 6.2 4.26a.75.75 0 0 1 0-1.06z"
+              />
+            )}
+            {side === 'above' && (
+              <path
+                fill="currentColor"
+                d="M3.2 9.8a.75.75 0 0 1 0-1.06l3.27-3.27a.75.75 0 0 1 1.06 0l3.27 3.27a.75.75 0 1 1-1.06 1.06L8 6.06 4.26 9.8a.75.75 0 0 1-1.06 0z"
+              />
+            )}
+            {side === 'below' && (
+              <path
+                fill="currentColor"
+                d="M3.2 6.2a.75.75 0 0 1 1.06 0L8 9.94l3.74-3.74a.75.75 0 1 1 1.06 1.06L8.53 11.53a.75.75 0 0 1-1.06 0L3.2 7.26a.75.75 0 0 1 0-1.06z"
+              />
+            )}
+          </svg>
+        </button>
+      ))}
       <div className="mobile-screen-label">
         {screen.name}
         <span className="mobile-screen-label-meta">
@@ -164,7 +233,14 @@ export function MobileScreen({
       )}
 
       <div className="mobile-screen-body">
-        {showStatusBar && <DeviceStatusBar light={statusLight} />}
+        {showStatusBar && (
+          <DeviceStatusBar platform={device.platform} light={statusLight} />
+        )}
+        {isEmpty && (
+          <div className="mobile-screen-empty-hint" aria-hidden>
+            Describe this screen below
+          </div>
+        )}
         {visibleElements.map((el) => (
           <ElementView
             key={el.id}

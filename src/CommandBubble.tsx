@@ -12,9 +12,16 @@ interface Props {
   /** Emphasize as the only primary action (e.g. fresh empty project) */
   spotlight?: boolean
   focusToken?: number
+  /** Selected screen has no elements yet — nudge describe flow */
+  emptyScreenSelected?: boolean
 }
 
-export function CommandBubble({ selection, spotlight = false, focusToken = 0 }: Props) {
+export function CommandBubble({
+  selection,
+  spotlight = false,
+  focusToken = 0,
+  emptyScreenSelected = false,
+}: Props) {
   const [text, setText] = useState('')
   const [status, setStatus] = useState<'idle' | 'sent' | 'error'>('idle')
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -82,7 +89,9 @@ export function CommandBubble({ selection, spotlight = false, focusToken = 0 }: 
           placeholder={
             spotlight
               ? 'e.g. Add a mobile login screen with email and password…'
-              : 'Tell the agent… (Enter to send)'
+              : emptyScreenSelected
+                ? 'Describe this screen… (Enter to send)'
+                : 'Tell the agent… (Enter to send)'
           }
           value={text}
           onChange={(e) => setText(e.target.value)}

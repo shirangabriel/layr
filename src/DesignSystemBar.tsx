@@ -11,6 +11,7 @@ interface Props {
   designSystems: DesignSystemPack[]
   onDesignSystemChange: (id: string) => void
   primaryColor: string
+  primaryIsDefault?: boolean
   recommendedPrimaries: PrimarySwatch[]
   onPrimaryChange: (hex: string | null) => void
   deviceId: string
@@ -30,6 +31,7 @@ export function DesignSystemBar({
   designSystems,
   onDesignSystemChange,
   primaryColor,
+  primaryIsDefault = false,
   recommendedPrimaries,
   onPrimaryChange,
   deviceId,
@@ -80,6 +82,7 @@ export function DesignSystemBar({
 
       <PrimaryColorPicker
         primaryColor={primaryColor}
+        isDefault={primaryIsDefault}
         swatches={recommendedPrimaries}
         onChange={onPrimaryChange}
       />

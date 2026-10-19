@@ -5,12 +5,15 @@ import type { PrimarySwatch } from './design-system/types'
 interface Props {
   primaryColor: string
   swatches: PrimarySwatch[]
+  /** True when using the design-system default (no override). */
+  isDefault?: boolean
   onChange: (hex: string | null) => void
 }
 
 export function PrimaryColorPicker({
   primaryColor,
   swatches,
+  isDefault = false,
   onChange,
 }: Props) {
   const labelId = useId()
@@ -18,8 +21,11 @@ export function PrimaryColorPicker({
   const rootRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const active = normalizeHex(primaryColor)
+  const defaultSwatch = swatches[0]
   const activeSwatch = swatches.find((s) => normalizeHex(s.value) === active)
-  const label = activeSwatch?.label ?? 'Custom'
+  const label = isDefault
+    ? `Default${defaultSwatch ? ` (${defaultSwatch.label})` : ''}`
+    : (activeSwatch?.label ?? 'Custom')
 
   useEffect(() => {
     if (!open) return
@@ -65,10 +71,30 @@ export function PrimaryColorPicker({
           role="listbox"
           aria-label="Primary color"
         >
+          <button
+            type="button"
+            role="option"
+            aria-selected={isDefault}
+            className={`primary-reset ${isDefault ? 'is-selected' : ''}`}
+            disabled={isDefault}
+            onClick={() => {
+              onChange(null)
+              setOpen(false)
+            }}
+          >
+            {defaultSwatch && (
+              <span
+                className="primary-picker-chip"
+                style={{ background: defaultSwatch.value }}
+                aria-hidden
+              />
+            )}
+            <span>Reset to default</span>
+          </button>
           <div className="primary-swatches">
             {swatches.map((swatch) => {
               const value = normalizeHex(swatch.value)
-              const selected = value === active
+              const selected = !isDefault && value === active
               return (
                 <button
                   key={swatch.id}
@@ -87,7 +113,7 @@ export function PrimaryColorPicker({
               )
             })}
             <label
-              className={`primary-swatch primary-swatch-custom ${!activeSwatch ? 'is-selected' : ''}`}
+              className={`primary-swatch primary-swatch-custom ${!isDefault && !activeSwatch ? 'is-selected' : ''}`}
               title="Custom color"
             >
               <span className="primary-swatch-custom-icon" aria-hidden>

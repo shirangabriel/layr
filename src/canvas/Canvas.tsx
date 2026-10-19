@@ -18,6 +18,7 @@ interface Props {
   scale: number
   onScaleChange: (scale: number) => void
   mutate: (mutations: SceneMutation | SceneMutation[]) => Promise<Scene>
+  onScreenInserted?: (screenId: string) => void
 }
 
 const MIN_SCALE = 0.25
@@ -61,6 +62,7 @@ export function Canvas({
   scale,
   onScaleChange,
   mutate,
+  onScreenInserted,
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef(scene)
@@ -403,6 +405,7 @@ export function Canvas({
               setMenu({ kind: 'element', screenId, elementId, x, y })
             }
             mutate={mutate}
+            onScreenInserted={onScreenInserted}
           />
         ))}
       </div>

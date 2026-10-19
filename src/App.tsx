@@ -49,6 +49,7 @@ function AppShell() {
     packs,
     setDesignSystemId,
     primaryColor,
+    primaryIsDefault,
     setPrimaryColor,
     fontId,
     setFontId,
@@ -207,6 +208,7 @@ function AppShell() {
               designSystems={packs}
               onDesignSystemChange={setDesignSystemId}
               primaryColor={primaryColor}
+              primaryIsDefault={primaryIsDefault}
               recommendedPrimaries={pack.recommendedPrimaries}
               onPrimaryChange={setPrimaryColor}
               deviceId={globalDeviceId}
@@ -236,12 +238,24 @@ function AppShell() {
           scale={scale}
           onScaleChange={setScale}
           mutate={mutate}
+          onScreenInserted={(screenId) => {
+            const next = { kind: 'screen' as const, screenId }
+            setSelection(next)
+            syncSelection(next)
+            setCommandFocusToken((n) => n + 1)
+          }}
         />
 
         <CommandBubble
           selection={selection}
           spotlight={spotlightCommand}
           focusToken={commandFocusToken}
+          emptyScreenSelected={
+            !!selection &&
+            selection.kind === 'screen' &&
+            (scene.screens.find((s) => s.id === selection.screenId)?.elements
+              .length ?? 1) === 0
+          }
         />
 
         {!spotlightCommand && (
