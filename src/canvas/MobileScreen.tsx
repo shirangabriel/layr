@@ -1,6 +1,10 @@
 import { ElementView } from '../elements/ElementView'
 import { useDesignSystem } from '../design-system/DesignSystemContext'
 import { reflowScreensHorizontally } from '../scene/layout'
+import {
+  elementsForOrientation,
+  screenShowsStatusBar,
+} from '../scene/orientation-layout'
 import type { SceneMutation } from '../scene/mutations'
 import {
   frameForOrientation,
@@ -10,6 +14,7 @@ import {
   type ScreenOrientation,
   type Selection,
 } from '../scene/types'
+import { DeviceStatusBar } from './DeviceStatusBar'
 
 interface Props {
   screen: MobileScreenData
@@ -31,6 +36,23 @@ interface Props {
   mutate: (mutations: SceneMutation | SceneMutation[]) => Promise<unknown>
 }
 
+function isDarkHex(hex?: string): boolean {
+  if (!hex || !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) return false
+  const raw =
+    hex.length === 4
+      ? hex
+          .slice(1)
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : hex.slice(1)
+  const n = Number.parseInt(raw, 16)
+  const r = (n >> 16) & 0xff
+  const g = (n >> 8) & 0xff
+  const b = n & 0xff
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.45
+}
+
 export function MobileScreen({
   screen,
   scene,
@@ -49,6 +71,10 @@ export function MobileScreen({
   const showChrome = screenSelected || elementOnScreen
   const selectedElementId = elementOnScreen ? selection.elementId : null
   const orientation = screenOrientation(screen)
+  const showStatusBar = screenShowsStatusBar(screen)
+  const visibleElements = elementsForOrientation(screen)
+  const surface = pack.tokens.color.surface
+  const statusLight = isDarkHex(screen.background) || isDarkHex(surface)
 
   const setOrientation = (next: ScreenOrientation) => {
     if (next === orientation) return
@@ -83,14 +109,14 @@ export function MobileScreen({
 
   return (
     <div
-      className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''}`}
+      className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'}`}
       data-design-system={pack.id}
       style={{
         left: screen.x,
         top: screen.y,
         width: screen.width,
         height: screen.height,
-        background: pack.tokens.color.surface,
+        background: screen.background ?? pack.tokens.color.surface,
         fontFamily,
       }}
       onClick={(e) => {
@@ -136,7 +162,8 @@ export function MobileScreen({
       )}
 
       <div className="mobile-screen-body">
-        {screen.elements.map((el) => (
+        {showStatusBar && <DeviceStatusBar light={statusLight} />}
+        {visibleElements.map((el) => (
           <ElementView
             key={el.id}
             element={el}

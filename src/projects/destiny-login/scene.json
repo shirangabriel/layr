@@ -8,6 +8,8 @@
       "y": 80,
       "width": 390,
       "height": 844,
+      "orientation": "portrait",
+      "statusBar": true,
       "background": "#ffffff",
       "elements": [
         {
@@ -91,18 +93,6 @@
           "align": "right"
         },
         {
-          "id": "s1-signup",
-          "type": "label",
-          "x": 24,
-          "y": 760,
-          "width": 342,
-          "text": "Don't have an account? Sign up",
-          "fontSize": 14,
-          "fontWeight": 400,
-          "color": "#6B6B70",
-          "align": "center"
-        },
-        {
           "id": "s1-login-btn",
           "type": "button",
           "x": 24,
@@ -113,9 +103,126 @@
           "background": "#6C3CE1",
           "color": "#ffffff",
           "borderRadius": 14
+        },
+        {
+          "id": "s1-signup",
+          "type": "label",
+          "x": 24,
+          "y": 760,
+          "width": 342,
+          "text": "Don't have an account? Sign up",
+          "fontSize": 14,
+          "fontWeight": 400,
+          "color": "#6B6B70",
+          "align": "center"
         }
       ],
-      "orientation": "portrait"
+      "landscapeElements": [
+        {
+          "id": "s1-title",
+          "type": "label",
+          "x": 48,
+          "y": 120,
+          "width": 340,
+          "text": "Hey There!",
+          "fontSize": 34,
+          "fontWeight": 700,
+          "color": "#111111",
+          "align": "left"
+        },
+        {
+          "id": "s1-description",
+          "type": "label",
+          "x": 48,
+          "y": 172,
+          "width": 340,
+          "text": "Sign in to continue to your account.",
+          "fontSize": 16,
+          "fontWeight": 400,
+          "color": "#6B6B70",
+          "align": "left"
+        },
+        {
+          "id": "s1-email-label",
+          "type": "label",
+          "x": 440,
+          "y": 70,
+          "width": 360,
+          "text": "Email",
+          "fontSize": 13,
+          "fontWeight": 500,
+          "color": "#3A3A3C",
+          "align": "left"
+        },
+        {
+          "id": "s1-email",
+          "type": "textfield",
+          "x": 440,
+          "y": 94,
+          "width": 360,
+          "height": 48,
+          "placeholder": "you@example.com",
+          "borderRadius": 12
+        },
+        {
+          "id": "s1-password-label",
+          "type": "label",
+          "x": 440,
+          "y": 156,
+          "width": 360,
+          "text": "Password",
+          "fontSize": 13,
+          "fontWeight": 500,
+          "color": "#3A3A3C",
+          "align": "left"
+        },
+        {
+          "id": "s1-password",
+          "type": "textfield",
+          "x": 440,
+          "y": 180,
+          "width": 360,
+          "height": 48,
+          "placeholder": "••••••••",
+          "borderRadius": 12
+        },
+        {
+          "id": "s1-forgot",
+          "type": "label",
+          "x": 440,
+          "y": 238,
+          "width": 360,
+          "text": "Forgot password?",
+          "fontSize": 14,
+          "fontWeight": 500,
+          "color": "#6C3CE1",
+          "align": "right"
+        },
+        {
+          "id": "s1-login-btn",
+          "type": "button",
+          "x": 440,
+          "y": 276,
+          "width": 360,
+          "height": 50,
+          "label": "Log In",
+          "background": "#6C3CE1",
+          "color": "#ffffff",
+          "borderRadius": 14
+        },
+        {
+          "id": "s1-signup",
+          "type": "label",
+          "x": 440,
+          "y": 340,
+          "width": 360,
+          "text": "Don't have an account? Sign up",
+          "fontSize": 14,
+          "fontWeight": 400,
+          "color": "#6B6B70",
+          "align": "center"
+        }
+      ]
     },
     {
       "id": "screen-2",
@@ -124,13 +231,15 @@
       "y": 80,
       "width": 390,
       "height": 844,
+      "orientation": "portrait",
+      "statusBar": true,
       "background": "#ffffff",
       "elements": [
         {
           "id": "s2-skip",
           "type": "button",
           "x": 278,
-          "y": 52,
+          "y": 58,
           "width": 88,
           "height": 36,
           "label": "Skip",
@@ -185,6 +294,67 @@
           "color": "#ffffff",
           "borderRadius": 14
         }
+      ],
+      "landscapeElements": [
+        {
+          "id": "s2-skip",
+          "type": "button",
+          "x": 732,
+          "y": 58,
+          "width": 88,
+          "height": 36,
+          "label": "Skip",
+          "background": "transparent",
+          "color": "#6B6B70",
+          "borderRadius": 10
+        },
+        {
+          "id": "s2-image",
+          "type": "image",
+          "x": 40,
+          "y": 70,
+          "width": 320,
+          "height": 250,
+          "alt": "Welcome illustration",
+          "borderRadius": 24,
+          "background": "#F0EEF8"
+        },
+        {
+          "id": "s2-title",
+          "type": "label",
+          "x": 400,
+          "y": 100,
+          "width": 400,
+          "text": "Welcome aboard",
+          "fontSize": 28,
+          "fontWeight": 700,
+          "color": "#111111",
+          "align": "left"
+        },
+        {
+          "id": "s2-description",
+          "type": "label",
+          "x": 400,
+          "y": 148,
+          "width": 400,
+          "text": "Discover people nearby, join groups that match your vibe, and start meaningful conversations.",
+          "fontSize": 15,
+          "fontWeight": 400,
+          "color": "#6B6B70",
+          "align": "left"
+        },
+        {
+          "id": "s2-next",
+          "type": "button",
+          "x": 400,
+          "y": 280,
+          "width": 400,
+          "height": 52,
+          "label": "Next",
+          "background": "#6C3CE1",
+          "color": "#ffffff",
+          "borderRadius": 14
+        }
       ]
     },
     {
@@ -194,13 +364,15 @@
       "y": 80,
       "width": 390,
       "height": 844,
+      "orientation": "portrait",
+      "statusBar": true,
       "background": "#ffffff",
       "elements": [
         {
           "id": "s3-skip",
           "type": "button",
           "x": 278,
-          "y": 52,
+          "y": 58,
           "width": 88,
           "height": 36,
           "label": "Skip",
@@ -267,6 +439,79 @@
           "color": "#ffffff",
           "borderRadius": 14
         }
+      ],
+      "landscapeElements": [
+        {
+          "id": "s3-skip",
+          "type": "button",
+          "x": 732,
+          "y": 58,
+          "width": 88,
+          "height": 36,
+          "label": "Skip",
+          "background": "transparent",
+          "color": "#6B6B70",
+          "borderRadius": 10
+        },
+        {
+          "id": "s3-image",
+          "type": "image",
+          "x": 40,
+          "y": 70,
+          "width": 320,
+          "height": 250,
+          "alt": "Interests illustration",
+          "borderRadius": 24,
+          "background": "#EEF6F0"
+        },
+        {
+          "id": "s3-title",
+          "type": "label",
+          "x": 400,
+          "y": 90,
+          "width": 400,
+          "text": "Pick your interests",
+          "fontSize": 28,
+          "fontWeight": 700,
+          "color": "#111111",
+          "align": "left"
+        },
+        {
+          "id": "s3-description",
+          "type": "label",
+          "x": 400,
+          "y": 138,
+          "width": 400,
+          "text": "Tell us what you love so we can match you with the right people and groups.",
+          "fontSize": 15,
+          "fontWeight": 400,
+          "color": "#6B6B70",
+          "align": "left"
+        },
+        {
+          "id": "s3-prev",
+          "type": "button",
+          "x": 400,
+          "y": 280,
+          "width": 120,
+          "height": 52,
+          "label": "Previous",
+          "background": "#F2F2F4",
+          "color": "#111111",
+          "borderRadius": 14
+        },
+        {
+          "id": "s3-next",
+          "type": "button",
+          "x": 532,
+          "y": 280,
+          "width": 268,
+          "height": 52,
+          "label": "Next",
+          "background": "#6C3CE1",
+          "color": "#ffffff",
+          "borderRadius": 14
+        }
       ]
     },
     {
@@ -276,13 +521,15 @@
       "y": 80,
       "width": 390,
       "height": 844,
+      "orientation": "portrait",
+      "statusBar": true,
       "background": "#ffffff",
       "elements": [
         {
           "id": "s4-skip",
           "type": "button",
           "x": 278,
-          "y": 52,
+          "y": 58,
           "width": 88,
           "height": 36,
           "label": "Skip",
@@ -343,6 +590,79 @@
           "x": 146,
           "y": 740,
           "width": 220,
+          "height": 52,
+          "label": "Get Started",
+          "background": "#6C3CE1",
+          "color": "#ffffff",
+          "borderRadius": 14
+        }
+      ],
+      "landscapeElements": [
+        {
+          "id": "s4-skip",
+          "type": "button",
+          "x": 732,
+          "y": 58,
+          "width": 88,
+          "height": 36,
+          "label": "Skip",
+          "background": "transparent",
+          "color": "#6B6B70",
+          "borderRadius": 10
+        },
+        {
+          "id": "s4-image",
+          "type": "image",
+          "x": 40,
+          "y": 70,
+          "width": 320,
+          "height": 250,
+          "alt": "Connect illustration",
+          "borderRadius": 24,
+          "background": "#EEF2F8"
+        },
+        {
+          "id": "s4-title",
+          "type": "label",
+          "x": 400,
+          "y": 90,
+          "width": 400,
+          "text": "You’re all set",
+          "fontSize": 28,
+          "fontWeight": 700,
+          "color": "#111111",
+          "align": "left"
+        },
+        {
+          "id": "s4-description",
+          "type": "label",
+          "x": 400,
+          "y": 138,
+          "width": 400,
+          "text": "Jump in, join a group, and start building connections that actually matter.",
+          "fontSize": 15,
+          "fontWeight": 400,
+          "color": "#6B6B70",
+          "align": "left"
+        },
+        {
+          "id": "s4-prev",
+          "type": "button",
+          "x": 400,
+          "y": 280,
+          "width": 120,
+          "height": 52,
+          "label": "Previous",
+          "background": "#F2F2F4",
+          "color": "#111111",
+          "borderRadius": 14
+        },
+        {
+          "id": "s4-next",
+          "type": "button",
+          "x": 532,
+          "y": 280,
+          "width": 268,
           "height": 52,
           "label": "Get Started",
           "background": "#6C3CE1",

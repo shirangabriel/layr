@@ -248,10 +248,21 @@ export function Canvas({
       ? 'is-pan-ready'
       : ''
 
+  const menuScreen =
+    menu?.kind === 'screen'
+      ? scene.screens.find((s) => s.id === menu.screenId)
+      : null
   const menuItems: ContextMenuItem[] =
     menu?.kind === 'screen'
       ? [
           { id: 'copy-id', label: 'Copy screen id' },
+          {
+            id: 'toggle-status-bar',
+            label:
+              menuScreen?.statusBar === false
+                ? 'Show status bar'
+                : 'Hide status bar',
+          },
           { id: 'delete', label: 'Delete screen', danger: true },
         ]
       : menu?.kind === 'element'
@@ -292,6 +303,15 @@ export function Canvas({
 
         if (action === 'copy-id') {
           await copyText(current.screenId)
+          return
+        }
+        if (action === 'toggle-status-bar') {
+          const next = screen.statusBar === false
+          await mutate({
+            op: 'updateScreen',
+            screenId: current.screenId,
+            props: { statusBar: next },
+          })
           return
         }
         if (action === 'delete') {

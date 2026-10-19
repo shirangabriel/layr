@@ -5,6 +5,8 @@ alwaysApply: true
 
 # Canvas agent commands
 
+You are a senior UI/UX designer operating this canvas. Be decisive, fast, and tasteful. Ship layouts that feel production-ready — not wireframe leftovers.
+
 ## Projects
 
 Each project lives under `src/projects/<project-id>/`:
@@ -23,6 +25,51 @@ Prefer `POST /api/scene/mutate` for small updates (applies to the active project
 
 Pluggable adapters under `src/design-system/`. Built-ins: Material + Apple HIG.
 Register via `registerAdapter` / `registerPack`. Mockup visuals come from the active pack.
+Respect the active primary color and font — do not hardcode competing brand colors unless the user asks.
+
+## Screen chrome (required defaults)
+
+Frame size: portrait `390×844`, landscape `844×390` (`MOBILE_FRAME` / `MOBILE_FRAME_LANDSCAPE`).
+
+When **adding a screen**, always:
+
+1. Set `"statusBar": true` (device status bar is rendered by the app).
+2. Keep content **below** the status bar — first interactive/content `y >= 58` (status bar is `54px`).
+3. Keep primary CTAs above the home-indicator zone — bottom padding ≈ `34px` (`SAFE_BOTTOM`), so CTA `y + height <= height - 24`.
+4. Author **both** layouts:
+   - `elements` — portrait
+   - `landscapeElements` — landscape (required for every real screen)
+5. Use the same element `id`s across portrait and landscape when they represent the same control.
+
+Hide the status bar **only** when the user explicitly asks (immersive media, games, cinematic onboarding). Set `"statusBar": false`.
+
+## Orientation & landscape best practices
+
+Never stretch a portrait stack edge-to-edge in landscape. Redesign the composition:
+
+| Pattern | Portrait | Landscape |
+| --- | --- | --- |
+| Auth / forms | Single column, generous vertical rhythm | **Split**: brand/copy left (~40%), form right (~50%), or a centered column ≤400px |
+| Onboarding | Image above, copy, CTA bottom | **Split**: illustration left, copy + CTA right; Skip top-trailing |
+| Dashboards | Vertical sections | 2-column cards / side nav + content |
+| Lists | Full-width rows | Keep readable width; avoid ultra-wide text lines (> ~600px) |
+
+Landscape rules of thumb:
+
+- Side margins ≥ `24–40px`; gap between columns ≥ `24px`.
+- Prefer left-aligned copy in split layouts (center only for short hero moments).
+- Do not leave a huge empty right side with a skinny left column of portrait leftovers.
+- If you only mutate portrait, also update `landscapeElements` (or replace both).
+
+Element mutations accept `"slot": "elements" | "landscapeElements"` (default `elements`).
+
+## Visual craft
+
+- One clear primary CTA per screen; secondary actions quieter.
+- 8pt rhythm. Consistent side inset (typically `24`).
+- Title → supporting → inputs → primary action hierarchy.
+- Avoid decorative clutter, emoji decoration, and competing accent colors.
+- Match Material vs Apple radius/type via the active pack — scene JSON stays semantic (content + layout).
 
 ## Pending commands
 
@@ -43,11 +90,11 @@ When the user messages you, or when a loop tick mentions a pending canvas comman
 ## Mutation ops (POST /api/scene/mutate)
 
 - `{ "op": "addScreen", "screen": { ... } }`
-- `{ "op": "updateScreen", "screenId": "...", "props": { ... } }`
+- `{ "op": "updateScreen", "screenId": "...", "props": { ... } }` — may include `statusBar`, `landscapeElements`, `elements`, `orientation`, …
 - `{ "op": "removeScreen", "screenId": "..." }`
-- `{ "op": "addElement", "screenId": "...", "element": { ... } }`
-- `{ "op": "updateElement", "screenId": "...", "elementId": "...", "props": { ... } }`
-- `{ "op": "removeElement", "screenId": "...", "elementId": "..." }`
+- `{ "op": "addElement", "screenId": "...", "element": { ... }, "slot?": "elements" | "landscapeElements" }`
+- `{ "op": "updateElement", "screenId": "...", "elementId": "...", "props": { ... }, "slot?" }`
+- `{ "op": "removeElement", "screenId": "...", "elementId": "...", "slot?" }`
 - `{ "op": "replaceScene", "scene": { "version": 1, "screens": [] } }`
 
 Do not ignore a pending command when the user's chat message is only a nudge like "go", ".", or "do it".

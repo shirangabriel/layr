@@ -1158,6 +1158,55 @@ button {
   overflow: hidden;
 }
 
+.device-status-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 14px 22px 8px;
+  pointer-events: none;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.device-status-bar-time {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.device-status-bar.is-material .device-status-bar-time {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.device-status-bar-notch {
+  width: 96px;
+  height: 28px;
+  border-radius: 20px;
+  background: #0a0a0a;
+  justify-self: center;
+}
+
+.device-status-bar-spacer {
+  width: 1px;
+  height: 1px;
+}
+
+.device-status-bar-icons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.device-status-bar.is-light .device-status-bar-notch {
+  background: #111;
+}
+
 /* —— Elements inside screens —— */
 .el {
   position: absolute;

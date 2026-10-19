@@ -74,8 +74,24 @@ export interface MobileScreen {
   /** Explicit orientation; derived from width/height when omitted */
   orientation?: ScreenOrientation
   background?: string
+  /**
+   * Device status bar chrome. Defaults to true when omitted.
+   * Hide only when the user explicitly asks (immersive / media / games).
+   */
+  statusBar?: boolean
+  /** Portrait (default) layout elements */
   elements: UIElement[]
+  /**
+   * Landscape layout. When omitted and orientation is landscape,
+   * a centered-column fallback is derived from `elements`.
+   */
+  landscapeElements?: UIElement[]
 }
+
+/** Device status bar height inside mockup frames (logical px). */
+export const STATUS_BAR_HEIGHT = 54
+/** Comfortable bottom inset for primary CTAs (home indicator). */
+export const SAFE_BOTTOM = 34
 
 export interface Scene {
   /** Document schema version for future migrations */
