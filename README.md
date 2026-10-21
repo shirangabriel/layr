@@ -13,7 +13,9 @@ Layr is a Figma-like infinite canvas where you describe screens in plain languag
 - Option-key inspect mode (Figma-style spacing guides)
 - Trackpad pan / pinch zoom
 - Curated outline icon/glyph set (`type: "icon"`) for nav, actions, and field affordances
-- Cursor agent loop via `pending-command.json` + scene mutations
+- Agent Protocol v1 (HTTP + SSE) with single-controller lease — any agent can plug in
+- MCP server (`npm run mcp`) — thin tool adapter over the protocol
+- Legacy Cursor file bridge (`pending-command.json`) still synced
 
 ## Quick start
 
@@ -24,11 +26,27 @@ npm run dev
 
 Open the local URL Vite prints, then describe a screen in the command bubble.
 
+## Agent integration
+
+- Portable guide: [`AGENTS.md`](AGENTS.md)
+- Protocol: [`docs/agent-protocol.md`](docs/agent-protocol.md)
+- MCP: [`docs/mcp.md`](docs/mcp.md) — `npm run mcp` (canvas must be on `npm run dev`)
+- Spacing: [`docs/spacing.md`](docs/spacing.md)
+- Discovery while running: `GET /api/v1`
+
+```bash
+# terminal 1
+npm run dev
+
+# terminal 2 (or via Cursor MCP — see .cursor/mcp.json)
+npm run mcp
+```
+
 ## Stack
 
 - Vite + React + TypeScript
 - Scene source of truth: `src/projects/<id>/scene.json`
-- Agent rules: `.cursor/rules/canvas-commands.mdc`, `.cursor/rules/spacing.mdc`
+- Agent protocol: `/api/v1/*` (+ optional Cursor rules under `.cursor/rules/`)
 
 ## Scripts
 

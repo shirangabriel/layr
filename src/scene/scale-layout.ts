@@ -22,16 +22,15 @@ export function scaleElements(
   const sy = to.height / from.height
   const fontScale = Math.sqrt(sx * sy)
 
-  return elements.map((el) => {
-    const base = {
-      ...el,
-      x: Math.round(el.x * sx),
-      y: Math.round(el.y * sy),
-    }
+  return elements.map((el): UIElement => {
+    const x = Math.round(el.x * sx)
+    const y = Math.round(el.y * sy)
 
     if (el.type === 'label') {
       return {
-        ...base,
+        ...el,
+        x,
+        y,
         width: el.width != null ? Math.round(el.width * sx) : el.width,
         fontSize: scaleFont(el.fontSize, fontScale),
       }
@@ -39,7 +38,9 @@ export function scaleElements(
 
     if (el.type === 'button' || el.type === 'textfield') {
       return {
-        ...base,
+        ...el,
+        x,
+        y,
         width: Math.round(el.width * sx),
         height: el.height != null ? Math.round(el.height * sy) : el.height,
       }
@@ -47,20 +48,20 @@ export function scaleElements(
 
     if (el.type === 'image') {
       return {
-        ...base,
+        ...el,
+        x,
+        y,
         width: Math.round(el.width * sx),
         height: Math.round(el.height * sy),
       }
     }
 
-    if (el.type === 'icon') {
-      const size = el.size ?? 24
-      return {
-        ...base,
-        size: Math.max(12, Math.round(size * fontScale)),
-      }
+    const size = el.size ?? 24
+    return {
+      ...el,
+      x,
+      y,
+      size: Math.max(12, Math.round(size * fontScale)),
     }
-
-    return base
   })
 }

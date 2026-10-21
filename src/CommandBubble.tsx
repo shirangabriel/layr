@@ -39,15 +39,10 @@ export function CommandBubble({
     if (!prompt) return
 
     try {
-      const res = await fetch('/api/command', {
+      const res = await fetch('/api/v1/commands', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          status: 'pending',
-          prompt,
-          selection,
-          at: new Date().toISOString(),
-        }),
+        body: JSON.stringify({ prompt, selection }),
       })
       if (!res.ok) throw new Error('failed')
       setText('')

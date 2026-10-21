@@ -1,126 +1,35 @@
 ---
-description: Execute pending canvas commands against the active project scene
+description: Execute Layr canvas commands via the agent protocol
 alwaysApply: true
 ---
 
-# Canvas agent commands
+# Canvas agent commands (Cursor)
 
-You are a senior UI/UX designer operating this canvas. Be decisive, fast, and tasteful. Ship layouts that feel production-ready — not wireframe leftovers.
+Follow the portable guide **[AGENTS.md](../../AGENTS.md)** and protocol **[docs/agent-protocol.md](../../docs/agent-protocol.md)**. Spacing: **[docs/spacing.md](../../docs/spacing.md)** (also mirrored in `spacing.mdc`).
 
-## Projects
+## Preferred loop
 
-Each project lives under `src/projects/<project-id>/`:
+With `npm run dev` running, prefer **Layr MCP tools** (`layr_*` — see `.cursor/mcp.json` / `docs/mcp.md`):
 
-- `project.json` — id, name, timestamps
-- `scene.json` — screens + elements for that project
+1. `layr_acquire_controller`
+2. `layr_claim_command`
+3. `layr_mutate_scene` (and `layr_get_selection` / `layr_get_scene` as needed)
+4. `layr_complete_command`
+5. `layr_release_controller` when idle
 
-Active project is in `src/projects/active.json` (`activeId`, `recents`).
+HTTP equivalent: `/api/v1/controller/*`, `/api/v1/commands/*`, `/api/scene/mutate` with `X-Layr-Agent-Id`.
 
-**Always edit the active project's scene**, not a global `scene.json`.
-Read `src/projects/active.json` first, then edit `src/projects/<activeId>/scene.json`.
+## Legacy file bridge
 
-Prefer `POST /api/scene/mutate` for small updates (applies to the active project).
+If you cannot call HTTP, the server still mirrors:
 
-## Design systems
+1. Read `src/scene/pending-command.json` — if `status` is `"pending"`, use `prompt` + `selection`
+2. Edit `src/projects/<activeId>/scene.json` (from `src/projects/active.json`)
+3. Mark done in `pending-command.json` (`status: "done"`, `doneAt`)
+4. Fall back to `src/scene/selection.json` when selection is null
 
-Pluggable adapters under `src/design-system/`. Built-ins: Material + Apple HIG.
-Register via `registerAdapter` / `registerPack`. Mockup visuals come from the active pack.
-Respect the active primary color and font — do not hardcode competing brand colors unless the user asks.
+Do not ignore a pending command when the user only nudges ("go", ".", "do it").
 
-## Screen chrome (required defaults)
+## Mutation ops
 
-Default device: `iphone-14` (390×844). Presets live in `src/scene/devices.ts` (iOS + Android).
-Set `"deviceId"` on every new screen. Portrait/landscape frames come from that preset (`frameForDevice`).
-
-When **adding a screen**, always:
-
-1. Set `"statusBar": true` (device status bar is rendered by the app).
-2. Set `"homeIndicator": true` (iOS swipe-up bar / Android gesture hint — rendered by the app; auto-hidden on iPhone SE).
-3. Set `"deviceId"` (default `iphone-14` unless the user names another device).
-4. Keep content **below** the status bar — first interactive/content `y >= 58` (status bar is `54px`). Scale insets with device height when far from 844.
-5. Keep primary CTAs above the home-indicator zone — bottom padding ≈ `34px` (`SAFE_BOTTOM` / `HOME_INDICATOR_HEIGHT`), so CTA `y + height <= height - 34`.
-6. Author **both** layouts for the chosen device size:
-   - `elements` — portrait
-   - `landscapeElements` — landscape (required for every real screen)
-7. Use the same element `id`s across portrait and landscape when they represent the same control.
-
-Appearance bar **Screen size** scales all screens. Per-screen toolbar size changes only that screen. Prefer authoring at the target device size when the user specifies one.
-
-Hide the status bar or home indicator **only** when the user explicitly asks (immersive media, games, cinematic onboarding). Set `"statusBar": false` and/or `"homeIndicator": false`.
-
-## Orientation & landscape best practices
-
-Never stretch a portrait stack edge-to-edge in landscape. Redesign the composition:
-
-| Pattern | Portrait | Landscape |
-| --- | --- | --- |
-| Auth / forms | Single column, generous vertical rhythm | **Split**: brand/copy left (~40%), form right (~50%), or a centered column ≤400px |
-| Onboarding | Image above, copy, CTA bottom | **Split**: illustration left, copy + CTA right; Skip top-trailing |
-| Dashboards | Vertical sections | 2-column cards / side nav + content |
-| Lists | Full-width rows | Keep readable width; avoid ultra-wide text lines (> ~600px) |
-
-Landscape rules of thumb:
-
-- Side margins ≥ `24–40px`; gap between columns ≥ `24px`.
-- Prefer left-aligned copy in split layouts (center only for short hero moments).
-- Do not leave a huge empty right side with a skinny left column of portrait leftovers.
-- If you only mutate portrait, also update `landscapeElements` (or replace both).
-
-Element mutations accept `"slot": "elements" | "landscapeElements"` (default `elements`).
-
-## Icons / glyphs
-
-Use the curated set in `src/icons/glyphs.ts` (`ICON_NAMES`). Prefer real glyphs over emoji or image placeholders for UI chrome (nav, actions, field trailing icons).
-
-```json
-{
-  "id": "s1-eye",
-  "type": "icon",
-  "name": "eye",
-  "x": 340,
-  "y": 320,
-  "size": 22,
-  "color": "#8E8E93"
-}
-```
-
-- `name` must be an `ICON_NAMES` id (`search`, `heart`, `chevron-left`, `eye`, …). Unknown names render `help-circle`.
-- Default `size` is `24`; tap targets should still leave ~44pt hit area when interactive.
-- Color: omit to use design-system `onSurface`, or set muted (`#8E8E93` / `#6B6B70`) for secondary actions.
-- Do **not** invent icon names outside the registry — extend `glyphs.ts` if a new glyph is required.
-
-## Visual craft
-
-- One clear primary CTA per screen; secondary actions quieter.
-- **Spacing is mandatory** — follow `.cursor/rules/spacing.mdc` on every screen add/edit (8pt rhythm, inset 24 L=R, label→field 8, equal side margins). Do not mark a command done if gaps are off-grid.
-- Title → supporting → inputs → primary action hierarchy.
-- Prefer glyphs from the icon set for UI affordances; avoid emoji decoration and competing accent colors.
-- Match Material vs Apple radius/type via the active pack — scene JSON stays semantic (content + layout).
-
-## Pending commands
-
-When the user messages you, or when a loop tick mentions a pending canvas command:
-
-1. Read `src/scene/pending-command.json`.
-2. If `status` is `"pending"`, treat `prompt` as the user's instruction. Use `selection` as the target for words like "this" / "it".
-3. Apply design changes to the **active project scene** (file or mutate API).
-4. Only change React/view code when adding a **new element type** or chrome behavior.
-5. Mark the command done by writing `src/scene/pending-command.json` as:
-
-```json
-{ "status": "done", "prompt": "<original>", "selection": <original or null>, "at": "<original>", "doneAt": "<iso>" }
-```
-
-6. Also read `src/scene/selection.json` if selection context is needed and the pending payload's selection is null.
-
-## Mutation ops (POST /api/scene/mutate)
-
-- `{ "op": "addScreen", "screen": { ... } }`
-- `{ "op": "updateScreen", "screenId": "...", "props": { ... } }` — may include `statusBar`, `homeIndicator`, `landscapeElements`, `elements`, `orientation`, …
-- `{ "op": "removeScreen", "screenId": "..." }`
-- `{ "op": "addElement", "screenId": "...", "element": { ... }, "slot?": "elements" | "landscapeElements" }`
-- `{ "op": "updateElement", "screenId": "...", "elementId": "...", "props": { ... }, "slot?" }`
-- `{ "op": "removeElement", "screenId": "...", "elementId": "...", "slot?" }`
-- `{ "op": "replaceScene", "scene": { "version": 1, "screens": [] } }`
-
-Do not ignore a pending command when the user's chat message is only a nudge like "go", ".", or "do it".
+`POST /api/scene/mutate`: `addScreen`, `updateScreen`, `removeScreen`, `addElement`, `updateElement`, `removeElement`, `replaceScene`. Element ops accept `"slot": "elements" | "landscapeElements"`.

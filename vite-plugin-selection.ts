@@ -2,8 +2,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Connect, Plugin, ViteDevServer } from 'vite'
+import { createAgentProtocolApi } from './src/agent-protocol/mount.js'
+import {
+  enqueueCommand,
+  readSelection,
+  writeSelection,
+} from './src/agent-protocol/store.js'
 import { applyMutations, type SceneMutation } from './src/scene/mutations.js'
-import type { Scene } from './src/scene/types.js'
+import type { Scene, Selection } from './src/scene/types.js'
 import { EMPTY_SCENE } from './src/scene/types.js'
 import type { ActiveProjectState, ProjectMeta } from './src/projects/types.js'
 
@@ -32,39 +38,6 @@ function readBody(req: Connect.IncomingMessage): Promise<string> {
     req.on('end', () => resolve(data))
     req.on('error', reject)
   })
-}
-
-function jsonApi(
-  filePath: string,
-  empty: unknown,
-): Connect.NextHandleFunction {
-  return (req, res, next) => {
-    if (req.method === 'GET') {
-      const raw = fs.existsSync(filePath)
-        ? fs.readFileSync(filePath, 'utf8')
-        : JSON.stringify(empty)
-      res.setHeader('Content-Type', 'application/json')
-      res.end(raw)
-      return
-    }
-
-    if (req.method === 'POST') {
-      void readBody(req)
-        .then((data) => {
-          const parsed = data ? JSON.parse(data) : empty
-          writeJson(filePath, parsed)
-          res.statusCode = 204
-          res.end()
-        })
-        .catch(() => {
-          res.statusCode = 400
-          res.end('Invalid JSON')
-        })
-      return
-    }
-
-    next()
-  }
 }
 
 function slugify(name: string): string {
@@ -122,6 +95,9 @@ export function selectionSyncPlugin(): Plugin {
   let serverRef: ViteDevServer | null = null
   let sceneWatcher: fs.FSWatcher | null = null
 
+  let protocolApi: ReturnType<typeof createAgentProtocolApi> | null = null
+  let readActiveRef: (() => ActiveProjectState) | null = null
+
   const bump = () => {
     revision += 1
     serverRef?.ws.send({
@@ -129,6 +105,8 @@ export function selectionSyncPlugin(): Plugin {
       event: 'scene:update',
       data: { revision },
     })
+    const activeId = readActiveRef?.().activeId ?? ''
+    protocolApi?.publishSceneRevision(revision, activeId)
   }
 
   const bumpProjects = () => {
@@ -147,6 +125,7 @@ export function selectionSyncPlugin(): Plugin {
     }
     return state
   }
+  readActiveRef = readActive
 
   const writeActive = (state: ActiveProjectState) => {
     writeJson(ACTIVE_PATH, state)
@@ -233,6 +212,9 @@ export function selectionSyncPlugin(): Plugin {
       serverRef = server
       ensureBootstrap()
 
+      protocolApi = createAgentProtocolApi({ repoRoot: root })
+      server.middlewares.use(protocolApi.middleware)
+
       if (!fs.existsSync(SELECTION_PATH)) writeJson(SELECTION_PATH, null)
       if (!fs.existsSync(COMMAND_PATH)) {
         writeJson(COMMAND_PATH, { status: 'idle' })
@@ -240,11 +222,83 @@ export function selectionSyncPlugin(): Plugin {
 
       watchActiveScene()
 
-      server.middlewares.use('/api/selection', jsonApi(SELECTION_PATH, null))
-      server.middlewares.use(
-        '/api/command',
-        jsonApi(COMMAND_PATH, { status: 'idle' }),
-      )
+      // Legacy bridges — write-through to the v1 protocol store.
+      server.middlewares.use('/api/selection', (req, res, next) => {
+        if (!protocolApi) {
+          next()
+          return
+        }
+        const paths = protocolApi.paths
+        if (req.method === 'GET') {
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify(readSelection(paths)))
+          return
+        }
+        if (req.method === 'POST') {
+          void readBody(req)
+            .then((data) => {
+              const parsed = data ? (JSON.parse(data) as Selection) : null
+              writeSelection(paths, parsed)
+              res.statusCode = 204
+              res.end()
+            })
+            .catch(() => {
+              res.statusCode = 400
+              res.end('Invalid JSON')
+            })
+          return
+        }
+        next()
+      })
+
+      server.middlewares.use('/api/command', (req, res, next) => {
+        if (!protocolApi) {
+          next()
+          return
+        }
+        const paths = protocolApi.paths
+        if (req.method === 'GET') {
+          const raw = fs.existsSync(COMMAND_PATH)
+            ? fs.readFileSync(COMMAND_PATH, 'utf8')
+            : JSON.stringify({ status: 'idle' })
+          res.setHeader('Content-Type', 'application/json')
+          res.end(raw)
+          return
+        }
+        if (req.method === 'POST') {
+          void readBody(req)
+            .then((data) => {
+              const parsed = data
+                ? (JSON.parse(data) as {
+                    status?: string
+                    prompt?: string
+                    selection?: Selection
+                  })
+                : {}
+              // Enqueue when the UI (or adapter) posts a pending command.
+              if (
+                parsed.status === 'pending' &&
+                typeof parsed.prompt === 'string' &&
+                parsed.prompt.trim()
+              ) {
+                enqueueCommand(paths, {
+                  prompt: parsed.prompt,
+                  selection: parsed.selection ?? readSelection(paths),
+                })
+              } else {
+                writeJson(COMMAND_PATH, parsed)
+              }
+              res.statusCode = 204
+              res.end()
+            })
+            .catch(() => {
+              res.statusCode = 400
+              res.end('Invalid JSON')
+            })
+          return
+        }
+        next()
+      })
 
       server.middlewares.use((req, res, next) => {
         const pathOnly = req.url?.split('?')[0] ?? ''
@@ -468,7 +522,17 @@ export function selectionSyncPlugin(): Plugin {
               const body = JSON.parse(data) as
                 | SceneMutation
                 | SceneMutation[]
-                | { mutations: SceneMutation | SceneMutation[] }
+                | {
+                    mutations: SceneMutation | SceneMutation[]
+                    agentId?: string
+                  }
+              try {
+                protocolApi?.guardMutate(req, body as { agentId?: string })
+              } catch (err) {
+                res.statusCode = 403
+                res.end(err instanceof Error ? err.message : 'Forbidden')
+                return
+              }
               const mutations =
                 body && typeof body === 'object' && 'mutations' in body
                   ? body.mutations

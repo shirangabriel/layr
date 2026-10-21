@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Canvas } from './canvas/Canvas'
+import { useAgentProtocol } from './agent-protocol/useAgentProtocol'
 import { CommandBubble } from './CommandBubble'
+import { ControllerChip } from './ControllerChip'
 import { DesignSystemBar } from './DesignSystemBar'
 import {
   DesignSystemProvider,
@@ -69,6 +71,11 @@ function AppShell() {
   })
   const [freshProject, setFreshProject] = useState(false)
   const [commandFocusToken, setCommandFocusToken] = useState(0)
+  const {
+    controller,
+    latestCommand,
+    releaseController,
+  } = useAgentProtocol()
 
   useEffect(() => {
     localStorage.setItem('layr-sidebar-open', String(sidebarOpen))
@@ -281,6 +288,13 @@ function AppShell() {
                 +
               </button>
             </div>
+            <ControllerChip
+              controller={controller}
+              latestCommand={latestCommand}
+              onRelease={() => {
+                void releaseController().catch(() => {})
+              }}
+            />
             <div
               className="chrome-selection"
               title="Point at this when telling the agent what to change"

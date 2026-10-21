@@ -1,6 +1,5 @@
 import {
   deviceHasHomeIndicator,
-  frameForDevice,
   getDevice,
   inferDeviceId,
 } from './devices'
@@ -19,12 +18,13 @@ export function deriveLandscapeElements(
   const offsetX = Math.round((landscapeWidth - colW) / 2)
   const scaleX = colW / portraitWidth
 
-  return elements.map((el) => {
-    const next = { ...el, x: Math.round(offsetX + el.x * scaleX) }
+  return elements.map((el): UIElement => {
+    const x = Math.round(offsetX + el.x * scaleX)
+    if (el.type === 'icon') return { ...el, x }
     if ('width' in el && typeof el.width === 'number') {
-      next.width = Math.round(el.width * scaleX)
+      return { ...el, x, width: Math.round(el.width * scaleX) }
     }
-    return next
+    return { ...el, x }
   })
 }
 

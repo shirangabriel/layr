@@ -1,0 +1,82 @@
+# Layr MCP server
+
+Thin [Model Context Protocol](https://modelcontextprotocol.io) adapter over [Agent Protocol v1](./agent-protocol.md). No second brain — every tool is an HTTP call to the running canvas.
+
+## Prerequisites
+
+1. Canvas running: `npm run dev`
+2. Node 20+
+
+## Run
+
+```bash
+npm run mcp
+```
+
+Env (optional):
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `LAYR_URL` | `http://localhost:5173` | Canvas base URL |
+| `LAYR_AGENT_ID` | `layr-mcp-<pid>` | Lease identity |
+| `LAYR_AGENT_NAME` | `Layr MCP` | Display name in the UI chip |
+
+## Cursor
+
+Project config example (`.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "layr": {
+      "command": "npm",
+      "args": ["run", "mcp"],
+      "cwd": "/absolute/path/to/layr",
+      "env": {
+        "LAYR_URL": "http://localhost:5173",
+        "LAYR_AGENT_ID": "cursor-mcp",
+        "LAYR_AGENT_NAME": "Cursor"
+      }
+    }
+  }
+}
+```
+
+Restart Cursor MCP after changing this file. Keep `npm run dev` up while using tools.
+
+## Claude Code / other hosts
+
+Point the host at the same command:
+
+```bash
+npm run mcp
+```
+
+(or `npx tsx mcp/server.ts` from the repo root), with the env vars above.
+
+## Tools
+
+| Tool | Protocol |
+| --- | --- |
+| `layr_acquire_controller` | `POST /api/v1/controller/acquire` (+ auto heartbeat) |
+| `layr_heartbeat_controller` | `POST /api/v1/controller/heartbeat` |
+| `layr_release_controller` | `POST /api/v1/controller/release` |
+| `layr_get_controller` | `GET /api/v1/controller` |
+| `layr_get_selection` / `layr_set_selection` | `/api/v1/selection` |
+| `layr_get_scene` | `GET /api/scene` |
+| `layr_list_commands` | `GET /api/v1/commands` |
+| `layr_claim_command` | `POST /api/v1/commands/claim` |
+| `layr_complete_command` / `layr_fail_command` | complete / fail |
+| `layr_mutate_scene` | `POST /api/scene/mutate` |
+| `layr_list_comments` / `layr_add_comment` / `layr_resolve_comment` | `/api/v1/comments` |
+
+## Suggested agent loop
+
+1. `layr_acquire_controller`
+2. `layr_claim_command` (or `layr_list_commands` with `status=pending`)
+3. `layr_get_selection` / `layr_get_scene` as needed
+4. `layr_mutate_scene` …
+5. `layr_complete_command`
+6. `layr_release_controller` when idle
+
+Design rules stay in [`AGENTS.md`](../AGENTS.md).

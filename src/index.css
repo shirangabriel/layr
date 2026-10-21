@@ -914,6 +914,53 @@ button {
   white-space: nowrap;
 }
 
+.controller-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--chrome-text);
+  max-width: 42%;
+}
+
+.controller-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34c759;
+  flex-shrink: 0;
+}
+
+.controller-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.controller-chip-muted {
+  opacity: 0.75;
+}
+
+.controller-chip-hint {
+  opacity: 0.65;
+  white-space: nowrap;
+}
+
+.controller-chip-release {
+  flex-shrink: 0;
+  border: 1px solid var(--chrome-border);
+  background: transparent;
+  color: var(--chrome-text);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.controller-chip-release:hover {
+  background: var(--chrome-btn-hover, rgba(127, 127, 127, 0.12));
+}
+
 /* —— Command bubble —— */
 .command-bubble {
   position: absolute;

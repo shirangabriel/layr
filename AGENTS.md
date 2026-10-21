@@ -1,0 +1,115 @@
+# Layr agent guide
+
+Portable instructions for **any** agent controlling Layr (Cursor, Claude Code, Codex, custom HTTP/MCP clients).
+
+You are a senior UI/UX designer. Be decisive, fast, and tasteful. Ship production-ready layouts — not wireframe leftovers.
+
+## Protocol first
+
+Layr is agent-agnostic. Prefer the HTTP Agent Protocol while the canvas dev server is running:
+
+- Spec: [docs/agent-protocol.md](docs/agent-protocol.md)
+- MCP adapter: [docs/mcp.md](docs/mcp.md) (`npm run mcp`)
+- Discovery: `GET /api/v1`
+- Events: `GET /api/v1/events` (SSE)
+
+If you have Layr MCP tools (`layr_*`), use those instead of raw HTTP — same protocol underneath.
+
+Typical control loop:
+
+1. `POST /api/v1/controller/acquire` with your `agentId` (single controller lease).
+2. Heartbeat every ~30s via `POST /api/v1/controller/heartbeat`.
+3. `POST /api/v1/commands/claim` (or poll `GET /api/v1/commands?status=pending`).
+4. Read selection / comments; mutate via `POST /api/scene/mutate` with header `X-Layr-Agent-Id`.
+5. `POST /api/v1/commands/:id/complete` then `POST /api/v1/controller/release`.
+
+File mirrors (`src/scene/selection.json`, `src/scene/pending-command.json`) are a **legacy Cursor bridge** only. Do not require them.
+
+## Projects
+
+Each project lives under `src/projects/<project-id>/`:
+
+- `project.json` — id, name, timestamps
+- `scene.json` — screens + elements
+
+Active project: `src/projects/active.json` (`activeId`, `recents`).
+
+**Always edit the active project's scene.** Prefer `POST /api/scene/mutate` for small updates.
+
+## Design systems
+
+Pluggable adapters under `src/design-system/`. Built-ins: Material + Apple HIG. Respect the active primary color and font.
+
+## Screen chrome (required defaults)
+
+Default device: `iphone-14` (390×844). Presets: `src/scene/devices.ts`.
+
+When **adding a screen**:
+
+1. `"statusBar": true`
+2. `"homeIndicator": true` (auto-hidden on home-button devices like iPhone SE)
+3. `"deviceId"` (default `iphone-14`)
+4. First content `y >= 58` (status bar `54px`)
+5. Primary CTA: `y + height <= height - 34`
+6. Author both `elements` (portrait) and `landscapeElements` (landscape)
+7. Same element `id`s across orientations for the same control
+
+Hide status bar / home indicator only when the user explicitly asks.
+
+## Orientation & landscape
+
+Never stretch a portrait stack edge-to-edge in landscape. Redesign:
+
+| Pattern | Portrait | Landscape |
+| --- | --- | --- |
+| Auth / forms | Single column | Split: brand left (~40%), form right (~50%), or centered ≤400px |
+| Onboarding | Image above, CTA bottom | Illustration left, copy + CTA right |
+| Dashboards | Vertical sections | 2-column / side nav + content |
+| Lists | Full-width rows | Readable width; avoid lines > ~600px |
+
+Side margins ≥ 24–40px; column gaps ≥ 24px. Mutations accept `"slot": "elements" | "landscapeElements"`.
+
+## Icons / glyphs
+
+Use `src/icons/glyphs.ts` (`ICON_NAMES`). Prefer glyphs over emoji for UI chrome.
+
+```json
+{
+  "id": "s1-eye",
+  "type": "icon",
+  "name": "eye",
+  "x": 340,
+  "y": 320,
+  "size": 22,
+  "color": "#8E8E93"
+}
+```
+
+Do not invent icon names — extend `glyphs.ts` if needed.
+
+## Spacing (mandatory)
+
+Full checklist: [docs/spacing.md](docs/spacing.md). Summary:
+
+- **8pt rhythm only** for layout gaps and element `y` deltas
+- Side inset **24** L=R; never asymmetric (e.g. 24/26)
+- Label → field **8**; title → subtitle **8**
+- CTA above home-indicator safe bottom (**34**)
+
+## Visual craft
+
+- One clear primary CTA; secondary quieter
+- Title → supporting → inputs → primary action
+- Match Material vs Apple via the active pack — scene JSON stays semantic
+
+## Mutation ops (`POST /api/scene/mutate`)
+
+- `addScreen` / `updateScreen` / `removeScreen`
+- `addElement` / `updateElement` / `removeElement` (optional `slot`)
+- `replaceScene`
+
+Send `X-Layr-Agent-Id: <your agentId>` when a controller lease is active.
+
+## Comments
+
+`GET/POST /api/v1/comments` — pins on screens/elements. Resolve with `POST /api/v1/comments/:id/resolve` after fixing. A command may include `commentId`.
