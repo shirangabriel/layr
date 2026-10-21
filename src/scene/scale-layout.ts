@@ -53,6 +53,14 @@ export function scaleElements(
       }
     }
 
+    if (el.type === 'icon') {
+      const size = el.size ?? 24
+      return {
+        ...base,
+        size: Math.max(12, Math.round(size * fontScale)),
+      }
+    }
+
     return base
   })
 }

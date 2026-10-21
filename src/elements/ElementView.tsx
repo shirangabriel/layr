@@ -1,5 +1,6 @@
 import type { MouseEvent } from 'react'
 import { useDesignSystem } from '../design-system/DesignSystemContext'
+import { IconGlyph } from '../icons'
 import type { UIElement } from '../scene/types'
 
 interface Props {
@@ -127,6 +128,33 @@ export function ElementView({
             {element.alt ?? 'Image'}
           </span>
         )}
+      </div>
+    )
+  }
+
+  if (element.type === 'icon') {
+    const size = element.size ?? 24
+    return (
+      <div
+        data-el-id={element.id}
+        className={`el el-icon ${ring ?? ''}`}
+        style={{
+          left: element.x,
+          top: element.y,
+          width: size,
+          height: size,
+          color: element.color ?? t.color.onSurface,
+        }}
+        onClick={select}
+        onContextMenu={context}
+      >
+        <IconGlyph
+          name={element.name}
+          size={size}
+          color={element.color ?? t.color.onSurface}
+          strokeWidth={element.strokeWidth ?? 2}
+          title={element.name}
+        />
       </div>
     )
   }

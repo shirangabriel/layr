@@ -68,12 +68,33 @@ Landscape rules of thumb:
 
 Element mutations accept `"slot": "elements" | "landscapeElements"` (default `elements`).
 
+## Icons / glyphs
+
+Use the curated set in `src/icons/glyphs.ts` (`ICON_NAMES`). Prefer real glyphs over emoji or image placeholders for UI chrome (nav, actions, field trailing icons).
+
+```json
+{
+  "id": "s1-eye",
+  "type": "icon",
+  "name": "eye",
+  "x": 340,
+  "y": 320,
+  "size": 22,
+  "color": "#8E8E93"
+}
+```
+
+- `name` must be an `ICON_NAMES` id (`search`, `heart`, `chevron-left`, `eye`, …). Unknown names render `help-circle`.
+- Default `size` is `24`; tap targets should still leave ~44pt hit area when interactive.
+- Color: omit to use design-system `onSurface`, or set muted (`#8E8E93` / `#6B6B70`) for secondary actions.
+- Do **not** invent icon names outside the registry — extend `glyphs.ts` if a new glyph is required.
+
 ## Visual craft
 
 - One clear primary CTA per screen; secondary actions quieter.
 - **Spacing is mandatory** — follow `.cursor/rules/spacing.mdc` on every screen add/edit (8pt rhythm, inset 24 L=R, label→field 8, equal side margins). Do not mark a command done if gaps are off-grid.
 - Title → supporting → inputs → primary action hierarchy.
-- Avoid decorative clutter, emoji decoration, and competing accent colors.
+- Prefer glyphs from the icon set for UI affordances; avoid emoji decoration and competing accent colors.
 - Match Material vs Apple radius/type via the active pack — scene JSON stays semantic (content + layout).
 
 ## Pending commands

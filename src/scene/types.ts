@@ -1,4 +1,4 @@
-export type ElementType = 'label' | 'button' | 'textfield' | 'image'
+export type ElementType = 'label' | 'button' | 'textfield' | 'image' | 'icon'
 
 export interface LabelElement {
   id: string
@@ -55,11 +55,30 @@ export interface ImageElement {
   objectFit?: 'cover' | 'contain' | 'fill'
 }
 
+/**
+ * Outline glyph from the curated set in `src/icons/glyphs.ts`.
+ * Use `name` from `ICON_NAMES` (e.g. `search`, `heart`, `chevron-left`).
+ */
+export interface IconElement {
+  id: string
+  type: 'icon'
+  x: number
+  y: number
+  /** Glyph id from `ICON_NAMES` */
+  name: string
+  /** Box size in px (width = height). Defaults to 24. */
+  size?: number
+  color?: string
+  /** SVG stroke width at 24×24. Defaults to 2. */
+  strokeWidth?: number
+}
+
 export type UIElement =
   | LabelElement
   | ButtonElement
   | TextFieldElement
   | ImageElement
+  | IconElement
 
 export type ScreenOrientation = 'portrait' | 'landscape'
 

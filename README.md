@@ -12,6 +12,7 @@ Layr is a Figma-like infinite canvas where you describe screens in plain languag
 - Portrait + landscape layouts
 - Option-key inspect mode (Figma-style spacing guides)
 - Trackpad pan / pinch zoom
+- Curated outline icon/glyph set (`type: "icon"`) for nav, actions, and field affordances
 - Cursor agent loop via `pending-command.json` + scene mutations
 
 ## Quick start
