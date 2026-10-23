@@ -1,4 +1,5 @@
-import { DEVICE_PRESETS } from './scene/devices'
+import type { TargetPlatform } from './projects/types'
+import { DEVICE_PRESETS, devicesForTarget, targetPlatformOf } from './scene/devices'
 
 interface Props {
   deviceId: string
@@ -6,6 +7,8 @@ interface Props {
   onChange: (deviceId: string) => void
   /** compact = screen toolbar; field = appearance bar */
   variant?: 'field' | 'compact'
+  /** Filter presets to this target platform. */
+  targetPlatform?: TargetPlatform
 }
 
 export function DeviceSizePicker({
@@ -13,37 +16,59 @@ export function DeviceSizePicker({
   mixed = false,
   onChange,
   variant = 'field',
+  targetPlatform = 'mobile',
 }: Props) {
+  const presets = devicesForTarget(targetPlatform)
+  const current = DEVICE_PRESETS.find((d) => d.id === deviceId)
+  const value =
+    current && targetPlatformOf(current) === targetPlatform
+      ? deviceId
+      : (presets[0]?.id ?? deviceId)
+
   if (variant === 'compact') {
     return (
       <label className="mobile-screen-device">
         <span className="visually-hidden">Device size</span>
         <select
           className="mobile-screen-device-select"
-          value={deviceId}
+          value={value}
           aria-label="Device size for this screen"
           title="This screen only"
           onChange={(e) => onChange(e.target.value)}
         >
           {mixed && (
-            <option value={deviceId} disabled>
+            <option value={value} disabled>
               Mixed sizes
             </option>
           )}
-          <optgroup label="iOS">
-            {DEVICE_PRESETS.filter((d) => d.platform === 'ios').map((d) => (
+          {targetPlatform === 'mobile' ? (
+            <>
+              <optgroup label="iOS">
+                {presets
+                  .filter((d) => d.platform === 'ios')
+                  .map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} · {d.width}×{d.height}
+                    </option>
+                  ))}
+              </optgroup>
+              <optgroup label="Android">
+                {presets
+                  .filter((d) => d.platform === 'android')
+                  .map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} · {d.width}×{d.height}
+                    </option>
+                  ))}
+              </optgroup>
+            </>
+          ) : (
+            presets.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name} · {d.width}×{d.height}
               </option>
-            ))}
-          </optgroup>
-          <optgroup label="Android">
-            {DEVICE_PRESETS.filter((d) => d.platform === 'android').map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name} · {d.width}×{d.height}
-              </option>
-            ))}
-          </optgroup>
+            ))
+          )}
         </select>
       </label>
     )
@@ -56,25 +81,39 @@ export function DeviceSizePicker({
       </span>
       <select
         className="ds-select ds-select-device"
-        value={deviceId}
+        value={value}
         aria-label="Screen size for all screens"
         title="Applies to all screens"
         onChange={(e) => onChange(e.target.value)}
       >
-        <optgroup label="iOS">
-          {DEVICE_PRESETS.filter((d) => d.platform === 'ios').map((d) => (
+        {targetPlatform === 'mobile' ? (
+          <>
+            <optgroup label="iOS">
+              {presets
+                .filter((d) => d.platform === 'ios')
+                .map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} · {d.width}×{d.height}
+                  </option>
+                ))}
+            </optgroup>
+            <optgroup label="Android">
+              {presets
+                .filter((d) => d.platform === 'android')
+                .map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} · {d.width}×{d.height}
+                  </option>
+                ))}
+            </optgroup>
+          </>
+        ) : (
+          presets.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name} · {d.width}×{d.height}
             </option>
-          ))}
-        </optgroup>
-        <optgroup label="Android">
-          {DEVICE_PRESETS.filter((d) => d.platform === 'android').map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name} · {d.width}×{d.height}
-            </option>
-          ))}
-        </optgroup>
+          ))
+        )}
       </select>
     </label>
   )

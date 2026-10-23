@@ -81,4 +81,4 @@ Chat-driven (no canvas command box):
 
 `layr_claim_command` / complete are optional (for queue adapters only).
 
-Design rules stay in [`AGENTS.md`](../AGENTS.md).
+Scene responses are projected to the project’s `activePlatform` (see `X-Active-Platform`). Structural add/remove fans out across `platforms`; redesign web/desktop layouts rather than stretching mobile. Design rules: [`AGENTS.md`](../AGENTS.md).

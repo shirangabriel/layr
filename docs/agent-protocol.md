@@ -121,6 +121,10 @@ PUT  /api/scene
 GET  /api/scene/revision
 ```
 
+`GET /api/scene` also returns headers `X-Active-Platform` and `X-Project-Platforms` (comma-separated). Project meta (`GET /api/projects`) includes `platforms` and `activePlatform`. Switch with `POST /api/projects/platform` `{ "activePlatform": "web" }`.
+
+Mutations may include optional `platform` / `platforms`. The server defaults to the active project’s platform context. `addElement` / `removeElement` fan out structurally; layout props on `updateElement` apply to the active platform only; content props sync.
+
 When a controller lease is active, agent callers **must** send `X-Layr-Agent-Id` matching the holder. Browser UI mutations (no agent header) always allowed.
 
 ## Legacy file bridge (Cursor)

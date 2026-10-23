@@ -1,22 +1,26 @@
+import type { TargetPlatform } from '../projects/types'
 import type { ScreenOrientation } from './types'
 
-export type DevicePlatform = 'ios' | 'android'
+/** OS / surface family for a preset. iOS+Android map to target `mobile`. */
+export type DevicePlatform = 'ios' | 'android' | 'web' | 'desktop'
 
 export interface DevicePreset {
   id: string
   name: string
   platform: DevicePlatform
-  /** Portrait logical size (pt / dp) */
+  /** Portrait / default logical size */
   width: number
   height: number
   /**
    * Whether this device shows a bottom home indicator / gesture bar.
-   * False for classic home-button phones (iPhone SE).
+   * False for classic home-button phones (iPhone SE) and artboards.
    */
   homeIndicator?: boolean
+  /** Phone status bar. Defaults true for mobile, false for web/desktop. */
+  statusBar?: boolean
 }
 
-/** Typical mobile frames used in product design (logical points). */
+/** Typical frames used in product design (logical points / CSS px). */
 export const DEVICE_PRESETS: DevicePreset[] = [
   // iOS
   {
@@ -67,7 +71,7 @@ export const DEVICE_PRESETS: DevicePreset[] = [
     height: 874,
     homeIndicator: true,
   },
-  // Android (gesture navigation bar by default)
+  // Android
   {
     id: 'android-compact',
     name: 'Android Compact',
@@ -108,21 +112,109 @@ export const DEVICE_PRESETS: DevicePreset[] = [
     height: 780,
     homeIndicator: true,
   },
+  // Web artboards
+  {
+    id: 'web-1280',
+    name: 'Web · 1280',
+    platform: 'web',
+    width: 1280,
+    height: 800,
+    homeIndicator: false,
+    statusBar: false,
+  },
+  {
+    id: 'web-1440',
+    name: 'Web · 1440',
+    platform: 'web',
+    width: 1440,
+    height: 900,
+    homeIndicator: false,
+    statusBar: false,
+  },
+  {
+    id: 'web-1920',
+    name: 'Web · 1920',
+    platform: 'web',
+    width: 1920,
+    height: 1080,
+    homeIndicator: false,
+    statusBar: false,
+  },
+  // Desktop artboards
+  {
+    id: 'desktop-1280',
+    name: 'Desktop · 1280',
+    platform: 'desktop',
+    width: 1280,
+    height: 800,
+    homeIndicator: false,
+    statusBar: false,
+  },
+  {
+    id: 'desktop-1440',
+    name: 'Desktop · 1440',
+    platform: 'desktop',
+    width: 1440,
+    height: 900,
+    homeIndicator: false,
+    statusBar: false,
+  },
+  {
+    id: 'desktop-1512',
+    name: 'Desktop · 1512',
+    platform: 'desktop',
+    width: 1512,
+    height: 982,
+    homeIndicator: false,
+    statusBar: false,
+  },
 ]
 
 export const DEFAULT_DEVICE_ID = 'iphone-14'
+export const DEFAULT_WEB_DEVICE_ID = 'web-1440'
+export const DEFAULT_DESKTOP_DEVICE_ID = 'desktop-1280'
+
+export function targetPlatformOf(device: DevicePreset): TargetPlatform {
+  if (device.platform === 'web') return 'web'
+  if (device.platform === 'desktop') return 'desktop'
+  return 'mobile'
+}
+
+export function defaultDeviceId(platform: TargetPlatform): string {
+  if (platform === 'web') return DEFAULT_WEB_DEVICE_ID
+  if (platform === 'desktop') return DEFAULT_DESKTOP_DEVICE_ID
+  return DEFAULT_DEVICE_ID
+}
 
 export function getDevice(id: string | undefined | null): DevicePreset {
-  return DEVICE_PRESETS.find((d) => d.id === id) ?? DEVICE_PRESETS.find((d) => d.id === DEFAULT_DEVICE_ID)!
+  return (
+    DEVICE_PRESETS.find((d) => d.id === id) ??
+    DEVICE_PRESETS.find((d) => d.id === DEFAULT_DEVICE_ID)!
+  )
 }
 
 /** True when the preset renders a bottom home / gesture indicator. */
-export function deviceHasHomeIndicator(deviceId: string | undefined | null): boolean {
-  return getDevice(deviceId).homeIndicator !== false
+export function deviceHasHomeIndicator(
+  deviceId: string | undefined | null,
+): boolean {
+  return getDevice(deviceId).homeIndicator === true
+}
+
+export function deviceShowsStatusBar(
+  deviceId: string | undefined | null,
+): boolean {
+  const d = getDevice(deviceId)
+  if (d.statusBar === false) return false
+  if (d.statusBar === true) return true
+  return targetPlatformOf(d) === 'mobile'
 }
 
 export function devicesByPlatform(platform: DevicePlatform): DevicePreset[] {
   return DEVICE_PRESETS.filter((d) => d.platform === platform)
+}
+
+export function devicesForTarget(target: TargetPlatform): DevicePreset[] {
+  return DEVICE_PRESETS.filter((d) => targetPlatformOf(d) === target)
 }
 
 export function frameForDevice(
@@ -130,6 +222,9 @@ export function frameForDevice(
   orientation: ScreenOrientation,
 ): { width: number; height: number } {
   const d = getDevice(deviceId)
+  if (targetPlatformOf(d) !== 'mobile') {
+    return { width: d.width, height: d.height }
+  }
   return orientation === 'landscape'
     ? { width: d.height, height: d.width }
     : { width: d.width, height: d.height }
@@ -141,12 +236,28 @@ export function inferDeviceId(
   height: number,
   orientation?: ScreenOrientation,
 ): string {
-  const portraitW = orientation === 'landscape' ? height : Math.min(width, height)
-  const portraitH = orientation === 'landscape' ? width : Math.max(width, height)
+  const portraitW =
+    orientation === 'landscape' ? height : Math.min(width, height)
+  const portraitH =
+    orientation === 'landscape' ? width : Math.max(width, height)
+  // Prefer mobile when sizes look phone-like
+  const candidates =
+    Math.max(width, height) <= 1000
+      ? devicesForTarget('mobile')
+      : DEVICE_PRESETS
   let best = DEFAULT_DEVICE_ID
   let bestDist = Infinity
+  for (const d of candidates) {
+    const dist =
+      Math.abs(d.width - portraitW) + Math.abs(d.height - portraitH)
+    if (dist < bestDist) {
+      bestDist = dist
+      best = d.id
+    }
+  }
+  // Also try exact artboard match
   for (const d of DEVICE_PRESETS) {
-    const dist = Math.abs(d.width - portraitW) + Math.abs(d.height - portraitH)
+    const dist = Math.abs(d.width - width) + Math.abs(d.height - height)
     if (dist < bestDist) {
       bestDist = dist
       best = d.id

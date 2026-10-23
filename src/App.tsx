@@ -8,15 +8,17 @@ import {
   useDesignSystem,
 } from './design-system/DesignSystemContext'
 import { findGoogleFont } from './design-system/fonts'
+import { NewProjectModal } from './NewProjectModal'
 import { ProjectsSidebar } from './ProjectsSidebar'
 import { useProjects } from './projects/useProjects'
+import type { TargetPlatform } from './projects/types'
 import { SettingsMenu } from './SettingsMenu'
 import {
   applyDeviceToAllScreens,
   sceneDeviceId,
   sceneHasMixedDevices,
 } from './scene/device-actions'
-import { DEFAULT_DEVICE_ID } from './scene/devices'
+import { defaultDeviceId } from './scene/devices'
 import { useScene } from './scene/useScene'
 import type { Selection } from './scene/types'
 import { syncSelection } from './selectionSync'
@@ -37,8 +39,10 @@ function AppShell() {
   const {
     projects,
     activeId,
+    activeProject,
     recentProjects,
     createProject,
+    setActivePlatform,
     switchProject,
     renameProject,
     duplicateProject,
@@ -68,7 +72,11 @@ function AppShell() {
     const v = localStorage.getItem('layr-ds-bar-open')
     return v === null ? true : v === 'true'
   })
+  const [newProjectOpen, setNewProjectOpen] = useState(false)
   const { controller, releaseController } = useAgentProtocol()
+
+  const platforms = activeProject?.platforms ?? ['mobile']
+  const activePlatform = activeProject?.activePlatform ?? 'mobile'
 
   useEffect(() => {
     localStorage.setItem('layr-sidebar-open', String(sidebarOpen))
@@ -83,12 +91,26 @@ function AppShell() {
     pack.tokens.fontFamily.split(',')[0]?.replace(/'/g, '').trim() ??
     'Default'
 
-  const globalDeviceId = sceneDeviceId(scene, DEFAULT_DEVICE_ID)
+  const globalDeviceId = sceneDeviceId(
+    scene,
+    defaultDeviceId(activePlatform),
+  )
   const deviceMixed = sceneHasMixedDevices(scene)
 
   const onGlobalDeviceChange = async (deviceId: string) => {
-    const mutations = applyDeviceToAllScreens(scene, deviceId)
+    const mutations = applyDeviceToAllScreens(
+      scene,
+      deviceId,
+      activePlatform,
+      platforms,
+    )
     if (mutations.length > 0) await mutate(mutations)
+  }
+
+  const onPlatformChange = async (platform: TargetPlatform) => {
+    if (platform === activePlatform) return
+    const data = await setActivePlatform(platform, activeId)
+    replaceScene(data.scene, data.revision)
   }
 
   useEffect(() => {
@@ -117,8 +139,14 @@ function AppShell() {
     syncSelection(null)
   }
 
-  const onNewProject = async () => {
-    await createProject('Untitled')
+  const onCreateProject = async (input: {
+    name: string
+    platforms: TargetPlatform[]
+  }) => {
+    const data = await createProject(input.name, input.platforms)
+    if (data.scene) {
+      replaceScene(data.scene, data.revision)
+    }
     setSelection(null)
     syncSelection(null)
   }
@@ -149,9 +177,7 @@ function AppShell() {
         onSelect={(id) => {
           void onSelectProject(id)
         }}
-        onNewProject={() => {
-          void onNewProject()
-        }}
+        onNewProject={() => setNewProjectOpen(true)}
         onRename={(id, name) => {
           void renameProject(id, name)
         }}
@@ -162,6 +188,12 @@ function AppShell() {
           void onDeleteProject(id)
         }}
         onClose={() => setSidebarOpen(false)}
+      />
+
+      <NewProjectModal
+        open={newProjectOpen}
+        onClose={() => setNewProjectOpen(false)}
+        onCreate={onCreateProject}
       />
 
       <div className="app-main">
@@ -201,6 +233,11 @@ function AppShell() {
           onFontCommit={setFontId}
           onFontPreview={setPreviewFontId}
           packDefaultFontLabel={packFontLabel}
+          platforms={platforms}
+          activePlatform={activePlatform}
+          onActivePlatformChange={(p) => {
+            void onPlatformChange(p)
+          }}
         />
         <SettingsMenu themeMode={themeMode} onThemeChange={setThemeMode} />
 
@@ -216,6 +253,8 @@ function AppShell() {
           scale={scale}
           onScaleChange={setScale}
           mutate={mutate}
+          platforms={platforms}
+          activePlatform={activePlatform}
           onScreenInserted={(screenId) => {
             const next = { kind: 'screen' as const, screenId }
             setSelection(next)
@@ -256,6 +295,9 @@ function AppShell() {
             title="Selection synced for the agent — refer to this in chat"
           >
             {selectionLabel(selection)}
+            {platforms.length > 1 && (
+              <span className="chrome-platform-tag"> · {activePlatform}</span>
+            )}
           </div>
         </footer>
       </div>

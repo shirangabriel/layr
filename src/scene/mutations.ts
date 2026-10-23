@@ -1,7 +1,22 @@
+import type { TargetPlatform } from '../projects/types.ts'
+import {
+  addElementAcrossPlatforms,
+  normalizeScreen,
+  projectScreen,
+  removeElementAcrossPlatforms,
+  setLayout,
+  syncScreenLayoutsFromProjection,
+  updateElementAcrossPlatforms,
+} from './platform-layout.ts'
 import type { MobileScreen, Scene, UIElement } from './types.ts'
 
 /** Which element list to mutate. Defaults to portrait `elements`. */
 export type ElementSlot = 'elements' | 'landscapeElements'
+
+export type MutationPlatformContext = {
+  platform?: TargetPlatform
+  platforms?: TargetPlatform[]
+}
 
 export type SceneMutation =
   | { op: 'replaceScene'; scene: Scene }
@@ -10,6 +25,8 @@ export type SceneMutation =
       op: 'updateScreen'
       screenId: string
       props: Partial<Omit<MobileScreen, 'id'>>
+      platform?: TargetPlatform
+      platforms?: TargetPlatform[]
     }
   | { op: 'removeScreen'; screenId: string }
   | {
@@ -17,6 +34,8 @@ export type SceneMutation =
       screenId: string
       element: UIElement
       slot?: ElementSlot
+      platform?: TargetPlatform
+      platforms?: TargetPlatform[]
     }
   | {
       op: 'updateElement'
@@ -24,12 +43,16 @@ export type SceneMutation =
       elementId: string
       props: Record<string, unknown>
       slot?: ElementSlot
+      platform?: TargetPlatform
+      platforms?: TargetPlatform[]
     }
   | {
       op: 'removeElement'
       screenId: string
       elementId: string
       slot?: ElementSlot
+      platform?: TargetPlatform
+      platforms?: TargetPlatform[]
     }
 
 function slotKey(slot?: ElementSlot): ElementSlot {
@@ -43,7 +66,59 @@ function assertScene(scene: Scene): Scene {
   return scene
 }
 
-export function applyMutation(scene: Scene, mutation: SceneMutation): Scene {
+function resolvePlatforms(
+  mutation: MutationPlatformContext,
+  ctx?: MutationPlatformContext,
+): { platform: TargetPlatform; platforms: TargetPlatform[] } {
+  const platforms =
+    mutation.platforms ??
+    ctx?.platforms ??
+    (['mobile'] as TargetPlatform[])
+  const platform =
+    mutation.platform ??
+    ctx?.platform ??
+    (platforms.includes('mobile') ? 'mobile' : platforms[0]!) 
+  return { platform, platforms }
+}
+
+function applyUpdateScreenProps(
+  screen: MobileScreen,
+  props: Partial<Omit<MobileScreen, 'id'>>,
+  platform: TargetPlatform,
+  platforms: TargetPlatform[],
+): MobileScreen {
+  const merged: MobileScreen = {
+    ...normalizeScreen(screen, platforms),
+    ...props,
+    id: screen.id,
+  }
+  // If layouts explicitly provided, keep them and project
+  if (props.layouts) {
+    return projectScreen(merged, platform)
+  }
+  // Frame / element edits via top-level props → commit into active layout
+  const layoutKeys = [
+    'width',
+    'height',
+    'deviceId',
+    'orientation',
+    'statusBar',
+    'homeIndicator',
+    'elements',
+    'landscapeElements',
+  ] as const
+  const touchesLayout = layoutKeys.some((k) => k in props)
+  if (touchesLayout) {
+    return syncScreenLayoutsFromProjection(merged, platform, platforms)
+  }
+  return projectScreen(merged, platform)
+}
+
+export function applyMutation(
+  scene: Scene,
+  mutation: SceneMutation,
+  ctx?: MutationPlatformContext,
+): Scene {
   switch (mutation.op) {
     case 'replaceScene':
       return assertScene(mutation.scene)
@@ -52,12 +127,20 @@ export function applyMutation(scene: Scene, mutation: SceneMutation): Scene {
       if (scene.screens.some((s) => s.id === mutation.screen.id)) {
         throw new Error(`Screen already exists: ${mutation.screen.id}`)
       }
-      return { ...scene, screens: [...scene.screens, mutation.screen] }
+      const { platform, platforms } = resolvePlatforms({}, ctx)
+      const screen = projectScreen(
+        normalizeScreen(mutation.screen, platforms),
+        platform,
+      )
+      return { ...scene, screens: [...scene.screens, screen] }
     }
 
     case 'updateScreen': {
+      const { platform, platforms } = resolvePlatforms(mutation, ctx)
       const screens = scene.screens.map((s) =>
-        s.id === mutation.screenId ? { ...s, ...mutation.props, id: s.id } : s,
+        s.id === mutation.screenId
+          ? applyUpdateScreenProps(s, mutation.props, platform, platforms)
+          : s,
       )
       if (!screens.some((s) => s.id === mutation.screenId)) {
         throw new Error(`Screen not found: ${mutation.screenId}`)
@@ -72,60 +155,37 @@ export function applyMutation(scene: Scene, mutation: SceneMutation): Scene {
       }
 
     case 'addElement': {
+      const { platform, platforms } = resolvePlatforms(mutation, ctx)
       let found = false
-      const key = slotKey(mutation.slot)
       const screens = scene.screens.map((s) => {
         if (s.id !== mutation.screenId) return s
         found = true
-        const list = s[key] ?? []
-        if (list.some((el) => el.id === mutation.element.id)) {
-          throw new Error(`Element already exists: ${mutation.element.id}`)
-        }
-        return { ...s, [key]: [...list, mutation.element] }
+        return addElementAcrossPlatforms(
+          s,
+          platforms,
+          platform,
+          mutation.element,
+          slotKey(mutation.slot),
+        )
       })
       if (!found) throw new Error(`Screen not found: ${mutation.screenId}`)
       return { ...scene, screens }
     }
 
     case 'updateElement': {
+      const { platform, platforms } = resolvePlatforms(mutation, ctx)
       let found = false
-      const key = slotKey(mutation.slot)
       const screens = scene.screens.map((s) => {
         if (s.id !== mutation.screenId) return s
-        const list = s[key] ?? []
-        const next = list.map((el) => {
-          if (el.id !== mutation.elementId) return el
-          found = true
-          return { ...el, ...mutation.props, id: el.id, type: el.type } as UIElement
-        })
-        // If not in requested slot, try the other list (selection may cross-orient).
-        if (!found && key === 'elements' && s.landscapeElements) {
-          const land = s.landscapeElements.map((el) => {
-            if (el.id !== mutation.elementId) return el
-            found = true
-            return {
-              ...el,
-              ...mutation.props,
-              id: el.id,
-              type: el.type,
-            } as UIElement
-          })
-          return found ? { ...s, landscapeElements: land } : s
-        }
-        if (!found && key === 'landscapeElements') {
-          const port = s.elements.map((el) => {
-            if (el.id !== mutation.elementId) return el
-            found = true
-            return {
-              ...el,
-              ...mutation.props,
-              id: el.id,
-              type: el.type,
-            } as UIElement
-          })
-          return found ? { ...s, elements: port } : s
-        }
-        return { ...s, [key]: next }
+        found = true
+        return updateElementAcrossPlatforms(
+          s,
+          platforms,
+          platform,
+          mutation.elementId,
+          mutation.props,
+          slotKey(mutation.slot),
+        )
       })
       if (!found) {
         throw new Error(
@@ -136,33 +196,18 @@ export function applyMutation(scene: Scene, mutation: SceneMutation): Scene {
     }
 
     case 'removeElement': {
+      const { platform, platforms } = resolvePlatforms(mutation, ctx)
       let found = false
-      const key = slotKey(mutation.slot)
       const screens = scene.screens.map((s) => {
         if (s.id !== mutation.screenId) return s
-        const list = s[key] ?? []
-        const next = list.filter((el) => el.id !== mutation.elementId)
-        if (next.length !== list.length) {
-          found = true
-          return { ...s, [key]: next }
-        }
-        if (key === 'elements' && s.landscapeElements) {
-          const land = s.landscapeElements.filter(
-            (el) => el.id !== mutation.elementId,
-          )
-          if (land.length !== s.landscapeElements.length) {
-            found = true
-            return { ...s, landscapeElements: land }
-          }
-        }
-        if (key === 'landscapeElements') {
-          const port = s.elements.filter((el) => el.id !== mutation.elementId)
-          if (port.length !== s.elements.length) {
-            found = true
-            return { ...s, elements: port }
-          }
-        }
-        return s
+        found = true
+        return removeElementAcrossPlatforms(
+          s,
+          platforms,
+          platform,
+          mutation.elementId,
+          slotKey(mutation.slot),
+        )
       })
       if (!found) {
         throw new Error(
@@ -182,7 +227,35 @@ export function applyMutation(scene: Scene, mutation: SceneMutation): Scene {
 export function applyMutations(
   scene: Scene,
   mutations: SceneMutation | SceneMutation[],
+  ctx?: MutationPlatformContext,
 ): Scene {
   const list = Array.isArray(mutations) ? mutations : [mutations]
-  return list.reduce((acc, m) => applyMutation(acc, m), scene)
+  return list.reduce((acc, m) => applyMutation(acc, m, ctx), scene)
 }
+
+/** Re-project every screen to `platform` (used when switching active platform). */
+export function projectSceneToPlatform(
+  scene: Scene,
+  platform: TargetPlatform,
+  platforms: TargetPlatform[],
+): Scene {
+  return {
+    ...scene,
+    screens: scene.screens.map((s) => {
+      const normalized = normalizeScreen(s, platforms)
+      // Persist current top-level into whatever platform was previously projected
+      // is handled by the switcher before calling this; here we only project.
+      return projectScreen(normalized, platform)
+    }),
+  }
+}
+
+export function ensureLayoutsOnScreen(
+  screen: MobileScreen,
+  platforms: TargetPlatform[],
+  platform: TargetPlatform,
+): MobileScreen {
+  return projectScreen(normalizeScreen(screen, platforms), platform)
+}
+
+export { setLayout }

@@ -7,6 +7,7 @@ import {
 } from 'react'
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu'
 import { UndoToast, type UndoToastState } from '../UndoToast'
+import type { TargetPlatform } from '../projects/types'
 import type { SceneMutation } from '../scene/mutations'
 import {
   removeScreenAndReflow,
@@ -23,6 +24,8 @@ interface Props {
   onScaleChange: (scale: number) => void
   mutate: (mutations: SceneMutation | SceneMutation[]) => Promise<Scene>
   onScreenInserted?: (screenId: string) => void
+  platforms?: TargetPlatform[]
+  activePlatform?: TargetPlatform
 }
 
 const MIN_SCALE = 0.25
@@ -67,6 +70,8 @@ export function Canvas({
   onScaleChange,
   mutate,
   onScreenInserted,
+  platforms = ['mobile'],
+  activePlatform = 'mobile',
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef(scene)
@@ -448,6 +453,8 @@ export function Canvas({
             scene={scene}
             selection={selection}
             inspectMode={optionHeld}
+            platforms={platforms}
+            activePlatform={activePlatform}
             onSelectScreen={(screenId) => onSelect({ kind: 'screen', screenId })}
             onSelectElement={(screenId, elementId) =>
               onSelect({ kind: 'element', screenId, elementId })

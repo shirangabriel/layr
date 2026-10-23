@@ -7,6 +7,7 @@ import {
 import { DeviceSizePicker } from '../DeviceSizePicker'
 import { ElementView } from '../elements/ElementView'
 import { useDesignSystem } from '../design-system/DesignSystemContext'
+import type { TargetPlatform } from '../projects/types'
 import {
   applyDeviceToScreen,
   applyOrientationToScreen,
@@ -39,6 +40,8 @@ interface Props {
   scene: Scene
   selection: Selection
   inspectMode: boolean
+  platforms?: TargetPlatform[]
+  activePlatform?: TargetPlatform
   onSelectScreen: (screenId: string) => void
   onSelectElement: (screenId: string, elementId: string) => void
   onScreenContextMenu: (
@@ -79,6 +82,8 @@ export function MobileScreen({
   scene,
   selection,
   inspectMode,
+  platforms = ['mobile'],
+  activePlatform = 'mobile',
   onSelectScreen,
   onSelectElement,
   onScreenContextMenu,
@@ -104,6 +109,11 @@ export function MobileScreen({
   const surface = pack.tokens.color.surface
   const statusLight = isDarkHex(screen.background) || isDarkHex(surface)
   const isEmpty = screen.elements.length === 0
+  const isMobilePlatform = activePlatform === 'mobile'
+  const statusPlatform =
+    device.platform === 'ios' || device.platform === 'android'
+      ? device.platform
+      : 'ios'
 
   const bodyCallbackRef = useCallback((node: HTMLDivElement | null) => {
     setBodyEl(node)
@@ -125,19 +135,37 @@ export function MobileScreen({
   }
 
   const setOrientation = (next: ScreenOrientation) => {
-    if (next === orientation) return
-    const mutations = applyOrientationToScreen(scene, screen.id, next)
+    if (!isMobilePlatform || next === orientation) return
+    const mutations = applyOrientationToScreen(
+      scene,
+      screen.id,
+      next,
+      activePlatform,
+      platforms,
+    )
     if (mutations.length > 0) void mutate(mutations)
   }
 
   const setDevice = (nextDeviceId: string) => {
     if (nextDeviceId === deviceId) return
-    const mutations = applyDeviceToScreen(scene, screen.id, nextDeviceId)
+    const mutations = applyDeviceToScreen(
+      scene,
+      screen.id,
+      nextDeviceId,
+      activePlatform,
+      platforms,
+    )
     if (mutations.length > 0) void mutate(mutations)
   }
 
   const insertBeside = async (side: InsertSide) => {
-    const result = insertScreenAdjacent(scene, screen.id, side)
+    const result = insertScreenAdjacent(
+      scene,
+      screen.id,
+      side,
+      platforms,
+      activePlatform,
+    )
     if (!result) return
     await mutate(result.mutations)
     onScreenInserted?.(result.screenId)
@@ -236,44 +264,54 @@ export function MobileScreen({
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div className="mobile-screen-orient" role="group" aria-label="Orientation">
-            <button
-              type="button"
-              className={`orient-btn ${orientation === 'portrait' ? 'is-active' : ''}`}
-              title="Portrait"
-              aria-label="Portrait"
-              aria-pressed={orientation === 'portrait'}
-              onClick={() => setOrientation('portrait')}
+          {isMobilePlatform && (
+            <div
+              className="mobile-screen-orient"
+              role="group"
+              aria-label="Orientation"
             >
-              <span className="orient-icon orient-icon-portrait" aria-hidden />
-            </button>
-            <button
-              type="button"
-              className={`orient-btn ${orientation === 'landscape' ? 'is-active' : ''}`}
-              title="Landscape"
-              aria-label="Landscape"
-              aria-pressed={orientation === 'landscape'}
-              onClick={() => setOrientation('landscape')}
-            >
-              <span className="orient-icon orient-icon-landscape" aria-hidden />
-            </button>
-          </div>
+              <button
+                type="button"
+                className={`orient-btn ${orientation === 'portrait' ? 'is-active' : ''}`}
+                title="Portrait"
+                aria-label="Portrait"
+                aria-pressed={orientation === 'portrait'}
+                onClick={() => setOrientation('portrait')}
+              >
+                <span className="orient-icon orient-icon-portrait" aria-hidden />
+              </button>
+              <button
+                type="button"
+                className={`orient-btn ${orientation === 'landscape' ? 'is-active' : ''}`}
+                title="Landscape"
+                aria-label="Landscape"
+                aria-pressed={orientation === 'landscape'}
+                onClick={() => setOrientation('landscape')}
+              >
+                <span
+                  className="orient-icon orient-icon-landscape"
+                  aria-hidden
+                />
+              </button>
+            </div>
+          )}
 
           <DeviceSizePicker
             variant="compact"
             deviceId={deviceId}
             onChange={setDevice}
+            targetPlatform={activePlatform}
           />
         </div>
       )}
 
       <div ref={bodyCallbackRef} className="mobile-screen-body">
         {showStatusBar && (
-          <DeviceStatusBar platform={device.platform} light={statusLight} />
+          <DeviceStatusBar platform={statusPlatform} light={statusLight} />
         )}
         {isEmpty && (
           <div className="mobile-screen-empty-hint" aria-hidden>
-            Describe this screen below
+            Ask your agent to design this screen
           </div>
         )}
         {visibleElements.map((el) => (
@@ -288,7 +326,7 @@ export function MobileScreen({
           />
         ))}
         {showHomeIndicator && (
-          <DeviceHomeIndicator platform={device.platform} light={statusLight} />
+          <DeviceHomeIndicator platform={statusPlatform} light={statusLight} />
         )}
         <InspectOverlay
           bodyEl={bodyEl}

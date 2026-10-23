@@ -26,4 +26,4 @@ If you cannot call HTTP/MCP: read `src/scene/selection.json` and edit `src/proje
 
 ## Mutation ops
 
-`POST /api/scene/mutate`: `addScreen`, `updateScreen`, `removeScreen`, `addElement`, `updateElement`, `removeElement`, `replaceScene`. Element ops accept `"slot": "elements" | "landscapeElements"`.
+`POST /api/scene/mutate`: `addScreen`, `updateScreen`, `removeScreen`, `addElement`, `updateElement`, `removeElement`, `replaceScene`. Element ops accept `"slot": "elements" | "landscapeElements"` and optional `"platform"`. Structure fans out across project platforms; layout edits stay on the active platform. See `AGENTS.md` § Platforms.

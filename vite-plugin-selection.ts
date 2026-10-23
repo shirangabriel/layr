@@ -9,9 +9,23 @@ import {
   writeSelection,
 } from './src/agent-protocol/store.js'
 import { applyMutations, type SceneMutation } from './src/scene/mutations.js'
+import {
+  captureLayoutFromProjection,
+  createBlankMultiPlatformScreen,
+  normalizeScene,
+  projectScreen,
+  setLayout,
+} from './src/scene/platform-layout.js'
 import type { Scene, Selection } from './src/scene/types.js'
 import { EMPTY_SCENE } from './src/scene/types.js'
-import type { ActiveProjectState, ProjectMeta } from './src/projects/types.js'
+import {
+  normalizeProjectMeta,
+  preferredActivePlatform,
+  type ActiveProjectState,
+  type ProjectMeta,
+  type TargetPlatform,
+  TARGET_PLATFORMS,
+} from './src/projects/types.js'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
 const SELECTION_PATH = path.resolve(root, 'src/scene/selection.json')
@@ -77,16 +91,42 @@ function listProjectIds(): string[] {
 function readProjectMeta(id: string): ProjectMeta | null {
   const p = projectMetaPath(id)
   if (!fs.existsSync(p)) return null
-  return readJson<ProjectMeta | null>(p, null)
+  const raw = readJson<ProjectMeta | null>(p, null)
+  return raw ? normalizeProjectMeta(raw) : null
 }
 
 function touchProject(id: string) {
   const meta = readProjectMeta(id)
   if (!meta) return
   writeJson(projectMetaPath(id), {
-    ...meta,
+    ...normalizeProjectMeta(meta),
     updatedAt: new Date().toISOString(),
   })
+}
+
+function parsePlatforms(input: unknown): TargetPlatform[] {
+  if (!Array.isArray(input)) return ['mobile']
+  const list = input.filter(
+    (p): p is TargetPlatform =>
+      typeof p === 'string' &&
+      (TARGET_PLATFORMS as string[]).includes(p),
+  )
+  return list.length > 0 ? [...new Set(list)] : ['mobile']
+}
+
+function seedSceneForPlatforms(platforms: TargetPlatform[]): Scene {
+  const active = preferredActivePlatform(platforms)
+  const screen = createBlankMultiPlatformScreen({
+    id: 'screen-1',
+    name: 'Screen 1',
+    x: 80,
+    y: 80,
+    platforms,
+  })
+  return {
+    version: 1,
+    screens: [projectScreen(screen, active)],
+  }
 }
 
 /** Syncs selection, commands, projects, and the active scene document. */
@@ -143,8 +183,10 @@ export function selectionSyncPlugin(): Plugin {
         name: 'Untitled',
         createdAt: now,
         updatedAt: now,
+        platforms: ['mobile'],
+        activePlatform: 'mobile',
       } satisfies ProjectMeta)
-      writeJson(projectScenePath(id), EMPTY_SCENE)
+      writeJson(projectScenePath(id), seedSceneForPlatforms(['mobile']))
       writeActive({ activeId: id, recents: [id] })
     } else if (!fs.existsSync(ACTIVE_PATH)) {
       writeActive({ activeId: ids[0]!, recents: [ids[0]!] })
@@ -157,11 +199,43 @@ export function selectionSyncPlugin(): Plugin {
     return projectScenePath(activeId)
   }
 
-  const readScene = (): Scene => readJson(activeScenePath(), EMPTY_SCENE)
+  const mutationContextForActive = () => {
+    const { activeId } = readActive()
+    const meta = activeId ? readProjectMeta(activeId) : null
+    const normalized = meta
+      ? normalizeProjectMeta(meta)
+      : {
+          platforms: ['mobile'] as TargetPlatform[],
+          activePlatform: 'mobile' as TargetPlatform,
+        }
+    return {
+      platform: normalized.activePlatform,
+      platforms: normalized.platforms,
+    }
+  }
+
+  const readScene = (): Scene => {
+    const raw = readJson(activeScenePath(), EMPTY_SCENE)
+    const ctx = mutationContextForActive()
+    const normalized = normalizeScene(raw, ctx.platforms)
+    return {
+      ...normalized,
+      screens: normalized.screens.map((s) =>
+        projectScreen(s, ctx.platform),
+      ),
+    }
+  }
 
   const writeScene = (scene: Scene) => {
     const { activeId } = readActive()
-    writeJson(projectScenePath(activeId), scene)
+    const ctx = mutationContextForActive()
+    const normalized = normalizeScene(scene, ctx.platforms)
+    writeJson(projectScenePath(activeId), {
+      ...normalized,
+      screens: normalized.screens.map((s) =>
+        projectScreen(s, ctx.platform),
+      ),
+    })
     touchProject(activeId)
     bump()
   }
@@ -326,8 +400,11 @@ export function selectionSyncPlugin(): Plugin {
               const body = JSON.parse(data || '{}') as {
                 name?: string
                 activate?: boolean
+                platforms?: TargetPlatform[]
               }
               const name = (body.name || 'Untitled').trim() || 'Untitled'
+              const platforms = parsePlatforms(body.platforms)
+              const activePlatform = preferredActivePlatform(platforms)
               const id = uniqueProjectId(name)
               const now = new Date().toISOString()
               writeJson(projectMetaPath(id), {
@@ -335,16 +412,96 @@ export function selectionSyncPlugin(): Plugin {
                 name,
                 createdAt: now,
                 updatedAt: now,
+                platforms,
+                activePlatform,
               } satisfies ProjectMeta)
-              writeJson(projectScenePath(id), EMPTY_SCENE)
+              writeJson(projectScenePath(id), seedSceneForPlatforms(platforms))
               if (body.activate !== false) setActiveProject(id)
               else bumpProjects()
               res.setHeader('Content-Type', 'application/json')
-              res.end(JSON.stringify({ ok: true, project: readProjectMeta(id) }))
+              res.end(
+                JSON.stringify({
+                  ok: true,
+                  project: readProjectMeta(id),
+                  scene:
+                    body.activate !== false
+                      ? readScene()
+                      : readJson(projectScenePath(id), EMPTY_SCENE),
+                  activeId: readActive().activeId,
+                  revision,
+                }),
+              )
             })
             .catch((err: Error) => {
               res.statusCode = 400
               res.end(err.message || 'Failed to create project')
+            })
+          return
+        }
+
+        if (pathOnly === '/api/projects/platform' && req.method === 'POST') {
+          void readBody(req)
+            .then((data) => {
+              const body = JSON.parse(data || '{}') as {
+                projectId?: string
+                activePlatform?: TargetPlatform
+              }
+              const projectId = body.projectId || readActive().activeId
+              if (!projectId || !isSafeProjectId(projectId)) {
+                throw new Error('projectId required')
+              }
+              const meta = readProjectMeta(projectId)
+              if (!meta) throw new Error(`Unknown project: ${projectId}`)
+              const normalized = normalizeProjectMeta(meta)
+              const nextPlatform = body.activePlatform
+              if (
+                !nextPlatform ||
+                !normalized.platforms.includes(nextPlatform)
+              ) {
+                throw new Error('activePlatform must be one of project platforms')
+              }
+              const prevPlatform = normalized.activePlatform
+              const scenePath = projectScenePath(projectId)
+              const raw = readJson<Scene>(scenePath, EMPTY_SCENE)
+              const withLayouts = normalizeScene(raw, normalized.platforms)
+              // Commit current projection into previous platform layouts
+              const committed = {
+                ...withLayouts,
+                screens: withLayouts.screens.map((s) => {
+                  const captured = captureLayoutFromProjection(s, prevPlatform)
+                  return setLayout(s, prevPlatform, captured)
+                }),
+              }
+              const projected = {
+                ...committed,
+                screens: committed.screens.map((s) =>
+                  projectScreen(s, nextPlatform),
+                ),
+              }
+              writeJson(scenePath, projected)
+              writeJson(projectMetaPath(projectId), {
+                ...normalized,
+                activePlatform: nextPlatform,
+                updatedAt: new Date().toISOString(),
+              })
+              if (readActive().activeId === projectId) {
+                bump()
+              }
+              bumpProjects()
+              res.setHeader('Content-Type', 'application/json')
+              res.end(
+                JSON.stringify({
+                  ok: true,
+                  project: readProjectMeta(projectId),
+                  scene: projected,
+                  revision,
+                  activeId: readActive().activeId,
+                }),
+              )
+            })
+            .catch((err: Error) => {
+              res.statusCode = 400
+              res.end(err.message || 'Failed to switch platform')
             })
           return
         }
@@ -422,11 +579,14 @@ export function selectionSyncPlugin(): Plugin {
                 projectScenePath(body.projectId),
                 EMPTY_SCENE,
               )
+              const srcMeta = normalizeProjectMeta(meta)
               writeJson(projectMetaPath(id), {
                 id,
                 name: copyName,
                 createdAt: now,
                 updatedAt: now,
+                platforms: srcMeta.platforms,
+                activePlatform: srcMeta.activePlatform,
               } satisfies ProjectMeta)
               writeJson(projectScenePath(id), scene)
               if (body.activate !== false) setActiveProject(id)
@@ -537,7 +697,11 @@ export function selectionSyncPlugin(): Plugin {
                 body && typeof body === 'object' && 'mutations' in body
                   ? body.mutations
                   : (body as SceneMutation | SceneMutation[])
-              const nextScene = applyMutations(readScene(), mutations)
+              const nextScene = applyMutations(
+                readScene(),
+                mutations,
+                mutationContextForActive(),
+              )
               writeScene(nextScene)
               res.setHeader('Content-Type', 'application/json')
               res.end(
@@ -557,9 +721,12 @@ export function selectionSyncPlugin(): Plugin {
         }
 
         if (pathOnly === '/api/scene' && req.method === 'GET') {
+          const ctx = mutationContextForActive()
           res.setHeader('Content-Type', 'application/json')
           res.setHeader('X-Scene-Revision', String(revision))
           res.setHeader('X-Active-Project', readActive().activeId)
+          res.setHeader('X-Active-Platform', ctx.platform)
+          res.setHeader('X-Project-Platforms', ctx.platforms.join(','))
           res.end(JSON.stringify(readScene()))
           return
         }

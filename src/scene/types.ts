@@ -1,4 +1,12 @@
-export type ElementType = 'label' | 'button' | 'textfield' | 'image' | 'icon' | 'pagination'
+import type { TargetPlatform } from '../projects/types'
+
+export type ElementType =
+  | 'label'
+  | 'button'
+  | 'textfield'
+  | 'image'
+  | 'icon'
+  | 'pagination'
 
 export interface LabelElement {
   id: string
@@ -95,39 +103,43 @@ export type UIElement =
 
 export type ScreenOrientation = 'portrait' | 'landscape'
 
+/** Per-platform frame + element lists for one logical screen. */
+export interface PlatformLayout {
+  deviceId: string
+  width: number
+  height: number
+  /** Mobile only; ignored for web/desktop. */
+  orientation?: ScreenOrientation
+  statusBar?: boolean
+  homeIndicator?: boolean
+  elements: UIElement[]
+  /** Mobile only. */
+  landscapeElements?: UIElement[]
+}
+
 export interface MobileScreen {
   id: string
   name: string
   /** Canvas position (world coords) */
   x: number
   y: number
-  width: number
-  height: number
-  /** Explicit orientation; derived from width/height when omitted */
-  orientation?: ScreenOrientation
-  /**
-   * Device preset id from `DEVICE_PRESETS` (e.g. `iphone-14`, `pixel-7`).
-   * When omitted, inferred from width/height.
-   */
-  deviceId?: string
   background?: string
   /**
-   * Device status bar chrome. Defaults to true when omitted.
-   * Hide only when the user explicitly asks (immersive / media / games).
+   * Per-platform layouts. Canonical storage after migration.
+   * When missing, legacy top-level fields are treated as `mobile`.
    */
+  layouts?: Partial<Record<TargetPlatform, PlatformLayout>>
+  /**
+   * Active-platform projection (mirrored from `layouts[active]` for canvas).
+   * Also used as legacy mobile fields when `layouts` is absent.
+   */
+  width: number
+  height: number
+  orientation?: ScreenOrientation
+  deviceId?: string
   statusBar?: boolean
-  /**
-   * Bottom home indicator / gesture bar. Defaults to true when omitted.
-   * Hidden automatically on devices without one (e.g. iPhone SE).
-   * Hide only when the user explicitly asks (immersive / media / games).
-   */
   homeIndicator?: boolean
-  /** Portrait (default) layout elements */
   elements: UIElement[]
-  /**
-   * Landscape layout. When omitted and orientation is landscape,
-   * a centered-column fallback is derived from `elements`.
-   */
   landscapeElements?: UIElement[]
 }
 
@@ -158,7 +170,9 @@ export const MOBILE_FRAME_LANDSCAPE = {
   height: MOBILE_FRAME.width,
 } as const
 
-export function screenOrientation(screen: Pick<MobileScreen, 'width' | 'height' | 'orientation'>): ScreenOrientation {
+export function screenOrientation(
+  screen: Pick<MobileScreen, 'width' | 'height' | 'orientation'>,
+): ScreenOrientation {
   if (screen.orientation) return screen.orientation
   return screen.width >= screen.height ? 'landscape' : 'portrait'
 }

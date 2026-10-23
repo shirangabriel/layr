@@ -30,12 +30,27 @@ File mirrors (`src/scene/selection.json`, `src/scene/pending-command.json`) are 
 
 Each project lives under `src/projects/<project-id>/`:
 
-- `project.json` — id, name, timestamps
-- `scene.json` — screens + elements
+- `project.json` — id, name, timestamps, `platforms`, `activePlatform`
+- `scene.json` — screens + per-platform layouts
 
 Active project: `src/projects/active.json` (`activeId`, `recents`).
 
 **Always edit the active project's scene.** Prefer `POST /api/scene/mutate` for small updates.
+
+## Platforms (multi-target)
+
+Projects can target `mobile` | `web` | `desktop` (multi-select at create). One **logical screen** has a `layouts` entry per selected platform. The UI/agent edits the **active** platform (`project.activePlatform`; also `X-Active-Platform` on `GET /api/scene`).
+
+| Action | Behavior |
+| --- | --- |
+| Add/remove screen or element | Fans out to all project platforms (same element `id`s) |
+| Layout props (`x`, `y`, `width`, `height`, `size`, …) | Active platform only |
+| Content props (text, label, colors, icon `name`, …) | Syncs across platforms |
+| Switch platform | `POST /api/projects/platform` with `{ "activePlatform": "web" }` |
+
+Do **not** stretch a mobile column edge-to-edge onto web/desktop — redesign (centered ≤400px column, or split brand/form). Mutations may include `"platform"` / `"platforms"`; the server defaults to the project’s active set.
+
+Default devices: mobile `iphone-14`, web `web-1440`, desktop `desktop-1280` (`src/scene/devices.ts`).
 
 ## Design systems
 
@@ -43,17 +58,19 @@ Pluggable adapters under `src/design-system/`. Built-ins: Material + Apple HIG. 
 
 ## Screen chrome (required defaults)
 
-Default device: `iphone-14` (390×844). Presets: `src/scene/devices.ts`.
+Default mobile device: `iphone-14` (390×844). Presets: `src/scene/devices.ts`.
 
-When **adding a screen**:
+When **adding a mobile screen** (active platform mobile):
 
 1. `"statusBar": true`
 2. `"homeIndicator": true` (auto-hidden on home-button devices like iPhone SE)
 3. `"deviceId"` (default `iphone-14`)
 4. First content `y >= 58` (status bar `54px`)
 5. Primary CTA: `y + height <= height - 34`
-6. Author both `elements` (portrait) and `landscapeElements` (landscape)
-7. Same element `id`s across orientations for the same control
+6. Author both `elements` (portrait) and `landscapeElements` (landscape) on the mobile layout
+7. Same element `id`s across orientations and platforms for the same control
+
+Web/desktop artboards: no status bar / home indicator.
 
 Hide status bar / home indicator only when the user explicitly asks.
 
@@ -106,8 +123,10 @@ Full checklist: [docs/spacing.md](docs/spacing.md). Summary:
 ## Mutation ops (`POST /api/scene/mutate`)
 
 - `addScreen` / `updateScreen` / `removeScreen`
-- `addElement` / `updateElement` / `removeElement` (optional `slot`)
+- `addElement` / `updateElement` / `removeElement` (optional `slot`, optional `platform`)
 - `replaceScene`
+
+Element add/remove fans out across project platforms. Layout updates stay on the active (or specified) `platform`; content updates sync. Orientation still uses `"slot": "elements" | "landscapeElements"` (mobile).
 
 Send `X-Layr-Agent-Id: <your agentId>` when a controller lease is active.
 

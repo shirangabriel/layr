@@ -1,15 +1,16 @@
 # Layr
 
-Agent-driven UI/UX design canvas for mobile screens.
+Agent-driven UI/UX design canvas for mobile, web, and desktop.
 
 Layr is a Figma-like infinite canvas where you describe screens in plain language and an agent designs them — with real device chrome, design systems, and 8pt spacing discipline.
 
 ## Features
 
 - Multi-project canvas with rename, duplicate, and delete
+- Multi-platform projects (Mobile / Web / Desktop) with a platform switcher and synced structure
 - Pluggable design systems (Apple HIG + Material)
-- iOS / Android device presets, status bars, and home indicators
-- Portrait + landscape layouts
+- iOS / Android / web / desktop presets, status bars, and home indicators
+- Portrait + landscape layouts (mobile)
 - Option-key inspect mode (Figma-style spacing guides)
 - Trackpad pan / pinch zoom
 - Curated outline icon/glyph set (`type: "icon"`) for nav, actions, and field affordances

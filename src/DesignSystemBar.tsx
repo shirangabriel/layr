@@ -3,6 +3,13 @@ import { FontPicker } from './FontPicker'
 import { PrimaryColorPicker } from './PrimaryColorPicker'
 import type { MockupFontId } from './design-system/fonts'
 import type { DesignSystemPack, PrimarySwatch } from './design-system/types'
+import type { TargetPlatform } from './projects/types'
+
+const PLATFORM_LABEL: Record<TargetPlatform, string> = {
+  mobile: 'Mobile',
+  web: 'Web',
+  desktop: 'Desktop',
+}
 
 interface Props {
   open: boolean
@@ -22,6 +29,9 @@ interface Props {
   onFontCommit: (id: MockupFontId) => void
   onFontPreview: (id: MockupFontId | null) => void
   packDefaultFontLabel: string
+  platforms?: TargetPlatform[]
+  activePlatform?: TargetPlatform
+  onActivePlatformChange?: (platform: TargetPlatform) => void
 }
 
 export function DesignSystemBar({
@@ -42,6 +52,9 @@ export function DesignSystemBar({
   onFontCommit,
   onFontPreview,
   packDefaultFontLabel,
+  platforms = ['mobile'],
+  activePlatform = 'mobile',
+  onActivePlatformChange,
 }: Props) {
   if (!open) {
     return (
@@ -64,6 +77,29 @@ export function DesignSystemBar({
 
   return (
     <div className="ds-bar" role="toolbar" aria-label="Appearance">
+      {platforms.length > 1 && onActivePlatformChange && (
+        <div className="ds-field">
+          <span className="ds-field-label">Platform</span>
+          <div
+            className="ds-platform-switch"
+            role="group"
+            aria-label="Active platform"
+          >
+            {platforms.map((p) => (
+              <button
+                key={p}
+                type="button"
+                className={`ds-platform-btn ${p === activePlatform ? 'is-active' : ''}`}
+                aria-pressed={p === activePlatform}
+                onClick={() => onActivePlatformChange(p)}
+              >
+                {PLATFORM_LABEL[p]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <label className="ds-field">
         <span className="ds-field-label">Design system</span>
         <select
@@ -91,6 +127,7 @@ export function DesignSystemBar({
         deviceId={deviceId}
         mixed={deviceMixed}
         onChange={onDeviceChange}
+        targetPlatform={activePlatform}
       />
 
       <FontPicker

@@ -1,8 +1,7 @@
-import type { DevicePlatform } from '../scene/devices'
 import { HOME_INDICATOR_HEIGHT } from '../scene/types'
 
 interface Props {
-  platform: DevicePlatform
+  platform: 'ios' | 'android'
   /** Use a light pill (for dark screen backgrounds) */
   light?: boolean
 }
