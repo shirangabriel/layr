@@ -15,15 +15,16 @@ Layr is agent-agnostic. Prefer the HTTP Agent Protocol while the canvas dev serv
 
 If you have Layr MCP tools (`layr_*`), use those instead of raw HTTP — same protocol underneath.
 
-Typical control loop:
+Typical control loop (chat-driven — there is no canvas command box):
 
-1. `POST /api/v1/controller/acquire` with your `agentId` (single controller lease).
-2. Heartbeat every ~30s via `POST /api/v1/controller/heartbeat`.
-3. `POST /api/v1/commands/claim` (or poll `GET /api/v1/commands?status=pending`).
-4. Read selection / comments; mutate via `POST /api/scene/mutate` with header `X-Layr-Agent-Id`.
-5. `POST /api/v1/commands/:id/complete` then `POST /api/v1/controller/release`.
+1. User selects on the canvas and instructs you in chat.
+2. `POST /api/v1/controller/acquire` with your `agentId` (single controller lease).
+3. Read selection (`GET /api/v1/selection`) / scene; mutate via `POST /api/scene/mutate` with header `X-Layr-Agent-Id`.
+4. Heartbeat every ~30s while working; `POST /api/v1/controller/release` when idle.
 
-File mirrors (`src/scene/selection.json`, `src/scene/pending-command.json`) are a **legacy Cursor bridge** only. Do not require them.
+The optional command queue (`/api/v1/commands`) is for adapters only — do not wait on it for normal chat work.
+
+File mirrors (`src/scene/selection.json`, `src/scene/pending-command.json`) are a **legacy bridge** only. Prefer the HTTP/MCP APIs.
 
 ## Projects
 

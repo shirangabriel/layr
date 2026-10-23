@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Canvas } from './canvas/Canvas'
 import { useAgentProtocol } from './agent-protocol/useAgentProtocol'
-import { CommandBubble } from './CommandBubble'
 import { ControllerChip } from './ControllerChip'
 import { DesignSystemBar } from './DesignSystemBar'
 import {
@@ -69,13 +68,7 @@ function AppShell() {
     const v = localStorage.getItem('layr-ds-bar-open')
     return v === null ? true : v === 'true'
   })
-  const [freshProject, setFreshProject] = useState(false)
-  const [commandFocusToken, setCommandFocusToken] = useState(0)
-  const {
-    controller,
-    latestCommand,
-    releaseController,
-  } = useAgentProtocol()
+  const { controller, releaseController } = useAgentProtocol()
 
   useEffect(() => {
     localStorage.setItem('layr-sidebar-open', String(sidebarOpen))
@@ -84,9 +77,6 @@ function AppShell() {
   useEffect(() => {
     localStorage.setItem('layr-ds-bar-open', String(dsBarOpen))
   }, [dsBarOpen])
-
-  const isEmptyCanvas = !loading && scene.screens.length === 0
-  const spotlightCommand = freshProject || isEmptyCanvas
 
   const packFontLabel =
     findGoogleFont(pack.tokens.googleFontId ?? '')?.family ??
@@ -119,28 +109,18 @@ function AppShell() {
     syncSelection(null)
   }, [activeId])
 
-  useEffect(() => {
-    if (!isEmptyCanvas) setFreshProject(false)
-  }, [isEmptyCanvas])
-
   const onSelectProject = async (projectId: string) => {
     if (projectId === activeId) return
     const data = await switchProject(projectId)
     replaceScene(data.scene, data.revision)
     setSelection(null)
     syncSelection(null)
-    setFreshProject(data.scene.screens.length === 0)
-    if (data.scene.screens.length === 0) {
-      setCommandFocusToken((n) => n + 1)
-    }
   }
 
   const onNewProject = async () => {
     await createProject('Untitled')
     setSelection(null)
     syncSelection(null)
-    setFreshProject(true)
-    setCommandFocusToken((n) => n + 1)
   }
 
   const onDuplicateProject = async (projectId: string) => {
@@ -148,10 +128,6 @@ function AppShell() {
     replaceScene(data.scene, data.revision)
     setSelection(null)
     syncSelection(null)
-    setFreshProject(data.scene.screens.length === 0)
-    if (data.scene.screens.length === 0) {
-      setCommandFocusToken((n) => n + 1)
-    }
   }
 
   const onDeleteProject = async (projectId: string) => {
@@ -159,12 +135,11 @@ function AppShell() {
     replaceScene(data.scene, data.revision)
     setSelection(null)
     syncSelection(null)
-    setFreshProject(data.scene.screens.length === 0)
   }
 
   return (
     <div
-      className={`app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${spotlightCommand ? 'is-fresh' : ''}`}
+      className={`app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}
     >
       <ProjectsSidebar
         open={sidebarOpen}
@@ -206,32 +181,28 @@ function AppShell() {
             </svg>
           </button>
         )}
-        {!spotlightCommand && (
-          <>
-            <DesignSystemBar
-              open={dsBarOpen}
-              onOpenChange={setDsBarOpen}
-              designSystem={pack}
-              designSystems={packs}
-              onDesignSystemChange={setDesignSystemId}
-              primaryColor={primaryColor}
-              primaryIsDefault={primaryIsDefault}
-              recommendedPrimaries={pack.recommendedPrimaries}
-              onPrimaryChange={setPrimaryColor}
-              deviceId={globalDeviceId}
-              deviceMixed={deviceMixed}
-              onDeviceChange={(id) => {
-                void onGlobalDeviceChange(id)
-              }}
-              fontId={fontId}
-              previewFontId={previewFontId}
-              onFontCommit={setFontId}
-              onFontPreview={setPreviewFontId}
-              packDefaultFontLabel={packFontLabel}
-            />
-            <SettingsMenu themeMode={themeMode} onThemeChange={setThemeMode} />
-          </>
-        )}
+        <DesignSystemBar
+          open={dsBarOpen}
+          onOpenChange={setDsBarOpen}
+          designSystem={pack}
+          designSystems={packs}
+          onDesignSystemChange={setDesignSystemId}
+          primaryColor={primaryColor}
+          primaryIsDefault={primaryIsDefault}
+          recommendedPrimaries={pack.recommendedPrimaries}
+          onPrimaryChange={setPrimaryColor}
+          deviceId={globalDeviceId}
+          deviceMixed={deviceMixed}
+          onDeviceChange={(id) => {
+            void onGlobalDeviceChange(id)
+          }}
+          fontId={fontId}
+          previewFontId={previewFontId}
+          onFontCommit={setFontId}
+          onFontPreview={setPreviewFontId}
+          packDefaultFontLabel={packFontLabel}
+        />
+        <SettingsMenu themeMode={themeMode} onThemeChange={setThemeMode} />
 
         {error && <div className="scene-error">{error}</div>}
 
@@ -249,60 +220,44 @@ function AppShell() {
             const next = { kind: 'screen' as const, screenId }
             setSelection(next)
             syncSelection(next)
-            setCommandFocusToken((n) => n + 1)
           }}
         />
 
-        <CommandBubble
-          selection={selection}
-          spotlight={spotlightCommand}
-          focusToken={commandFocusToken}
-          emptyScreenSelected={
-            !!selection &&
-            selection.kind === 'screen' &&
-            (scene.screens.find((s) => s.id === selection.screenId)?.elements
-              .length ?? 1) === 0
-          }
-        />
-
-        {!spotlightCommand && (
-          <footer className="chrome-bottom">
-            <div className="chrome-zoom">
-              <button
-                type="button"
-                className="chrome-btn"
-                onClick={() =>
-                  setScale((s) => Math.max(0.25, +(s - 0.1).toFixed(2)))
-                }
-              >
-                −
-              </button>
-              <span>{Math.round(scale * 100)}%</span>
-              <button
-                type="button"
-                className="chrome-btn"
-                onClick={() =>
-                  setScale((s) => Math.min(3, +(s + 0.1).toFixed(2)))
-                }
-              >
-                +
-              </button>
-            </div>
-            <ControllerChip
-              controller={controller}
-              latestCommand={latestCommand}
-              onRelease={() => {
-                void releaseController().catch(() => {})
-              }}
-            />
-            <div
-              className="chrome-selection"
-              title="Point at this when telling the agent what to change"
+        <footer className="chrome-bottom">
+          <div className="chrome-zoom">
+            <button
+              type="button"
+              className="chrome-btn"
+              onClick={() =>
+                setScale((s) => Math.max(0.25, +(s - 0.1).toFixed(2)))
+              }
             >
-              {selectionLabel(selection)}
-            </div>
-          </footer>
-        )}
+              −
+            </button>
+            <span>{Math.round(scale * 100)}%</span>
+            <button
+              type="button"
+              className="chrome-btn"
+              onClick={() =>
+                setScale((s) => Math.min(3, +(s + 0.1).toFixed(2)))
+              }
+            >
+              +
+            </button>
+          </div>
+          <ControllerChip
+            controller={controller}
+            onRelease={() => {
+              void releaseController().catch(() => {})
+            }}
+          />
+          <div
+            className="chrome-selection"
+            title="Selection synced for the agent — refer to this in chat"
+          >
+            {selectionLabel(selection)}
+          </div>
+        </footer>
       </div>
     </div>
   )

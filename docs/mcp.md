@@ -72,11 +72,13 @@ npm run mcp
 
 ## Suggested agent loop
 
+Chat-driven (no canvas command box):
+
 1. `layr_acquire_controller`
-2. `layr_claim_command` (or `layr_list_commands` with `status=pending`)
-3. `layr_get_selection` / `layr_get_scene` as needed
-4. `layr_mutate_scene` …
-5. `layr_complete_command`
-6. `layr_release_controller` when idle
+2. `layr_get_selection` / `layr_get_scene` as needed
+3. `layr_mutate_scene` …
+4. `layr_release_controller` when idle
+
+`layr_claim_command` / complete are optional (for queue adapters only).
 
 Design rules stay in [`AGENTS.md`](../AGENTS.md).

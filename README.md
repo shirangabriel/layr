@@ -15,7 +15,7 @@ Layr is a Figma-like infinite canvas where you describe screens in plain languag
 - Curated outline icon/glyph set (`type: "icon"`) for nav, actions, and field affordances
 - Agent Protocol v1 (HTTP + SSE) with single-controller lease — any agent can plug in
 - MCP server (`npm run mcp`) — thin tool adapter over the protocol
-- Legacy Cursor file bridge (`pending-command.json`) still synced
+- Optional command queue + legacy file mirrors (chat is the primary control surface)
 
 ## Quick start
 
@@ -24,7 +24,7 @@ npm install
 npm run dev
 ```
 
-Open the local URL Vite prints, then describe a screen in the command bubble.
+Open the local URL Vite prints, select something on the canvas, then describe changes in your agent chat (Cursor / Claude / etc. via MCP or the HTTP protocol).
 
 ## Agent integration
 

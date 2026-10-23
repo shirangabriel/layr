@@ -37,7 +37,7 @@ Body: selection object or `{ "selection": … }` (`null` | screen | element).
 
 ## Commands
 
-Queue of user intents (from the command bubble or adapters).
+Queue of user intents (optional — most agents act directly from chat; adapters may still enqueue).
 
 ```http
 GET  /api/v1/commands

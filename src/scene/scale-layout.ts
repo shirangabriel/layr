@@ -46,7 +46,7 @@ export function scaleElements(
       }
     }
 
-    if (el.type === 'image') {
+    if (el.type === 'image' || el.type === 'pagination') {
       return {
         ...el,
         x,

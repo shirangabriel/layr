@@ -1,5 +1,5 @@
 ---
-description: Execute Layr canvas commands via the agent protocol
+description: Control the Layr canvas via MCP / agent protocol from chat
 alwaysApply: true
 ---
 
@@ -12,23 +12,17 @@ Follow the portable guide **[AGENTS.md](../../AGENTS.md)** and protocol **[docs/
 With `npm run dev` running, prefer **Layr MCP tools** (`layr_*` — see `.cursor/mcp.json` / `docs/mcp.md`):
 
 1. `layr_acquire_controller`
-2. `layr_claim_command`
-3. `layr_mutate_scene` (and `layr_get_selection` / `layr_get_scene` as needed)
-4. `layr_complete_command`
-5. `layr_release_controller` when idle
+2. `layr_get_selection` / `layr_get_scene` (user chat + selection = intent)
+3. `layr_mutate_scene` …
+4. `layr_release_controller` when idle
 
-HTTP equivalent: `/api/v1/controller/*`, `/api/v1/commands/*`, `/api/scene/mutate` with `X-Layr-Agent-Id`.
+HTTP equivalent: `/api/v1/controller/*`, `/api/v1/selection`, `/api/scene/mutate` with `X-Layr-Agent-Id`.
+
+Do **not** wait for a canvas command box or `pending-command.json` — conversation happens in this chat.
 
 ## Legacy file bridge
 
-If you cannot call HTTP, the server still mirrors:
-
-1. Read `src/scene/pending-command.json` — if `status` is `"pending"`, use `prompt` + `selection`
-2. Edit `src/projects/<activeId>/scene.json` (from `src/projects/active.json`)
-3. Mark done in `pending-command.json` (`status: "done"`, `doneAt`)
-4. Fall back to `src/scene/selection.json` when selection is null
-
-Do not ignore a pending command when the user only nudges ("go", ".", "do it").
+If you cannot call HTTP/MCP: read `src/scene/selection.json` and edit `src/projects/<activeId>/scene.json` (from `src/projects/active.json`).
 
 ## Mutation ops
 

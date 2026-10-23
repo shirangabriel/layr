@@ -1,4 +1,4 @@
-export type ElementType = 'label' | 'button' | 'textfield' | 'image' | 'icon'
+export type ElementType = 'label' | 'button' | 'textfield' | 'image' | 'icon' | 'pagination'
 
 export interface LabelElement {
   id: string
@@ -73,12 +73,25 @@ export interface IconElement {
   strokeWidth?: number
 }
 
+export interface PaginationElement {
+  id: string
+  type: 'pagination'
+  x: number
+  y: number
+  width: number
+  height: number
+  steps: number
+  /** One-based current page. */
+  current: number
+}
+
 export type UIElement =
   | LabelElement
   | ButtonElement
   | TextFieldElement
   | ImageElement
   | IconElement
+  | PaginationElement
 
 export type ScreenOrientation = 'portrait' | 'landscape'
 

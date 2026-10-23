@@ -466,7 +466,9 @@ export function Canvas({
 
       {scene.screens.length === 0 && (
         <div className="canvas-empty">
-          <p className="canvas-empty-hint">Start by describing a screen below</p>
+          <p className="canvas-empty-hint">
+            Ask your agent to add a screen — or use + to insert one
+          </p>
         </div>
       )}
 

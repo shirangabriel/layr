@@ -62,6 +62,43 @@ export function ElementView({
     )
   }
 
+  if (element.type === 'pagination') {
+    return (
+      <div
+        data-el-id={element.id}
+        className={`el el-pagination ${ring ?? ''}`}
+        role="img"
+        aria-label={`Step ${element.current} of ${element.steps}`}
+        style={{
+          left: element.x,
+          top: element.y,
+          width: element.width,
+          height: element.height,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 8,
+        }}
+        onClick={select}
+        onContextMenu={context}
+      >
+        {Array.from({ length: element.steps }, (_, i) => (
+          <span
+            key={i}
+            style={{
+              display: 'block',
+              width: i + 1 === element.current ? 24 : 8,
+              height: 8,
+              borderRadius: 999,
+              background: t.color.primary,
+              opacity: i + 1 === element.current ? 1 : 0.16,
+            }}
+          />
+        ))}
+      </div>
+    )
+  }
+
   if (element.type === 'button') {
     const secondary =
       element.background === 'transparent' ||

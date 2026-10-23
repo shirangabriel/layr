@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import type { AgentCommand, ControllerHolder, ProtocolEvent } from './types'
+import type { ControllerHolder, ProtocolEvent } from './types'
 
 export function useAgentProtocol() {
   const [controller, setController] = useState<ControllerHolder | null>(null)
-  const [latestCommand, setLatestCommand] = useState<AgentCommand | null>(null)
   const [connected, setConnected] = useState(false)
 
   useEffect(() => {
@@ -26,8 +25,6 @@ export function useAgentProtocol() {
             setController(data.controller ?? null)
           } else if (type === 'controller') {
             setController((parsed.data as ControllerHolder | null) ?? null)
-          } else if (type === 'command') {
-            setLatestCommand(parsed.data as AgentCommand)
           }
         } catch {
           // ignore malformed events
@@ -36,7 +33,6 @@ export function useAgentProtocol() {
 
       es.addEventListener('hello', onEvent('hello'))
       es.addEventListener('controller', onEvent('controller'))
-      es.addEventListener('command', onEvent('command'))
     }
 
     connect()
@@ -45,14 +41,6 @@ export function useAgentProtocol() {
       .then((r) => r.json())
       .then((body: { holder?: ControllerHolder | null }) => {
         setController(body.holder ?? null)
-      })
-      .catch(() => {})
-
-    void fetch('/api/v1/commands?status=pending')
-      .then((r) => r.json())
-      .then((body: { items?: AgentCommand[] }) => {
-        const first = body.items?.[0]
-        if (first) setLatestCommand(first)
       })
       .catch(() => {})
 
@@ -72,5 +60,5 @@ export function useAgentProtocol() {
     setController(null)
   }
 
-  return { controller, latestCommand, connected, releaseController }
+  return { controller, connected, releaseController }
 }
