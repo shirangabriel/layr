@@ -9,7 +9,7 @@ Follow the portable guide **[AGENTS.md](../../AGENTS.md)** and protocol **[docs/
 
 ## Preferred loop
 
-With `npm run dev` running, prefer **Layr MCP tools** (`layr_*` — see `.cursor/mcp.json` / `docs/mcp.md`):
+With `npm run serve` (or `npm run dev`) running, prefer **Layr MCP tools** (`layr_*` — see `.cursor/mcp.json` / `docs/mcp.md`):
 
 1. `layr_acquire_controller`
 2. `layr_get_selection` / `layr_get_scene` (user chat + selection = intent)
@@ -20,9 +20,11 @@ HTTP equivalent: `/api/v1/controller/*`, `/api/v1/selection`, `/api/scene/mutate
 
 Do **not** wait for a canvas command box or `pending-command.json` — conversation happens in this chat.
 
+Design data lives in the **workspace** under `.layr/` (see `docs/workspace.md`), not in Layr’s `src/`.
+
 ## Legacy file bridge
 
-If you cannot call HTTP/MCP: read `src/scene/selection.json` and edit `src/projects/<activeId>/scene.json` (from `src/projects/active.json`).
+If you cannot call HTTP/MCP: read `.layr/state/selection.json` and edit `.layr/projects/<activeId>/scene.json` (from `.layr/active.json`).
 
 ## Mutation ops
 

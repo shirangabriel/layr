@@ -63,7 +63,20 @@ function agentIdFrom(
 }
 
 export type MountAgentProtocolOptions = {
-  repoRoot: string
+  /**
+   * Consumer workspace root (design data under `.layr/`).
+   * @deprecated Prefer `workspacePaths` when the host already resolved them.
+   */
+  repoRoot?: string
+  /** Explicit protocol file locations (preferred). */
+  workspacePaths?: {
+    stateDir: string
+    selectionPath: string
+    legacyCommandPath: string
+    commandsPath: string
+    controllerPath: string
+    commentsPath: string
+  }
   /** Called when an agent mutates via v1 — host should apply and bump scene. */
   onAgentMutateGuard?: (agentId: string | undefined) => void
 }
@@ -75,7 +88,16 @@ export function createAgentProtocolApi(opts: MountAgentProtocolOptions): {
   guardMutate: (req: Connect.IncomingMessage, body?: { agentId?: string }) => void
   publishSceneRevision: (revision: number, activeId: string) => void
 } {
-  const paths = protocolPaths(opts.repoRoot)
+  const paths = opts.workspacePaths
+    ? protocolPaths(opts.workspacePaths.stateDir, {
+        stateDir: opts.workspacePaths.stateDir,
+        selection: opts.workspacePaths.selectionPath,
+        legacyCommand: opts.workspacePaths.legacyCommandPath,
+        commands: opts.workspacePaths.commandsPath,
+        controller: opts.workspacePaths.controllerPath,
+        comments: opts.workspacePaths.commentsPath,
+      })
+    : protocolPaths(opts.repoRoot ?? process.cwd())
   ensureProtocolState(paths)
 
   const guardMutate = (

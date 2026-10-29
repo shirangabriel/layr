@@ -1,4 +1,4 @@
-import type { TargetPlatform } from '../projects/types'
+import type { TargetPlatform } from '../projects/types.ts'
 
 export type ElementType =
   | 'label'

@@ -1,4 +1,4 @@
-import type { TargetPlatform } from '../projects/types'
+import type { TargetPlatform } from '../projects/types.ts'
 import {
   defaultDeviceId,
   deviceShowsStatusBar,
@@ -6,15 +6,15 @@ import {
   getDevice,
   inferDeviceId,
   targetPlatformOf,
-} from './devices'
+} from './devices.ts'
 import type {
   MobileScreen,
   PlatformLayout,
   Scene,
   ScreenOrientation,
   UIElement,
-} from './types'
-import { screenOrientation } from './types'
+} from './types.ts'
+import { screenOrientation } from './types.ts'
 
 const LAYOUT_PROP_KEYS = new Set([
   'x',

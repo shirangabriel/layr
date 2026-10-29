@@ -18,42 +18,57 @@ Layr is a Figma-like infinite canvas where you describe screens in plain languag
 - MCP server (`npm run mcp`) — thin tool adapter over the protocol
 - Optional command queue + legacy file mirrors (chat is the primary control surface)
 
-## Quick start
+## Quick start (Layr as software)
+
+Inside **any product project**:
 
 ```bash
-npm install
-npm run dev
+cd ProjectA
+layr start          # opens the canvas; writes .layr/runtime.json
 ```
 
-Open the local URL Vite prints, select something on the canvas, then describe changes in your agent chat (Cursor / Claude / etc. via MCP or the HTTP protocol).
+Then open an AI agent **in ProjectA**. MCP runs `layr mcp`, which reads `.layr/runtime.json` and talks to that port.
+
+```bash
+# Local clone of this repo (Layr not on PATH yet)
+npm install
+npm start           # same as: layr start  (workspace = cwd)
+```
+
+Full flow (ProjectA / ProjectB + agent): [`docs/workspace.md`](docs/workspace.md).
 
 ## Agent integration
 
 - Portable guide: [`AGENTS.md`](AGENTS.md)
+- Workspaces: [`docs/workspace.md`](docs/workspace.md)
 - Protocol: [`docs/agent-protocol.md`](docs/agent-protocol.md)
-- MCP: [`docs/mcp.md`](docs/mcp.md) — `npm run mcp` (canvas must be on `npm run dev`)
+- MCP: [`docs/mcp.md`](docs/mcp.md) — `npm run mcp` (canvas must be running)
 - Spacing: [`docs/spacing.md`](docs/spacing.md)
 - Discovery while running: `GET /api/v1`
 
 ```bash
-# terminal 1
-npm run dev
+# terminal: product project
+layr start
 
-# terminal 2 (or via Cursor MCP — see .cursor/mcp.json)
-npm run mcp
+# Cursor MCP in that project (see docs/workspace.md)
+#   command: layr
+#   args: ["mcp"]
 ```
 
 ## Stack
 
 - Vite + React + TypeScript
-- Scene source of truth: `src/projects/<id>/scene.json`
-- Agent protocol: `/api/v1/*` (+ optional Cursor rules under `.cursor/rules/`)
+- Scene source of truth: `<project>/.layr/projects/<id>/scene.json`
+- Live instance pointer: `<project>/.layr/runtime.json` (for MCP)
+- Agent protocol: `/api/v1/*`
 
 ## Scripts
 
 | Command | Description |
 | --- | --- |
-| `npm run dev` | Start the canvas |
+| `npm start` / `layr start` | Start canvas for cwd; open browser; write runtime.json |
+| `npm run mcp` / `layr mcp` | MCP → runtime URL for this project |
+| `npm run dev` | Vite only (respects `LAYR_WORKSPACE`) |
 | `npm run build` | Production build |
 | `npm run lint` | Oxlint |
 | `npm run preview` | Preview the production build |

@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# Ephemeral per-workspace Layr runtime (port pointer + agent state)
+.layr/state/
+.layr/runtime.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

@@ -3,12 +3,18 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "bin": {
+    "layr": "./cli/run.mjs"
+  },
   "scripts": {
     "dev": "vite",
+    "start": "tsx cli/layr.ts start",
+    "serve": "tsx cli/layr.ts start",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "mcp": "tsx mcp/server.ts"
+    "mcp": "tsx mcp/server.ts",
+    "layr": "tsx cli/layr.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",

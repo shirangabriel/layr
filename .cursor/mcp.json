@@ -4,7 +4,6 @@
       "command": "npm",
       "args": ["run", "mcp"],
       "env": {
-        "LAYR_URL": "http://localhost:5173",
         "LAYR_AGENT_ID": "cursor-mcp",
         "LAYR_AGENT_NAME": "Cursor"
       }

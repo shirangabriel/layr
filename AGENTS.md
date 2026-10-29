@@ -26,14 +26,24 @@ The optional command queue (`/api/v1/commands`) is for adapters only — do not 
 
 File mirrors (`src/scene/selection.json`, `src/scene/pending-command.json`) are a **legacy bridge** only. Prefer the HTTP/MCP APIs.
 
-## Projects
+## Workspaces & projects
 
-Each project lives under `src/projects/<project-id>/`:
+Layr is **software**. From a product repo:
 
-- `project.json` — id, name, timestamps, `platforms`, `activePlatform`
-- `scene.json` — screens + per-platform layouts
+```bash
+cd ProjectA && layr start   # browser + .layr/runtime.json
+```
 
-Active project: `src/projects/active.json` (`activeId`, `recents`).
+Design data and the live port live under that project (see [docs/workspace.md](docs/workspace.md)):
+
+```
+ProjectA/.layr/
+  runtime.json              # URL/port for MCP
+  active.json
+  projects/<id>/scene.json
+```
+
+Agents in ProjectA connect via MCP (`layr mcp` → reads `runtime.json`). Do not hardcode ports across ProjectA/ProjectB.
 
 **Always edit the active project's scene.** Prefer `POST /api/scene/mutate` for small updates.
 

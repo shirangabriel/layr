@@ -26,12 +26,37 @@ export interface ProtocolPaths {
   comments: string
 }
 
-export function protocolPaths(repoRoot: string): ProtocolPaths {
-  const stateDir = path.resolve(repoRoot, 'src/agent-protocol/state')
+/**
+ * Protocol file locations under the consumer workspace (`.layr/state/`).
+ * Prefer `protocolPathsFromWorkspace`; the string overload keeps older call sites working.
+ */
+export function protocolPaths(
+  workspaceOrPkgRoot: string,
+  explicit?: {
+    stateDir: string
+    selection: string
+    legacyCommand: string
+    commands: string
+    controller: string
+    comments: string
+  },
+): ProtocolPaths {
+  if (explicit) {
+    return {
+      root: explicit.stateDir,
+      selection: explicit.selection,
+      legacyCommand: explicit.legacyCommand,
+      commands: explicit.commands,
+      controller: explicit.controller,
+      comments: explicit.comments,
+    }
+  }
+  // Default: `.layr/state` under the given root (workspace).
+  const stateDir = path.resolve(workspaceOrPkgRoot, '.layr/state')
   return {
     root: stateDir,
-    selection: path.resolve(repoRoot, 'src/scene/selection.json'),
-    legacyCommand: path.resolve(repoRoot, 'src/scene/pending-command.json'),
+    selection: path.join(stateDir, 'selection.json'),
+    legacyCommand: path.join(stateDir, 'pending-command.json'),
     commands: path.join(stateDir, 'commands.json'),
     controller: path.join(stateDir, 'controller.json'),
     comments: path.join(stateDir, 'comments.json'),

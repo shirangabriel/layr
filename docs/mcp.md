@@ -4,36 +4,42 @@ Thin [Model Context Protocol](https://modelcontextprotocol.io) adapter over [Age
 
 ## Prerequisites
 
-1. Canvas running: `npm run dev`
+1. In the **product** project: `layr start` (writes `.layr/runtime.json`)
 2. Node 20+
+
+See [workspace.md](./workspace.md) for ProjectA / ProjectB.
 
 ## Run
 
 ```bash
-npm run mcp
+# cwd must be the same project that ran `layr start`
+layr mcp
 ```
 
-Env (optional):
+URL resolution:
+
+| Priority | Source |
+| --- | --- |
+| 1 | `LAYR_URL` |
+| 2 | `.layr/runtime.json` (from `layr start`) |
+| 3 | `http://localhost:5173` |
+
+Other env (optional):
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `LAYR_URL` | `http://localhost:5173` | Canvas base URL |
 | `LAYR_AGENT_ID` | `layr-mcp-<pid>` | Lease identity |
 | `LAYR_AGENT_NAME` | `Layr MCP` | Display name in the UI chip |
 
-## Cursor
-
-Project config example (`.cursor/mcp.json`):
+## Cursor (inside ProjectA)
 
 ```json
 {
   "mcpServers": {
     "layr": {
-      "command": "npm",
-      "args": ["run", "mcp"],
-      "cwd": "/absolute/path/to/layr",
+      "command": "layr",
+      "args": ["mcp"],
       "env": {
-        "LAYR_URL": "http://localhost:5173",
         "LAYR_AGENT_ID": "cursor-mcp",
         "LAYR_AGENT_NAME": "Cursor"
       }
@@ -42,7 +48,9 @@ Project config example (`.cursor/mcp.json`):
 }
 ```
 
-Restart Cursor MCP after changing this file. Keep `npm run dev` up while using tools.
+Do **not** hardcode `LAYR_URL` unless you need an override — MCP should follow `runtime.json` so ProjectA and ProjectB stay independent.
+
+Restart Cursor MCP after changing this file. Keep `layr start` running in that project.
 
 ## Claude Code / other hosts
 

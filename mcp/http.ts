@@ -1,5 +1,7 @@
 /** Thin HTTP client for Layr Agent Protocol v1. Log only to stderr. */
 
+import { resolveLayrUrl } from '../src/workspace.ts'
+
 export type LayrConfig = {
   baseUrl: string
   agentId: string
@@ -7,10 +9,8 @@ export type LayrConfig = {
 }
 
 export function loadConfig(): LayrConfig {
-  const baseUrl = (process.env.LAYR_URL || 'http://localhost:5173').replace(
-    /\/$/,
-    '',
-  )
+  // Prefer LAYR_URL; else <cwd>/.layr/runtime.json written by `layr start`.
+  const baseUrl = resolveLayrUrl()
   const agentId =
     process.env.LAYR_AGENT_ID?.trim() || `layr-mcp-${process.pid}`
   const agentName = process.env.LAYR_AGENT_NAME?.trim() || 'Layr MCP'

@@ -55,7 +55,7 @@ export function NewProjectModal({ open, onClose, onCreate }: Props) {
       window.removeEventListener('pointerdown', onPointer)
     }
   }, [open, onClose])
-
+// o;methingkd
   if (!open) return null
 
   const toggle = (p: TargetPlatform) => {

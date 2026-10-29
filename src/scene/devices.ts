@@ -1,5 +1,5 @@
-import type { TargetPlatform } from '../projects/types'
-import type { ScreenOrientation } from './types'
+import type { TargetPlatform } from '../projects/types.ts'
+import type { ScreenOrientation } from './types.ts'
 
 /** OS / surface family for a preset. iOS+Android map to target `mobile`. */
 export type DevicePlatform = 'ios' | 'android' | 'web' | 'desktop'

@@ -1,6 +1,5 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { Connect, Plugin, ViteDevServer } from 'vite'
 import { createAgentProtocolApi } from './src/agent-protocol/mount.js'
 import {
@@ -26,12 +25,13 @@ import {
   type TargetPlatform,
   TARGET_PLATFORMS,
 } from './src/projects/types.js'
-
-const root = path.dirname(fileURLToPath(import.meta.url))
-const SELECTION_PATH = path.resolve(root, 'src/scene/selection.json')
-const COMMAND_PATH = path.resolve(root, 'src/scene/pending-command.json')
-const PROJECTS_DIR = path.resolve(root, 'src/projects')
-const ACTIVE_PATH = path.resolve(PROJECTS_DIR, 'active.json')
+import {
+  migrateLegacyLayoutIfNeeded,
+  packageRoot,
+  resolveWorkspaceRoot,
+  workspacePaths,
+  type LayrWorkspacePaths,
+} from './src/workspace.js'
 
 function writeJson(filePath: string, body: unknown) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true })
@@ -68,37 +68,40 @@ function isSafeProjectId(id: string): boolean {
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)
 }
 
-function projectDir(id: string) {
-  return path.join(PROJECTS_DIR, id)
+function projectDir(ws: LayrWorkspacePaths, id: string) {
+  return path.join(ws.projectsDir, id)
 }
 
-function projectMetaPath(id: string) {
-  return path.join(projectDir(id), 'project.json')
+function projectMetaPath(ws: LayrWorkspacePaths, id: string) {
+  return path.join(projectDir(ws, id), 'project.json')
 }
 
-function projectScenePath(id: string) {
-  return path.join(projectDir(id), 'scene.json')
+function projectScenePath(ws: LayrWorkspacePaths, id: string) {
+  return path.join(projectDir(ws, id), 'scene.json')
 }
 
-function listProjectIds(): string[] {
-  if (!fs.existsSync(PROJECTS_DIR)) return []
+function listProjectIds(ws: LayrWorkspacePaths): string[] {
+  if (!fs.existsSync(ws.projectsDir)) return []
   return fs
-    .readdirSync(PROJECTS_DIR, { withFileTypes: true })
+    .readdirSync(ws.projectsDir, { withFileTypes: true })
     .filter((d) => d.isDirectory() && isSafeProjectId(d.name))
     .map((d) => d.name)
 }
 
-function readProjectMeta(id: string): ProjectMeta | null {
-  const p = projectMetaPath(id)
+function readProjectMeta(
+  ws: LayrWorkspacePaths,
+  id: string,
+): ProjectMeta | null {
+  const p = projectMetaPath(ws, id)
   if (!fs.existsSync(p)) return null
   const raw = readJson<ProjectMeta | null>(p, null)
   return raw ? normalizeProjectMeta(raw) : null
 }
 
-function touchProject(id: string) {
-  const meta = readProjectMeta(id)
+function touchProject(ws: LayrWorkspacePaths, id: string) {
+  const meta = readProjectMeta(ws, id)
   if (!meta) return
-  writeJson(projectMetaPath(id), {
+  writeJson(projectMetaPath(ws, id), {
     ...normalizeProjectMeta(meta),
     updatedAt: new Date().toISOString(),
   })
@@ -131,6 +134,10 @@ function seedSceneForPlatforms(platforms: TargetPlatform[]): Scene {
 
 /** Syncs selection, commands, projects, and the active scene document. */
 export function selectionSyncPlugin(): Plugin {
+  const pkgRoot = packageRoot()
+  const ws = workspacePaths(resolveWorkspaceRoot())
+  migrateLegacyLayoutIfNeeded(ws, pkgRoot)
+
   let revision = 1
   let serverRef: ViteDevServer | null = null
   let sceneWatcher: fs.FSWatcher | null = null
@@ -154,11 +161,11 @@ export function selectionSyncPlugin(): Plugin {
   }
 
   const readActive = (): ActiveProjectState => {
-    const state = readJson<ActiveProjectState>(ACTIVE_PATH, {
+    const state = readJson<ActiveProjectState>(ws.activePath, {
       activeId: '',
       recents: [],
     })
-    const ids = listProjectIds()
+    const ids = listProjectIds(ws)
     if (!state.activeId || !ids.includes(state.activeId)) {
       const fallback = ids[0] ?? ''
       return { activeId: fallback, recents: fallback ? [fallback] : [] }
@@ -168,17 +175,17 @@ export function selectionSyncPlugin(): Plugin {
   readActiveRef = readActive
 
   const writeActive = (state: ActiveProjectState) => {
-    writeJson(ACTIVE_PATH, state)
+    writeJson(ws.activePath, state)
     bumpProjects()
   }
 
   const ensureBootstrap = () => {
-    fs.mkdirSync(PROJECTS_DIR, { recursive: true })
-    const ids = listProjectIds()
+    fs.mkdirSync(ws.projectsDir, { recursive: true })
+    const ids = listProjectIds(ws)
     if (ids.length === 0) {
       const id = 'untitled'
       const now = new Date().toISOString()
-      writeJson(projectMetaPath(id), {
+      writeJson(projectMetaPath(ws, id), {
         id,
         name: 'Untitled',
         createdAt: now,
@@ -186,9 +193,9 @@ export function selectionSyncPlugin(): Plugin {
         platforms: ['mobile'],
         activePlatform: 'mobile',
       } satisfies ProjectMeta)
-      writeJson(projectScenePath(id), seedSceneForPlatforms(['mobile']))
+      writeJson(projectScenePath(ws, id), seedSceneForPlatforms(['mobile']))
       writeActive({ activeId: id, recents: [id] })
-    } else if (!fs.existsSync(ACTIVE_PATH)) {
+    } else if (!fs.existsSync(ws.activePath)) {
       writeActive({ activeId: ids[0]!, recents: [ids[0]!] })
     }
   }
@@ -196,12 +203,12 @@ export function selectionSyncPlugin(): Plugin {
   const activeScenePath = () => {
     const { activeId } = readActive()
     if (!activeId) throw new Error('No active project')
-    return projectScenePath(activeId)
+    return projectScenePath(ws, activeId)
   }
 
   const mutationContextForActive = () => {
     const { activeId } = readActive()
-    const meta = activeId ? readProjectMeta(activeId) : null
+    const meta = activeId ? readProjectMeta(ws, activeId) : null
     const normalized = meta
       ? normalizeProjectMeta(meta)
       : {
@@ -230,13 +237,13 @@ export function selectionSyncPlugin(): Plugin {
     const { activeId } = readActive()
     const ctx = mutationContextForActive()
     const normalized = normalizeScene(scene, ctx.platforms)
-    writeJson(projectScenePath(activeId), {
+    writeJson(projectScenePath(ws, activeId), {
       ...normalized,
       screens: normalized.screens.map((s) =>
         projectScreen(s, ctx.platform),
       ),
     })
-    touchProject(activeId)
+    touchProject(ws, activeId)
     bump()
   }
 
@@ -253,7 +260,10 @@ export function selectionSyncPlugin(): Plugin {
   }
 
   const setActiveProject = (projectId: string) => {
-    if (!isSafeProjectId(projectId) || !listProjectIds().includes(projectId)) {
+    if (
+      !isSafeProjectId(projectId) ||
+      !listProjectIds(ws).includes(projectId)
+    ) {
       throw new Error(`Unknown project: ${projectId}`)
     }
     const prev = readActive()
@@ -262,7 +272,7 @@ export function selectionSyncPlugin(): Plugin {
       ...prev.recents.filter((id) => id !== projectId),
     ].slice(0, 8)
     writeActive({ activeId: projectId, recents })
-    touchProject(projectId)
+    touchProject(ws, projectId)
     watchActiveScene()
     bump()
     bumpProjects()
@@ -272,7 +282,7 @@ export function selectionSyncPlugin(): Plugin {
     const base = slugify(name)
     let id = base
     let n = 2
-    const existing = new Set(listProjectIds())
+    const existing = new Set(listProjectIds(ws))
     while (existing.has(id)) {
       id = `${base}-${n}`
       n += 1
@@ -284,14 +294,17 @@ export function selectionSyncPlugin(): Plugin {
     name: 'selection-sync',
     configureServer(server) {
       serverRef = server
+      console.info(
+        `[layr] workspace=${ws.workspaceRoot}  data=${ws.layrDir}`,
+      )
       ensureBootstrap()
 
-      protocolApi = createAgentProtocolApi({ repoRoot: root })
+      protocolApi = createAgentProtocolApi({ workspacePaths: ws })
       server.middlewares.use(protocolApi.middleware)
 
-      if (!fs.existsSync(SELECTION_PATH)) writeJson(SELECTION_PATH, null)
-      if (!fs.existsSync(COMMAND_PATH)) {
-        writeJson(COMMAND_PATH, { status: 'idle' })
+      if (!fs.existsSync(ws.selectionPath)) writeJson(ws.selectionPath, null)
+      if (!fs.existsSync(ws.legacyCommandPath)) {
+        writeJson(ws.legacyCommandPath, { status: 'idle' })
       }
 
       watchActiveScene()
@@ -332,8 +345,8 @@ export function selectionSyncPlugin(): Plugin {
         }
         const paths = protocolApi.paths
         if (req.method === 'GET') {
-          const raw = fs.existsSync(COMMAND_PATH)
-            ? fs.readFileSync(COMMAND_PATH, 'utf8')
+          const raw = fs.existsSync(ws.legacyCommandPath)
+            ? fs.readFileSync(ws.legacyCommandPath, 'utf8')
             : JSON.stringify({ status: 'idle' })
           res.setHeader('Content-Type', 'application/json')
           res.end(raw)
@@ -360,7 +373,7 @@ export function selectionSyncPlugin(): Plugin {
                   selection: parsed.selection ?? readSelection(paths),
                 })
               } else {
-                writeJson(COMMAND_PATH, parsed)
+                writeJson(ws.legacyCommandPath, parsed)
               }
               res.statusCode = 204
               res.end()
@@ -379,8 +392,8 @@ export function selectionSyncPlugin(): Plugin {
 
         if (pathOnly === '/api/projects' && req.method === 'GET') {
           const active = readActive()
-          const projects = listProjectIds()
-            .map((id) => readProjectMeta(id))
+          const projects = listProjectIds(ws)
+            .map((id) => readProjectMeta(ws, id))
             .filter((p): p is ProjectMeta => !!p)
             .sort((a, b) => a.name.localeCompare(b.name))
           res.setHeader('Content-Type', 'application/json')
@@ -407,7 +420,7 @@ export function selectionSyncPlugin(): Plugin {
               const activePlatform = preferredActivePlatform(platforms)
               const id = uniqueProjectId(name)
               const now = new Date().toISOString()
-              writeJson(projectMetaPath(id), {
+              writeJson(projectMetaPath(ws, id), {
                 id,
                 name,
                 createdAt: now,
@@ -415,18 +428,21 @@ export function selectionSyncPlugin(): Plugin {
                 platforms,
                 activePlatform,
               } satisfies ProjectMeta)
-              writeJson(projectScenePath(id), seedSceneForPlatforms(platforms))
+              writeJson(
+                projectScenePath(ws, id),
+                seedSceneForPlatforms(platforms),
+              )
               if (body.activate !== false) setActiveProject(id)
               else bumpProjects()
               res.setHeader('Content-Type', 'application/json')
               res.end(
                 JSON.stringify({
                   ok: true,
-                  project: readProjectMeta(id),
+                  project: readProjectMeta(ws, id),
                   scene:
                     body.activate !== false
                       ? readScene()
-                      : readJson(projectScenePath(id), EMPTY_SCENE),
+                      : readJson(projectScenePath(ws, id), EMPTY_SCENE),
                   activeId: readActive().activeId,
                   revision,
                 }),
@@ -450,7 +466,7 @@ export function selectionSyncPlugin(): Plugin {
               if (!projectId || !isSafeProjectId(projectId)) {
                 throw new Error('projectId required')
               }
-              const meta = readProjectMeta(projectId)
+              const meta = readProjectMeta(ws, projectId)
               if (!meta) throw new Error(`Unknown project: ${projectId}`)
               const normalized = normalizeProjectMeta(meta)
               const nextPlatform = body.activePlatform
@@ -461,7 +477,7 @@ export function selectionSyncPlugin(): Plugin {
                 throw new Error('activePlatform must be one of project platforms')
               }
               const prevPlatform = normalized.activePlatform
-              const scenePath = projectScenePath(projectId)
+              const scenePath = projectScenePath(ws, projectId)
               const raw = readJson<Scene>(scenePath, EMPTY_SCENE)
               const withLayouts = normalizeScene(raw, normalized.platforms)
               // Commit current projection into previous platform layouts
@@ -479,7 +495,7 @@ export function selectionSyncPlugin(): Plugin {
                 ),
               }
               writeJson(scenePath, projected)
-              writeJson(projectMetaPath(projectId), {
+              writeJson(projectMetaPath(ws, projectId), {
                 ...normalized,
                 activePlatform: nextPlatform,
                 updatedAt: new Date().toISOString(),
@@ -492,7 +508,7 @@ export function selectionSyncPlugin(): Plugin {
               res.end(
                 JSON.stringify({
                   ok: true,
-                  project: readProjectMeta(projectId),
+                  project: readProjectMeta(ws, projectId),
                   scene: projected,
                   revision,
                   activeId: readActive().activeId,
@@ -539,7 +555,7 @@ export function selectionSyncPlugin(): Plugin {
               if (!body.projectId || !isSafeProjectId(body.projectId)) {
                 throw new Error('projectId required')
               }
-              const meta = readProjectMeta(body.projectId)
+              const meta = readProjectMeta(ws, body.projectId)
               if (!meta) throw new Error(`Unknown project: ${body.projectId}`)
               const name = (body.name || '').trim()
               if (!name) throw new Error('name required')
@@ -548,7 +564,7 @@ export function selectionSyncPlugin(): Plugin {
                 name,
                 updatedAt: new Date().toISOString(),
               }
-              writeJson(projectMetaPath(body.projectId), next)
+              writeJson(projectMetaPath(ws, body.projectId), next)
               bumpProjects()
               res.setHeader('Content-Type', 'application/json')
               res.end(JSON.stringify({ ok: true, project: next }))
@@ -570,17 +586,17 @@ export function selectionSyncPlugin(): Plugin {
               if (!body.projectId || !isSafeProjectId(body.projectId)) {
                 throw new Error('projectId required')
               }
-              const meta = readProjectMeta(body.projectId)
+              const meta = readProjectMeta(ws, body.projectId)
               if (!meta) throw new Error(`Unknown project: ${body.projectId}`)
               const copyName = `${meta.name} copy`
               const id = uniqueProjectId(copyName)
               const now = new Date().toISOString()
               const scene = readJson<Scene>(
-                projectScenePath(body.projectId),
+                projectScenePath(ws, body.projectId),
                 EMPTY_SCENE,
               )
               const srcMeta = normalizeProjectMeta(meta)
-              writeJson(projectMetaPath(id), {
+              writeJson(projectMetaPath(ws, id), {
                 id,
                 name: copyName,
                 createdAt: now,
@@ -588,14 +604,14 @@ export function selectionSyncPlugin(): Plugin {
                 platforms: srcMeta.platforms,
                 activePlatform: srcMeta.activePlatform,
               } satisfies ProjectMeta)
-              writeJson(projectScenePath(id), scene)
+              writeJson(projectScenePath(ws, id), scene)
               if (body.activate !== false) setActiveProject(id)
               else bumpProjects()
               res.setHeader('Content-Type', 'application/json')
               res.end(
                 JSON.stringify({
                   ok: true,
-                  project: readProjectMeta(id),
+                  project: readProjectMeta(ws, id),
                   activeId: readActive().activeId,
                   scene: readScene(),
                   revision,
@@ -616,7 +632,7 @@ export function selectionSyncPlugin(): Plugin {
               if (!body.projectId || !isSafeProjectId(body.projectId)) {
                 throw new Error('projectId required')
               }
-              const ids = listProjectIds()
+              const ids = listProjectIds(ws)
               if (!ids.includes(body.projectId)) {
                 throw new Error(`Unknown project: ${body.projectId}`)
               }
@@ -625,11 +641,11 @@ export function selectionSyncPlugin(): Plugin {
               }
               const active = readActive()
               const wasActive = active.activeId === body.projectId
-              fs.rmSync(projectDir(body.projectId), {
+              fs.rmSync(projectDir(ws, body.projectId), {
                 recursive: true,
                 force: true,
               })
-              const remaining = listProjectIds()
+              const remaining = listProjectIds(ws)
               const recents = active.recents.filter(
                 (id) => id !== body.projectId && remaining.includes(id),
               )
@@ -646,7 +662,7 @@ export function selectionSyncPlugin(): Plugin {
                   : recents,
               })
               if (wasActive) {
-                touchProject(nextActive)
+                touchProject(ws, nextActive)
                 watchActiveScene()
                 bump()
               }
