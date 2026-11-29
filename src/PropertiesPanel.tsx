@@ -1,0 +1,295 @@
+/**
+ * Properties of the selected layout-tree node, editable in place.
+ *
+ * Scope: "All layouts" edits the node itself; the current layout (e.g. Mobile
+ * landscape, Web) writes into that node's `overrides`, so a screen can be
+ * customised per orientation / platform without touching the others.
+ * Values overridden for the layout you're looking at get a dot and a reset.
+ * Every edit is a normal `updateNode` mutation, so ⌘Z undoes it.
+ */
+import { useRef, useState, type ReactNode } from 'react'
+import { ICON_NAMES } from './icons/glyphs'
+import type { TargetPlatform } from './projects/types'
+import type { SceneMutation } from './scene/mutations'
+import { resolveNode } from './scene/tree/ops'
+import { PROPS, SPACE, type OverrideKey, type PropType, type TreeNode } from './scene/tree/types'
+import type { MobileScreen, Scene } from './scene/types'
+
+type Mutate = (m: SceneMutation | SceneMutation[]) => Promise<Scene>
+
+const ALIGNS = ['start', 'center', 'end', 'stretch'] as const
+const ASPECTS = ['1:1', '4:3', '3:2', '16:9', '3:4'] as const
+const PLATFORM_LABEL: Record<TargetPlatform, string> = { mobile: 'Mobile', web: 'Web', desktop: 'Desktop' }
+
+/** Layout keys editable in the panel (position is Overlay-only and stays with agents). */
+type LayoutField = 'grow' | 'align' | 'maxWidth' | 'span'
+const LAYOUT_TYPES: Record<LayoutField, PropType> = {
+  grow: 'boolean',
+  align: ALIGNS,
+  maxWidth: 'number',
+  span: 'number',
+}
+
+function parentOf(nodes: Record<string, TreeNode>, id: string) {
+  return Object.values(nodes).find((n) => n.children?.includes(id))
+}
+
+export function PropertiesPanel({
+  screen,
+  nodeId,
+  platform,
+  mutate,
+  open,
+  onOpenChange,
+}: {
+  screen: MobileScreen
+  nodeId: string
+  platform: TargetPlatform
+  mutate: Mutate
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const [scope, setScope] = useState<'all' | 'layout'>('all')
+  const nodes = screen.nodes ?? {}
+  const node = nodes[nodeId]
+  if (!node) return null
+
+  const orientation = platform === 'mobile' ? (screen.orientation ?? 'portrait') : 'portrait'
+  // Overrides that apply to what's on screen: the platform, then platform:orientation.
+  const layerKeys: OverrideKey[] =
+    platform === 'mobile' ? ['mobile', `mobile:${orientation}`] : [platform]
+  const writeKey: OverrideKey = platform === 'mobile' ? `mobile:${orientation}` : platform
+  const layoutLabel = platform === 'mobile' ? `${PLATFORM_LABEL.mobile} ${orientation}` : PLATFORM_LABEL[platform]
+  const resolved = resolveNode(node, platform, orientation)
+  const parent = parentOf(nodes, nodeId)
+
+  const layers = layerKeys.map((k) => [k, node.overrides?.[k]] as const).filter(([, l]) => !!l)
+  const overriddenIn = (prop: string, layout: boolean): OverrideKey[] =>
+    layers
+      .filter(([, l]) => (layout ? (l!.layout as Record<string, unknown> | undefined)?.[prop] : (l as Record<string, unknown>)[prop]) !== undefined)
+      .map(([k]) => k)
+
+  const update = (props: Record<string, unknown>) =>
+    void mutate({ op: 'updateNode', screenId: screen.id, nodeId, props })
+
+  const write = (prop: string, value: unknown, layout: boolean) => {
+    const v = value === '' || value === undefined ? null : value
+    const change = layout ? { layout: { [prop]: v } } : { [prop]: v }
+    update(scope === 'all' ? change : { overrides: { [writeKey]: change } })
+  }
+
+  const reset = (prop: string, layout: boolean) => {
+    const keys = overriddenIn(prop, layout)
+    if (!keys.length) return
+    update({
+      overrides: Object.fromEntries(keys.map((k) => [k, layout ? { layout: { [prop]: null } } : { [prop]: null }])),
+    })
+  }
+
+  const resetAll = () => {
+    if (!layers.length) return
+    update({ overrides: Object.fromEntries(layers.map(([k]) => [k, null])) })
+  }
+
+  const row = (prop: string, type: PropType, layout: boolean): ReactNode => {
+    const value = layout ? (resolved.layout as Record<string, unknown> | undefined)?.[prop] : resolved[prop]
+    const over = overriddenIn(prop, layout)
+    // Remount the editor when what it shows changes (node, scope, layout or value).
+    const k = `${nodeId}|${prop}|${scope}|${writeKey}|${JSON.stringify(value)}`
+    return (
+      <div className={`props-row ${over.length ? 'is-overridden' : ''}`} key={`${layout ? 'layout.' : ''}${prop}`}>
+        <label title={layout ? `layout.${prop}` : prop}>{prop}</label>
+        <div className="props-field">
+          <Field key={k} type={type} value={value} onChange={(v) => write(prop, v, layout)} />
+        </div>
+        {over.length ? (
+          <button
+            type="button"
+            className="props-reset"
+            title={`Overridden in ${over.join(', ')}: reset to all layouts`}
+            onClick={() => reset(prop, layout)}
+          >
+            ●
+          </button>
+        ) : (
+          <span className="props-reset-spacer" />
+        )}
+      </div>
+    )
+  }
+
+  const propEntries = Object.entries(PROPS[node.component] ?? {})
+  const layoutFields = (Object.keys(LAYOUT_TYPES) as LayoutField[]).filter(
+    (f) => f !== 'span' || parent?.component === 'Grid',
+  )
+
+  if (!open) {
+    return (
+      <button type="button" className="props-panel-tab" onClick={() => onOpenChange(true)} title="Show properties">
+        Properties
+      </button>
+    )
+  }
+
+  return (
+    <aside className="props-panel" aria-label="Properties">
+      <header className="props-head">
+        <div>
+          <strong>{node.component}</strong>
+          <code title="Node id">{nodeId}</code>
+        </div>
+        <button type="button" className="chrome-btn" onClick={() => onOpenChange(false)} aria-label="Hide properties">
+          ✕
+        </button>
+      </header>
+
+      <div className="props-scope" role="radiogroup" aria-label="Apply edits to">
+        <button type="button" role="radio" aria-checked={scope === 'all'} className={scope === 'all' ? 'is-active' : ''} onClick={() => setScope('all')}>
+          All layouts
+        </button>
+        <button type="button" role="radio" aria-checked={scope === 'layout'} className={scope === 'layout' ? 'is-active' : ''} onClick={() => setScope('layout')}>
+          {layoutLabel} only
+        </button>
+      </div>
+      <p className="props-hint">
+        {scope === 'all'
+          ? 'Edits apply everywhere unless a layout overrides them (●).'
+          : `Edits apply to ${layoutLabel.toLowerCase()} only; ● resets to all layouts.`}
+        {layers.length > 0 && (
+          <>
+            {' '}
+            <button type="button" className="props-link" onClick={resetAll}>
+              Reset {layoutLabel.toLowerCase()}
+            </button>
+          </>
+        )}
+      </p>
+
+      {propEntries.length > 0 && (
+        <section>
+          <h3>Props</h3>
+          {propEntries.map(([p, t]) => row(p, t, false))}
+        </section>
+      )}
+      <section>
+        <h3>Layout</h3>
+        {layoutFields.map((f) => row(f, LAYOUT_TYPES[f], true))}
+      </section>
+    </aside>
+  )
+}
+
+/** One editor per prop type (from the catalog). Empty = remove the value. */
+function Field({ type, value, onChange }: { type: PropType; value: unknown; onChange: (v: unknown) => void }) {
+  const select = (options: readonly string[], current = value) => (
+    <select value={current == null ? '' : String(current)} onChange={(e) => onChange(e.target.value)}>
+      <option value="">—</option>
+      {options.map((o) => (
+        <option key={o} value={o}>
+          {o}
+        </option>
+      ))}
+    </select>
+  )
+
+  if (Array.isArray(type)) return select(type)
+  switch (type) {
+    case 'boolean':
+      return (
+        <select
+          value={value === true ? 'true' : value === false ? 'false' : ''}
+          onChange={(e) => onChange(e.target.value === '' ? null : e.target.value === 'true')}
+        >
+          <option value="">—</option>
+          <option value="true">on</option>
+          <option value="false">off</option>
+        </select>
+      )
+    case 'space':
+      return select(Object.keys(SPACE))
+    case 'padding':
+      if (Array.isArray(value)) {
+        const [v, h] = value as [string, string]
+        return (
+          <span className="props-pair">
+            <select value={v} onChange={(e) => onChange([e.target.value || 'none', h])} title="vertical">
+              {Object.keys(SPACE).map((o) => <option key={o}>{o}</option>)}
+            </select>
+            <select value={h} onChange={(e) => onChange([v, e.target.value || 'none'])} title="horizontal">
+              {Object.keys(SPACE).map((o) => <option key={o}>{o}</option>)}
+            </select>
+          </span>
+        )
+      }
+      return select(Object.keys(SPACE))
+    case 'icon':
+      return select(ICON_NAMES)
+    case 'aspect':
+      return select(ASPECTS)
+    case 'number':
+    case 'unit':
+    case 'percent':
+    case 'index':
+      return (
+        <TextInput
+          value={value == null ? '' : String(value)}
+          inputMode="decimal"
+          onCommit={(s) => onChange(s.trim() === '' ? null : Number(s))}
+          valid={(s) => s.trim() === '' || Number.isFinite(Number(s))}
+        />
+      )
+    case 'icons':
+    case 'strings':
+      return (
+        <TextInput
+          value={Array.isArray(value) ? value.join(', ') : value == null ? '' : String(value)}
+          placeholder="a, b, c"
+          onCommit={(s) => onChange(s.trim() === '' ? null : s.split(',').map((x) => x.trim()).filter(Boolean))}
+        />
+      )
+    case 'tabItems':
+      return <span className="props-readonly">{Array.isArray(value) ? `${value.length} items` : '—'} · edit via agent</span>
+    default:
+      return <TextInput value={value == null ? '' : String(value)} onCommit={(s) => onChange(s)} />
+  }
+}
+
+/** Text box that commits on Enter / blur, and reverts on Escape. */
+function TextInput({
+  value,
+  onCommit,
+  valid = () => true,
+  placeholder,
+  inputMode,
+}: {
+  value: string
+  onCommit: (v: string) => void
+  valid?: (v: string) => boolean
+  placeholder?: string
+  inputMode?: 'decimal'
+}) {
+  const [draft, setDraft] = useState(value)
+  const cancelled = useRef(false)
+  const commit = () => {
+    if (!cancelled.current && draft !== value && valid(draft)) onCommit(draft)
+    else setDraft(value)
+    cancelled.current = false
+  }
+  return (
+    <input
+      value={draft}
+      placeholder={placeholder}
+      inputMode={inputMode}
+      className={valid(draft) ? '' : 'is-invalid'}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+        if (e.key === 'Escape') {
+          cancelled.current = true
+          ;(e.target as HTMLInputElement).blur()
+        }
+      }}
+    />
+  )
+}

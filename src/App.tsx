@@ -24,6 +24,7 @@ import { defaultDeviceId } from './scene/devices'
 import { useScene } from './scene/useScene'
 import { useHistory } from './scene/useHistory'
 import { ShortcutsPanel } from './ShortcutsPanel'
+import { PropertiesPanel } from './PropertiesPanel'
 import { EMPTY_SCENE, type Selection } from './scene/types'
 import { syncSelection } from './selectionSync'
 import {
@@ -58,6 +59,10 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
   const history = useHistory(scene, rawMutate, activeId)
   const mutate = history.mutate
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [propsOpen, setPropsOpen] = useState(() => localStorage.getItem('layr-props-open') !== 'false')
+  useEffect(() => {
+    localStorage.setItem('layr-props-open', String(propsOpen))
+  }, [propsOpen])
   // Column overlay (⌃G): view-only, remembered per browser.
   const [layoutGrid, setLayoutGrid] = useState(() => localStorage.getItem('layr-layout-grid') === 'true')
   useEffect(() => {
@@ -90,6 +95,10 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   const { controller, releaseController } = useAgentProtocol()
 
+  const selectedTreeScreen =
+    selection?.kind === 'element'
+      ? scene.screens.find((s) => s.id === selection.screenId && s.nodes?.[selection.elementId])
+      : undefined
   const platforms = activeProject?.platforms ?? ['mobile']
   const activePlatform = activeProject?.activePlatform ?? 'mobile'
   const fidelity = activeProject?.fidelity === 'wireframe' ? 'wireframe' : 'hifi'
@@ -324,6 +333,18 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
           }}
         />
         <SettingsMenu themeMode={themeMode} onThemeChange={setThemeMode} />
+
+        {selectedTreeScreen && selection?.kind === 'element' && (
+          <PropertiesPanel
+            key={`${selectedTreeScreen.id}/${selection.elementId}`}
+            screen={selectedTreeScreen}
+            nodeId={selection.elementId}
+            platform={activePlatform}
+            mutate={mutate}
+            open={propsOpen}
+            onOpenChange={setPropsOpen}
+          />
+        )}
 
         {error && <div className="scene-error">{error}</div>}
 

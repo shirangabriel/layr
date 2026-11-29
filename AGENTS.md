@@ -140,6 +140,11 @@ Full design: [docs/architecture-v2.md](docs/architecture-v2.md). Catalog: `src/s
 - One tree per screen, shared by every platform and orientation. Adapt with node `overrides`
   keyed `web`, `desktop`, `mobile:landscape`, … (e.g. a root Stack switches `direction` to `row` in landscape;
   a form gets `layout.maxWidth: 400` on web).
+- Grids of equal items: set `Grid.columns` to items per row and leave `layout.span` off, then
+  override `columns` per layout (`mobile:landscape: { columns: 6 }`, `web: { columns: 3 }`).
+  Use `span` only for uneven items.
+- Content taller than the frame scrolls (it never collapses), but a landscape or web screen that
+  needs scrolling usually wants its own layout via overrides.
 - The tree fills the area between the status bar and home indicator, so safe areas are automatic.
   Pin a CTA or TabBar to the bottom with a `Spacer` that has `layout.grow: true` (or root `justify: "between"`).
 - Build a whole screen in one `replaceTree` with inline children; then use `addNode` / `updateNode` /

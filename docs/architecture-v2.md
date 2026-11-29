@@ -247,6 +247,15 @@ A project pins its system:
 - Screen chrome (status bar, home indicator) stays Layr-owned. The artboard's
   content area excludes it, so "content starts below the status bar" is automatic.
 
+### Properties panel
+
+Selecting a node opens a panel of its props and layout, with editors generated from the
+catalog's prop types. A scope switch picks where an edit goes: **All layouts** writes the node,
+**<current layout> only** (Mobile landscape, Web, …) writes `overrides[<key>]`. Values overridden
+for the visible layout are marked ●, and ● resets them. It's how a user customises a landscape or
+web layout directly; agents do the same with `updateNode` overrides. `null` in `updateNode`
+removes a key at any level (props, layout, override props, override layout).
+
 ## Agent API
 
 New mutation ops (`POST /api/scene/mutate`, `layr_mutate_scene`):
