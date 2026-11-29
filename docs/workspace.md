@@ -15,6 +15,20 @@ ProjectA/                         ProjectB/
 
 You do **not** open the Layr source repo to design for ProjectA.
 
+## Set up a project (once)
+
+```bash
+cd ProjectA
+layr init                 # agents detected from .cursor/, .zed/ (Claude Code always)
+layr init --agent all     # or: claude,cursor,zed,codex
+layr init --no-start      # write files only
+```
+
+Writes the MCP config shown below for each agent, a marked Layr section in
+`AGENTS.md` (one instructions file for every agent), `CLAUDE.md` → `@AGENTS.md`,
+and `.gitignore` entries for `.layr/runtime.json` + `.layr/state/`. Existing
+entries are kept; a different existing `layr` entry needs `--force`.
+
 ## Start Layr inside a project
 
 ```bash

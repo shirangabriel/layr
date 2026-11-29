@@ -25,7 +25,21 @@ const child = spawn(
     stdio: 'inherit',
   },
 )
+
+// Forward termination signals so the server isn't orphaned (MCP hosts and
+// process managers send these to this wrapper only, not the process group).
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
+for (const sig of SIGNALS) {
+  process.on(sig, () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill(sig)
+  })
+}
+
 child.on('exit', (code, signal) => {
-  if (signal) process.kill(process.pid, signal)
+  if (signal) {
+    for (const sig of SIGNALS) process.removeAllListeners(sig)
+    process.kill(process.pid, signal)
+    return
+  }
   process.exit(code ?? 1)
 })

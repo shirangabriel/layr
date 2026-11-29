@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "layr": {
+      "command": "node",
+      "args": ["../../cli/run.mjs", "mcp"],
+      "env": {
+        "LAYR_AGENT_ID": "claude-code",
+        "LAYR_AGENT_NAME": "Claude Code"
+      }
+    }
+  }
+}

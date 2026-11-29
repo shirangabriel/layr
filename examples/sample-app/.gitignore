@@ -1,0 +1,4 @@
+# Layr: ephemeral runtime (port pointer + agent state). Design data in .layr/projects is kept.
+.layr/runtime.json
+.layr/state/
+node_modules

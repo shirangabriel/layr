@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "layr": {
+      "command": "node",
+      "args": ["../../cli/run.mjs", "mcp"],
+      "env": {
+        "LAYR_AGENT_ID": "cursor-mcp",
+        "LAYR_AGENT_NAME": "Cursor"
+      }
+    }
+  }
+}

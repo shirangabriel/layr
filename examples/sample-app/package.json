@@ -1,0 +1,11 @@
+{
+  "name": "tally-sample-app",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Sample external product repo for testing Layr end to end.",
+  "type": "module",
+  "scripts": {
+    "design": "node ../../cli/run.mjs start",
+    "design:mcp": "node ../../cli/run.mjs mcp"
+  }
+}

@@ -2,6 +2,7 @@
 /**
  * Layr CLI — design software for any product repo.
  *
+ *   cd ProjectA && layr init      # connect agents, then start the canvas
  *   cd ProjectA && layr start     # browser + server bound to this project
  *   layr mcp                      # agent bridge → ProjectA/.layr/runtime.json
  */
@@ -15,6 +16,7 @@ import {
   writeRuntime,
   type LayrRuntime,
 } from '../src/workspace.ts'
+import { AGENTS, parseAgents, runInit } from './init.ts'
 
 const pkgRoot = packageRoot()
 const args = process.argv.slice(2)
@@ -26,13 +28,15 @@ function printHelp() {
 Typical flow:
 
   cd ProjectA
-  layr start              # opens canvas for ProjectA
-  # In Cursor on ProjectA, MCP "layr mcp" attaches to that instance
+  layr init               # connect your agents + open the canvas (first time)
+  layr start              # later: open the canvas
+  # Your agent in ProjectA attaches via MCP "layr mcp"
 
   cd ../ProjectB
   layr start --port 5180  # separate instance for ProjectB
 
 Commands:
+  layr init [--agent <${AGENTS.join('|')}|all>[,...]] [--force] [--no-start] [start flags]
   layr start [--port <n>] [--host <host>] [--workspace <path>] [--no-open]
   layr mcp
   layr help
@@ -121,7 +125,25 @@ if (cmd === 'help' || cmd === '--help' || cmd === '-h') {
   process.exit(0)
 }
 
-if (cmd === 'start' || cmd === 'serve') {
+if (cmd === 'init') {
+  const argv = args.slice(1)
+  try {
+    const root = resolveWorkspaceRoot(parseFlag(argv, '--workspace'))
+    runInit(root, parseAgents(parseFlag(argv, '--agent'), root), hasFlag(argv, '--force'))
+  } catch (err) {
+    console.error(`[layr] init failed: ${(err as Error).message}`)
+    process.exit(1)
+  }
+  if (hasFlag(argv, '--no-start')) {
+    console.info('\n  Next: layr start, then open your agent in this folder.')
+    process.exit(0)
+  }
+  console.info('')
+  void startCanvas(argv).catch((err: Error) => {
+    console.error(`[layr] failed to start: ${err.message}`)
+    process.exit(1)
+  })
+} else if (cmd === 'start' || cmd === 'serve') {
   void startCanvas(args.slice(1)).catch((err: Error) => {
     console.error(`[layr] failed to start: ${err.message}`)
     process.exit(1)
@@ -135,8 +157,18 @@ if (cmd === 'start' || cmd === 'serve') {
     env: process.env,
     stdio: 'inherit',
   })
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
+  for (const sig of signals) {
+    process.on(sig, () => {
+      if (child.exitCode === null && child.signalCode === null) child.kill(sig)
+    })
+  }
   child.on('exit', (code, signal) => {
-    if (signal) process.kill(process.pid, signal)
+    if (signal) {
+      for (const sig of signals) process.removeAllListeners(sig)
+      process.kill(process.pid, signal)
+      return
+    }
     process.exit(code ?? 1)
   })
 } else {
