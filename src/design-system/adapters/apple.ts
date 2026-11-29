@@ -55,6 +55,16 @@ export const appleAdapter: DesignSystemAdapter = {
           buttonFontSize: 17,
           buttonFontWeight: 600,
           fieldFontSize: 17,
+          // iOS Dynamic Type at the default (Large) size: large title and
+          // title 1 (emphasized), headline, body, subheadline, caption 1.
+          scale: {
+            display: { size: 34, weight: 700, lineHeight: 41, letterSpacing: 0.4 },
+            title: { size: 28, weight: 700, lineHeight: 34, letterSpacing: 0.38 },
+            headline: { size: 17, weight: 600, lineHeight: 22, letterSpacing: -0.43 },
+            body: { size: 17, weight: 400, lineHeight: 22, letterSpacing: -0.43 },
+            label: { size: 15, weight: 500, lineHeight: 20, letterSpacing: -0.23 },
+            caption: { size: 12, weight: 400, lineHeight: 16 },
+          },
         },
         button: {
           height: 50,

@@ -9,6 +9,7 @@ import {
   iconSize,
   padding,
   space,
+  stackScroll,
   textStyle,
   toneColor,
   type Ctx,
@@ -45,11 +46,7 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
         alignItems: ALIGN[(p.align as Align) ?? (row ? 'center' : 'stretch')],
         justifyContent: JUSTIFY[(p.justify as Justify) ?? 'start'],
         flexWrap: p.wrap ? 'wrap' : undefined,
-        // A growing region is the flexible part of the screen: when space runs out
-        // (landscape, small devices) it scrolls instead of spilling over siblings.
-        overflow: p.scroll || n.layout?.grow ? 'auto' : undefined,
-        scrollbarWidth: 'none',
-        minHeight: parent === 'column' && !n.layout?.grow ? undefined : 0,
+        ...stackScroll(p.scroll),
         ...surfaceStyle(p.surface, ctx),
       })
     }

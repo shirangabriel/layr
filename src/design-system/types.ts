@@ -12,6 +12,17 @@ export interface PrimarySwatch {
   onPrimary?: string
 }
 
+/** Semantic text roles used by layout-tree `Text.role` (see scene/tree/types.ts). */
+export type TypeRole = 'display' | 'title' | 'headline' | 'body' | 'label' | 'caption'
+
+/** One step of a design system's type scale (px). */
+export interface TypeStyle {
+  size: number
+  weight: number
+  lineHeight: number
+  letterSpacing?: number
+}
+
 export interface DesignTokens {
   /** CSS font-family stack for mockups */
   fontFamily: string
@@ -41,6 +52,8 @@ export interface DesignTokens {
     buttonFontSize: number
     buttonFontWeight: number | string
     fieldFontSize: number
+    /** The system's own type scale per role. Missing → Layr's neutral scale. */
+    scale?: Record<TypeRole, TypeStyle>
   }
   button: {
     height: number

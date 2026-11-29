@@ -5,13 +5,14 @@
  * Fidelity picks the renderer: `hifi` draws through the active design-system
  * pack (hifi.tsx); `wireframe` draws rough sketches (sketch.tsx). Same JSON.
  */
-import type { CSSProperties, MouseEvent, ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { useDesignSystem } from '../../design-system/DesignSystemContext'
 import type { Fidelity, TargetPlatform } from '../../projects/types'
 import { resolveNode } from '../../scene/tree/ops'
 import type { NodeMap } from '../../scene/tree/types'
 import { renderHifi } from './hifi'
-import { defaultGridColumns, placement, type Ctx, type ParentKind } from './shared'
+import { gridFor } from '../../scene/grid'
+import { placement, type Ctx, type ParentKind } from './shared'
 import { renderSketch } from './sketch'
 import { SKETCH_INK } from './sketch-tokens'
 
@@ -47,9 +48,27 @@ export function TreeView({
     t,
     font: fontFamily,
     wire: t.button.borderWidth > 0,
-    gridColumns: defaultGridColumns(frameWidth),
+    gridColumns: gridFor(frameWidth).columns,
   }
   const renderComponent = sketch ? renderSketch : renderHifi
+
+  // Content taller than the frame scrolls; show how much is below the fold.
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [hidden, setHidden] = useState(0)
+  const measure = useCallback(() => {
+    const el = scrollRef.current
+    if (!el) return
+    setHidden(Math.max(0, Math.round(el.scrollHeight - el.clientHeight - el.scrollTop)))
+  }, [])
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    measure()
+    return () => ro.disconnect()
+  }, [measure, root, nodes, platform, orientation, fidelity])
 
   const render = (id: string, parent: ParentKind): ReactNode => {
     const raw = nodes[id]
@@ -84,11 +103,20 @@ export function TreeView({
   }
 
   return (
-    <div
-      className={`tree-root ${sketch ? 'is-sketch' : ''}`}
-      style={{ color: sketch ? SKETCH_INK : t.color.onSurface, fontFamily }}
-    >
-      {render(root, 'column')}
-    </div>
+    <>
+      <div
+        ref={scrollRef}
+        className={`tree-root ${sketch ? 'is-sketch' : ''}`}
+        style={{ color: sketch ? SKETCH_INK : t.color.onSurface, fontFamily }}
+        onScroll={measure}
+      >
+        {render(root, 'column')}
+      </div>
+      {hidden > 0 && (
+        <div className="tree-overflow" aria-hidden>
+          <span>↓ {hidden}px more · select the screen and scroll</span>
+        </div>
+      )}
+    </>
   )
 }

@@ -1,4 +1,4 @@
-import type { UIElement } from './types'
+import type { UIElement } from './types.ts'
 
 function scaleFont(size: number | undefined, scale: number): number | undefined {
   if (size == null) return size

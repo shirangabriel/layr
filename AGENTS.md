@@ -15,6 +15,10 @@ Layr is agent-agnostic. Prefer the HTTP Agent Protocol while the canvas dev serv
 
 If you have Layr MCP tools (`layr_*`), use those instead of raw HTTP — same protocol underneath.
 
+Read the catalog once (`layr_get_catalog` / `GET /api/v1/catalog`): components with prop types,
+icons, devices, spacing tokens. Every mutate response carries `lint` for the screens it touched;
+fix errors and warnings, and run `layr_lint` before telling the user you're done.
+
 Typical control loop (chat-driven — there is no canvas command box):
 
 1. User selects on the canvas and instructs you in chat.
@@ -84,8 +88,9 @@ Two separate settings:
   handwriting font) for agreeing on structure and flow. `hifi` renders through the design system.
   New projects start in `wireframe`. Switch with `layr_set_fidelity` / `POST /api/projects/fidelity`.
   Don't switch to hi-fi on your own: the user decides when the flow is agreed.
-- **Design system** (hi-fi look): pluggable adapters under `src/design-system/`. Built-ins:
-  Material, Apple HIG. Respect the active primary color and font.
+- **Theme** (hi-fi look, per project): design system (Material, Apple HIG), primary color and font.
+  Set with `layr_set_theme` / `POST /api/projects/theme` when the user asks; read with `layr_get_project`.
+  Each design system brings its own type scale, so `Text.role` is all you choose.
 
 The screen JSON is identical in both fidelities, so never write wireframe-specific content.
 
@@ -108,6 +113,9 @@ Web/desktop artboards: no status bar / home indicator.
 Hide status bar / home indicator only when the user explicitly asks.
 
 ## Orientation & landscape
+
+Rotate or resize frames with `setOrientation` / `setDevice` (MCP: `layr_set_orientation`,
+`layr_set_device`), never by writing `width` / `height` / `orientation` yourself.
 
 Never stretch a portrait stack edge-to-edge in landscape. Redesign:
 
@@ -189,6 +197,8 @@ Full checklist: [docs/spacing.md](docs/spacing.md). Summary:
 - `addScreen` / `updateScreen` / `removeScreen` (`addScreen` uses `screen.pageId` or `activePageId`)
 - `addElement` / `updateElement` / `removeElement` (optional `slot`, optional `platform`)
 - `addPage` / `updatePage` / `removePage` / `reorderPages` / `setActivePage`
+- `setOrientation` `{ screenId, orientation }` / `setDevice` `{ deviceId, screenId? }`
+- `replaceTree` / `addNode` / `updateNode` / `moveNode` / `removeNode` (layout tree)
 - `replaceScene`
 
 Element add/remove fans out across project platforms. Layout updates stay on the active (or specified) `platform`; content updates sync. Orientation still uses `"slot": "elements" | "landscapeElements"` (mobile). `removePage` deletes that page’s screens and refuses to remove the last page.

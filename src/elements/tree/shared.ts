@@ -39,10 +39,14 @@ export const ALIGN: Record<Align, CSSProperties['alignItems']> = {
   end: 'flex-end',
   stretch: 'stretch',
 }
+/**
+ * `safe` alignment: when content doesn't fit (landscape, small devices) it
+ * starts at the top instead of overflowing past it, where nothing can scroll to.
+ */
 export const JUSTIFY: Record<Justify, CSSProperties['justifyContent']> = {
   start: 'flex-start',
-  center: 'center',
-  end: 'flex-end',
+  center: 'safe center',
+  end: 'safe flex-end',
   between: 'space-between',
 }
 
@@ -70,7 +74,18 @@ export const TEXT_ROLE: Record<TextRole, { size: number; weight: number; lh: num
   caption: { size: 12, weight: 400, lh: 1.35 },
 }
 
+/** Text style for a role: the design system's own type scale when it has one. */
 export function textStyle(role: TextRole, ctx: Ctx): CSSProperties {
+  const own = ctx.sketch ? undefined : ctx.t.typography.scale?.[role]
+  if (own) {
+    return {
+      fontFamily: ctx.font,
+      fontSize: own.size,
+      fontWeight: own.weight,
+      lineHeight: `${own.lineHeight}px`,
+      letterSpacing: own.letterSpacing,
+    }
+  }
   const r = TEXT_ROLE[role] ?? TEXT_ROLE.body
   return {
     fontFamily: ctx.font,
@@ -86,7 +101,12 @@ export const iconSize = (v: unknown) => (typeof v === 'number' ? v : ICON_SIZE[(
 export function placement(layout: NodeLayout | undefined, parent: ParentKind, ctx: Ctx): CSSProperties {
   const s: CSSProperties = {}
   if (!layout) return s
-  if (layout.grow) Object.assign(s, { flex: '1 1 0', minWidth: 0, minHeight: 0 })
+  if (layout.grow) {
+    // Rows share width (children may shrink and wrap). Columns only hand out spare
+    // height: a growing node never shrinks below its content, so when a screen runs
+    // out of room the screen scrolls instead of squashing or hiding content.
+    Object.assign(s, parent === 'row' ? { flex: '1 1 0', minWidth: 0 } : { flex: '1 0 auto' })
+  }
   if (layout.align) s.alignSelf = ALIGN[layout.align]
   if (layout.maxWidth) Object.assign(s, { width: '100%', maxWidth: layout.maxWidth, marginInline: 'auto' })
   if (parent === 'grid') s.gridColumn = `span ${Math.max(1, Math.min(layout.span ?? 1, ctx.gridColumns))}`
@@ -94,10 +114,9 @@ export function placement(layout: NodeLayout | undefined, parent: ParentKind, ct
   return s
 }
 
-export function defaultGridColumns(width: number): number {
-  if (width < 600) return 4
-  if (width < 1024) return 8
-  return 12
+/** Scroll behaviour for a Stack: only an explicit `scroll` makes its own scroll region. */
+export function stackScroll(scroll: unknown): CSSProperties {
+  return scroll ? { overflow: 'auto', scrollbarWidth: 'none', flex: '1 1 0', minHeight: 160 } : {}
 }
 
 export type Frame = (content: ReactNode, style?: CSSProperties, extraClass?: string) => ReactNode

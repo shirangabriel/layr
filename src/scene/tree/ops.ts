@@ -180,9 +180,11 @@ export function resolveNode(
   if (!layers.length) return node
   let out: TreeNode = { ...node }
   for (const layer of layers) {
+    // Overrides adjust props; they never change what the node is or its children.
+    const { id: _id, component: _c, children: _k, ...props } = layer as Record<string, unknown>
     out = {
       ...out,
-      ...layer,
+      ...props,
       layout: { ...(out.layout ?? {}), ...(layer!.layout ?? {}) },
     } as TreeNode
   }

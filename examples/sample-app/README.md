@@ -52,7 +52,7 @@ that breaks next to the step.
 - [ ] Stopping `npm run design` removes `.layr/runtime.json`
 
 **Docs → wireframe**
-- [ ] "Read docs/PRD.md and create a Tally project for mobile + web, Wireframe design system."
+- [ ] "Read docs/PRD.md and create a Tally project for mobile + web, in wireframe."
 - [ ] "Create a page per flow (Onboarding, Sign in, Daily use, Stats, Settings) and wireframe every screen in the screen list."
 - [ ] Mobile screens have status bar + home indicator, content starts at y ≥ 58
 
@@ -71,10 +71,14 @@ that breaks next to the step.
 - [ ] Switch to web → "redesign Sign in for web as a split brand/form layout"
 - [ ] Adding an element on mobile also appears on web (same id); moving it doesn't
 - [ ] "Add landscape layouts for the onboarding screens" (not stretched)
+- [ ] "Show Welcome in landscape on an iPhone SE" → agent uses `layr_set_orientation` / `layr_set_device`; chrome and row spacing stay right
+- [ ] ⌃G shows the column grid (4 on mobile, 12 on web) and lines up with content margins
 
 **Wireframe → hi-fi**
 - [ ] "Switch to Apple HIG with primary #3B82F6 and make Today hi-fi"
-- [ ] Repeat with Material
+- [ ] Repeat with Material; titles change size/weight with the system's type scale
+- [ ] Theme set by the agent shows up live in an open browser, and in a second browser
+- [ ] "Lint every screen and fix what it finds" → `layr_lint` ends with 0 errors and 0 warnings
 
 **Pages & projects**
 - [ ] Rename / reorder / delete a page; last page can't be deleted

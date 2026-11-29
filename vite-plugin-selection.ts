@@ -16,6 +16,15 @@ import {
   setLayout,
 } from './src/scene/platform-layout.js'
 import { reflowAllRows } from './src/scene/layout.js'
+import { DESIGN_SYSTEMS, DESIGN_SYSTEM_IDS } from './src/design-system/systems.js'
+import { GOOGLE_FONTS } from './src/design-system/font-list.js'
+import { CATALOG, COMPONENTS, CONTAINERS, PROPS, SPACE } from './src/scene/tree/types.js'
+import { lintScene } from './src/scene/tree/lint.js'
+import { DEVICE_PRESETS, targetPlatformOf } from './src/scene/devices.js'
+import { ICON_NAMES } from './src/icons/glyphs.js'
+import { LINT_RULES } from './src/scene/tree/lint.js'
+import { LAYOUT_GRIDS } from './src/scene/grid.js'
+import { FIDELITIES } from './src/projects/types.js'
 import type { Scene, Selection } from './src/scene/types.js'
 import { EMPTY_SCENE } from './src/scene/types.js'
 import {
@@ -23,6 +32,7 @@ import {
   preferredActivePlatform,
   type ActiveProjectState,
   type ProjectMeta,
+  type ProjectTheme,
   type TargetPlatform,
   TARGET_PLATFORMS,
 } from './src/projects/types.js'
@@ -137,6 +147,81 @@ function seedSceneForPlatforms(platforms: TargetPlatform[]): Scene {
 }
 
 /** Syncs selection, commands, projects, and the active scene document. */
+const designSystemIds = () => DESIGN_SYSTEM_IDS
+
+/** Everything an agent needs to build valid screens (`GET /api/v1/catalog`). */
+function buildCatalog() {
+  return {
+    components: COMPONENTS.map((name) => ({
+      name,
+      group: CATALOG[name].group,
+      container: CONTAINERS.has(name),
+      props: PROPS[name],
+      notes: CATALOG[name].props,
+    })),
+    propTypes: {
+      space: 'spacing token (see spacing)',
+      padding: 'spacing token or [vertical, horizontal] tokens',
+      icon: 'icon name (see icons)',
+      icons: 'icon name or list of icon names',
+      strings: 'list of strings',
+      tabItems: 'list of { icon, label }',
+      unit: 'number 0–1',
+      percent: 'number 0–100',
+      index: '0-based integer',
+      aspect: "ratio such as '16:9'",
+      enum: 'an array lists the allowed values',
+    },
+    nodeKeys: ['id', 'component', 'children', 'layout', 'overrides'],
+    layout: {
+      grow: 'boolean: take the remaining space along the parent Stack',
+      align: "'start'|'center'|'end'|'stretch': cross-axis alignment",
+      span: 'number: columns spanned inside a Grid',
+      maxWidth: 'px: cap width (centered), e.g. 400 for a form column on web',
+      position: '{top,right,bottom,left} px: only for children of an Overlay',
+    },
+    overrideKeys: ['mobile', 'web', 'desktop', 'mobile:portrait', 'mobile:landscape'],
+    spacing: SPACE,
+    grids: LAYOUT_GRIDS,
+    icons: ICON_NAMES,
+    fidelities: FIDELITIES,
+    designSystems: DESIGN_SYSTEMS,
+    fonts: GOOGLE_FONTS.map((f) => ({ id: f.id, family: f.family })),
+    devices: DEVICE_PRESETS.map((d) => ({
+      id: d.id,
+      name: d.name,
+      platform: targetPlatformOf(d),
+      width: d.width,
+      height: d.height,
+    })),
+    lintRules: LINT_RULES,
+  }
+}
+
+/** Apply a partial theme update; `null` clears a field back to the system default. */
+function mergeTheme(prev: ProjectTheme | undefined, patch: Record<string, unknown>): ProjectTheme {
+  const next: ProjectTheme = { ...prev }
+  if ('designSystem' in patch) {
+    const v = patch.designSystem
+    if (v === null) delete next.designSystem
+    else if (typeof v === 'string' && designSystemIds().includes(v)) next.designSystem = v
+    else throw new Error(`designSystem must be one of: ${designSystemIds().join(', ')}`)
+  }
+  if ('primaryColor' in patch) {
+    const v = patch.primaryColor
+    if (v === null) delete next.primaryColor
+    else if (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) next.primaryColor = v.toUpperCase()
+    else throw new Error('primaryColor must be "#RRGGBB" or null')
+  }
+  if ('font' in patch) {
+    const v = patch.font
+    if (v === null || v === 'pack') delete next.font
+    else if (typeof v === 'string' && GOOGLE_FONTS.some((f) => f.id === v)) next.font = v
+    else throw new Error(`font must be null or one of: ${GOOGLE_FONTS.map((f) => f.id).join(', ')}`)
+  }
+  return next
+}
+
 export function selectionSyncPlugin(): Plugin {
   const pkgRoot = packageRoot()
   const ws = workspacePaths(resolveWorkspaceRoot())
@@ -181,6 +266,22 @@ export function selectionSyncPlugin(): Plugin {
   const writeActive = (state: ActiveProjectState) => {
     writeJson(ws.activePath, state)
     bumpProjects()
+  }
+
+  /** Old workspace-wide `.layr/state/design-system.json` → each project's theme. */
+  const migrateWorkspaceDesignSystem = () => {
+    const legacy = path.join(ws.stateDir, 'design-system.json')
+    if (!fs.existsSync(legacy)) return
+    const id = readJson<{ id?: string }>(legacy, {}).id
+    if (id && designSystemIds().includes(id)) {
+      for (const pid of listProjectIds(ws)) {
+        const meta = readProjectMeta(ws, pid)
+        if (meta && !meta.theme?.designSystem) {
+          writeJson(projectMetaPath(ws, pid), { ...meta, theme: { ...meta.theme, designSystem: id } })
+        }
+      }
+    }
+    fs.unlinkSync(legacy)
   }
 
   const ensureBootstrap = () => {
@@ -302,8 +403,36 @@ export function selectionSyncPlugin(): Plugin {
         `[layr] workspace=${ws.workspaceRoot}  data=${ws.layrDir}`,
       )
       ensureBootstrap()
+      migrateWorkspaceDesignSystem()
 
       protocolApi = createAgentProtocolApi({ workspacePaths: ws })
+      server.middlewares.use((req, res, next) => {
+        const [pathOnly, query = ''] = (req.url ?? '').split('?')
+        if (pathOnly === '/api/v1/catalog' && req.method === 'GET') {
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify(buildCatalog()))
+          return
+        }
+        if (pathOnly === '/api/v1/lint' && req.method === 'GET') {
+          try {
+            const params = new URLSearchParams(query)
+            const ids = params.getAll('screenId').flatMap((v) => v.split(',')).filter(Boolean)
+            const scene = readScene()
+            const unknown = ids.filter((id) => !scene.screens.some((s) => s.id === id))
+            if (unknown.length) throw new Error(`Screen not found: ${unknown.join(', ')}`)
+            const pageId = params.get('pageId')
+            const scoped = pageId ? scene.screens.filter((s) => s.pageId === pageId).map((s) => s.id) : undefined
+            const report = lintScene(scene, mutationContextForActive().platforms, ids.length ? ids : scoped)
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify(report))
+          } catch (err) {
+            res.statusCode = 400
+            res.end(err instanceof Error ? err.message : 'Lint failed')
+          }
+          return
+        }
+        next()
+      })
       server.middlewares.use(protocolApi.middleware)
 
       if (!fs.existsSync(ws.selectionPath)) writeJson(ws.selectionPath, null)
@@ -488,6 +617,32 @@ export function selectionSyncPlugin(): Plugin {
           return
         }
 
+        if (pathOnly === '/api/projects/theme' && req.method === 'POST') {
+          void readBody(req)
+            .then((data) => {
+              const body = JSON.parse(data || '{}') as Record<string, unknown> & { projectId?: string }
+              const projectId = body.projectId || readActive().activeId
+              if (!projectId || !isSafeProjectId(projectId)) throw new Error('projectId required')
+              const meta = readProjectMeta(ws, projectId)
+              if (!meta) throw new Error(`Project not found: ${projectId}`)
+              const { projectId: _ignored, ...patch } = body
+              const theme = mergeTheme(meta.theme, patch)
+              writeJson(projectMetaPath(ws, projectId), {
+                ...meta,
+                theme,
+                updatedAt: new Date().toISOString(),
+              })
+              bumpProjects()
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ ok: true, project: readProjectMeta(ws, projectId) }))
+            })
+            .catch((err: Error) => {
+              res.statusCode = 400
+              res.end(err.message || 'Failed to set theme')
+            })
+          return
+        }
+
         if (pathOnly === '/api/projects/platform' && req.method === 'POST') {
           void readBody(req)
             .then((data) => {
@@ -637,6 +792,8 @@ export function selectionSyncPlugin(): Plugin {
                 updatedAt: now,
                 platforms: srcMeta.platforms,
                 activePlatform: srcMeta.activePlatform,
+                fidelity: srcMeta.fidelity,
+                ...(meta.theme ? { theme: meta.theme } : {}),
               } satisfies ProjectMeta)
               writeJson(projectScenePath(ws, id), scene)
               if (body.activate !== false) setActiveProject(id)
@@ -753,6 +910,22 @@ export function selectionSyncPlugin(): Plugin {
                 mutationContextForActive(),
               )
               writeScene(nextScene)
+              // Lint the screens this call touched so agents see problems right away.
+              const list = Array.isArray(mutations) ? mutations : [mutations]
+              const touched = [
+                ...new Set(
+                  list.flatMap((m) =>
+                    'screenId' in m && typeof m.screenId === 'string'
+                      ? [m.screenId]
+                      : m.op === 'addScreen'
+                        ? [m.screen.id]
+                        : [],
+                  ),
+                ),
+              ].filter((id) => nextScene.screens.some((s) => s.id === id))
+              const lint = touched.length
+                ? lintScene(nextScene, mutationContextForActive().platforms, touched)
+                : undefined
               res.setHeader('Content-Type', 'application/json')
               res.end(
                 JSON.stringify({
@@ -760,6 +933,7 @@ export function selectionSyncPlugin(): Plugin {
                   revision,
                   scene: nextScene,
                   activeId: readActive().activeId,
+                  ...(lint ? { lint } : {}),
                 }),
               )
             })
@@ -800,27 +974,25 @@ export function selectionSyncPlugin(): Plugin {
           return
         }
 
-        // Workspace-scoped design system (agents can't write browser localStorage).
-        const designSystemPath = path.join(ws.stateDir, 'design-system.json')
+        // Legacy: design system now lives in the active project's theme.
         if (pathOnly === '/api/design-system' && req.method === 'GET') {
-          const body = readJson<{ id?: string }>(designSystemPath, {})
+          const meta = readProjectMeta(ws, readActive().activeId)
           res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify({ id: body.id ?? null }))
+          res.end(JSON.stringify({ id: meta?.theme?.designSystem ?? null }))
           return
         }
         if (pathOnly === '/api/design-system' && req.method === 'PUT') {
           void readBody(req)
             .then((data) => {
               const parsed = JSON.parse(data) as { id?: string | null }
-              if (!parsed.id) {
-                if (fs.existsSync(designSystemPath)) fs.unlinkSync(designSystemPath)
-                res.setHeader('Content-Type', 'application/json')
-                res.end(JSON.stringify({ ok: true, id: null }))
-                return
-              }
-              writeJson(designSystemPath, { id: parsed.id })
+              const projectId = readActive().activeId
+              const meta = readProjectMeta(ws, projectId)
+              if (!meta) throw new Error('No active project')
+              const theme = mergeTheme(meta.theme, { designSystem: parsed.id ?? null })
+              writeJson(projectMetaPath(ws, projectId), { ...meta, theme, updatedAt: new Date().toISOString() })
+              bumpProjects()
               res.setHeader('Content-Type', 'application/json')
-              res.end(JSON.stringify({ ok: true, id: parsed.id }))
+              res.end(JSON.stringify({ ok: true, id: theme.designSystem ?? null }))
             })
             .catch((err: Error) => {
               res.statusCode = 400

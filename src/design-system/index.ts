@@ -1,7 +1,8 @@
 import { appleAdapter } from './adapters/apple'
 import { materialAdapter } from './adapters/material'
 import { wireframeAdapter } from './adapters/wireframe'
-import { registerAdapter } from './registry'
+import { listDesignSystems, registerAdapter } from './registry'
+import { DESIGN_SYSTEM_IDS } from './systems.ts'
 
 let bootstrapped = false
 
@@ -12,6 +13,10 @@ export function bootstrapDesignSystems() {
   registerAdapter(appleAdapter)
   registerAdapter(wireframeAdapter)
   bootstrapped = true
+  const registered = listDesignSystems().map((p) => p.id).filter((id) => id !== 'wireframe')
+  if (registered.join() !== DESIGN_SYSTEM_IDS.join()) {
+    console.warn('[layr] systems.ts is out of sync with registered adapters:', registered)
+  }
 }
 
 export {

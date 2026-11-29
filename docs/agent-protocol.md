@@ -129,6 +129,67 @@ Mutations may include optional `platform` / `platforms`. The server defaults to 
 
 When a controller lease is active, agent callers **must** send `X-Layr-Agent-Id` matching the holder. Browser UI mutations (no agent header) always allowed.
 
+### Frames: orientation and device
+
+Change a screen's frame with these ops, never by writing `width` / `height` / `orientation`
+through `updateScreen` (that leaves status bar, home indicator and row spacing wrong):
+
+```json
+{ "op": "setOrientation", "screenId": "welcome", "orientation": "landscape" }
+{ "op": "setDevice", "deviceId": "iphone-se", "screenId": "welcome" }
+{ "op": "setDevice", "deviceId": "pixel-7" }
+```
+
+`setOrientation` is mobile only. `setDevice` without `screenId` resizes every screen on the
+active page; the device must belong to the active platform. Neighbouring screens are reflowed.
+
+### Lint in mutate responses
+
+`POST /api/scene/mutate` responds with `lint` (same shape as `GET /api/v1/lint`) for the screens
+the call touched, so an agent sees mistakes immediately.
+
+## Catalog and lint
+
+```http
+GET /api/v1/catalog
+GET /api/v1/lint[?screenId=a&screenId=b | ?pageId=page-1]
+```
+
+The **catalog** lists components with machine-readable prop types (an array is an enum), layout
+keys, override keys, spacing tokens, layout grids, icon names, devices, design systems, fonts
+and lint rules. Read it once instead of guessing props.
+
+**Lint** checks layout-tree screens in every variant they render in (mobile portrait, mobile
+landscape, web, desktop) after applying overrides:
+
+```json
+{
+  "issues": [
+    { "screenId": "signin", "nodeId": "signin/form", "rule": "wide-form", "severity": "warning",
+      "message": "2 form field(s) span the full web width; set layout.maxWidth (e.g. 400) on the form column",
+      "where": ["web"] }
+  ],
+  "summary": { "screens": 1, "errors": 0, "warnings": 1, "info": 0 }
+}
+```
+
+`where` is absent when the issue shows in every variant. Rules: `unknown-prop`, `prop-type`,
+`bad-override`, `unknown-icon`, `layout-misuse`, `missing-label`, `empty-container`,
+`multiple-primary`, `bar-placement`, `edge-inset`, `wide-form`, `legacy-screen`.
+
+## Project settings
+
+```http
+GET  /api/projects                    # each project: platforms, activePlatform, fidelity, theme
+POST /api/projects/platform  { "activePlatform": "web" }
+POST /api/projects/fidelity  { "fidelity": "hifi" }
+POST /api/projects/theme     { "designSystem": "apple", "primaryColor": "#3B82F6", "font": "inter" }
+```
+
+All take an optional `projectId` (default: active). Theme fields are partial; `null` resets one
+to the design system's default. The theme is stored in `project.json`, so every browser and
+agent sees the same look. (`GET/PUT /api/design-system` still work and map to `theme.designSystem`.)
+
 ## Legacy file bridge (Cursor)
 
 Still synced for older loops:

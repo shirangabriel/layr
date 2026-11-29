@@ -75,7 +75,15 @@ npm run mcp
 | `layr_list_commands` | `GET /api/v1/commands` |
 | `layr_claim_command` | `POST /api/v1/commands/claim` |
 | `layr_complete_command` / `layr_fail_command` | complete / fail |
-| `layr_mutate_scene` | `POST /api/scene/mutate` |
+| `layr_mutate_scene` | `POST /api/scene/mutate` (response includes `lint` for touched screens) |
+| `layr_get_catalog` | `GET /api/v1/catalog` |
+| `layr_lint` | `GET /api/v1/lint` |
+| `layr_get_project` | active project from `GET /api/projects` |
+| `layr_set_fidelity` | `POST /api/projects/fidelity` |
+| `layr_set_theme` | `POST /api/projects/theme` |
+| `layr_set_platform` | `POST /api/projects/platform` |
+| `layr_set_orientation` | mutate `setOrientation` |
+| `layr_set_device` | mutate `setDevice` |
 | `layr_list_comments` / `layr_add_comment` / `layr_resolve_comment` | `/api/v1/comments` |
 
 ## Suggested agent loop
@@ -83,9 +91,10 @@ npm run mcp
 Chat-driven (no canvas command box):
 
 1. `layr_acquire_controller`
-2. `layr_get_selection` / `layr_get_scene` as needed
-3. `layr_mutate_scene` …
-4. `layr_release_controller` when idle
+2. `layr_get_catalog` once; `layr_get_selection` / `layr_get_scene` as needed
+3. `layr_mutate_scene` … and fix what its `lint` reports
+4. `layr_lint` before saying you're done
+5. `layr_release_controller` when idle
 
 `layr_claim_command` / complete are optional (for queue adapters only).
 

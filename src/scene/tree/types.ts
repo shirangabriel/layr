@@ -146,6 +146,77 @@ export const CATALOG: Record<ComponentName, { group: string; props: string; cont
   Pagination: { group: 'feedback', props: 'steps, current (1-based)' },
 }
 
+/**
+ * Machine-readable prop types, per component. Served by `/api/v1/catalog` and
+ * checked by lint. An array is an enum. `unit` is 0–1, `percent` 0–100,
+ * `index` a 0-based integer, `icon` a glyph name from `ICON_NAMES`.
+ */
+export type PropType =
+  | 'string'
+  | 'number'
+  | 'boolean'
+  | 'space'
+  | 'padding'
+  | 'icon'
+  | 'icons'
+  | 'strings'
+  | 'tabItems'
+  | 'unit'
+  | 'percent'
+  | 'index'
+  | 'aspect'
+  | readonly string[]
+
+const ALIGNS = ['start', 'center', 'end', 'stretch'] as const
+const TEXT_ALIGN = ['start', 'center', 'end'] as const
+const TONES = ['default', 'muted', 'primary', 'danger', 'success'] as const
+const SIZES = ['sm', 'md', 'lg'] as const
+const SURFACES = ['default', 'muted', 'primary'] as const
+
+export const PROPS: Record<ComponentName, Record<string, PropType>> = {
+  Stack: {
+    direction: ['column', 'row'],
+    gap: 'space',
+    padding: 'padding',
+    align: ALIGNS,
+    justify: ['start', 'center', 'end', 'between'],
+    wrap: 'boolean',
+    scroll: 'boolean',
+    surface: SURFACES,
+  },
+  Grid: { columns: 'number', gap: 'space', padding: 'padding' },
+  Card: { direction: ['column', 'row'], gap: 'space', padding: 'padding', surface: SURFACES },
+  List: { dividers: 'boolean' },
+  Divider: {},
+  Spacer: { size: 'space' },
+  Overlay: {},
+  Text: { text: 'string', role: ['display', 'title', 'headline', 'body', 'label', 'caption'], tone: TONES, align: TEXT_ALIGN, maxLines: 'number' },
+  Icon: { name: 'icon', size: SIZES, tone: TONES },
+  Image: { alt: 'string', src: 'string', aspect: 'aspect', height: 'number', width: 'number', shape: ['rounded', 'circle', 'square'] },
+  Avatar: { name: 'string', src: 'string', size: SIZES },
+  Badge: { text: 'string', tone: TONES },
+  Button: { label: 'string', variant: ['primary', 'secondary', 'tertiary', 'danger'], size: SIZES, icon: 'icon', iconPosition: ['start', 'end'], disabled: 'boolean' },
+  IconButton: { icon: 'icon', label: 'string', variant: ['primary', 'secondary', 'tertiary'] },
+  TextField: { label: 'string', placeholder: 'string', value: 'string', kind: ['text', 'email', 'password', 'search', 'multiline'], helper: 'string', error: 'string', leadingIcon: 'icon', trailingIcon: 'icon' },
+  Checkbox: { label: 'string', checked: 'boolean' },
+  Switch: { label: 'string', checked: 'boolean' },
+  Radio: { label: 'string', checked: 'boolean' },
+  Select: { label: 'string', value: 'string', placeholder: 'string' },
+  Slider: { value: 'percent', label: 'string' },
+  SegmentedControl: { options: 'strings', selected: 'index' },
+  TopBar: { title: 'string', leading: 'icon', trailing: 'icons', large: 'boolean' },
+  TabBar: { items: 'tabItems', selected: 'index' },
+  Tabs: { items: 'strings', selected: 'index' },
+  Link: { text: 'string', align: TEXT_ALIGN },
+  ListItem: { title: 'string', subtitle: 'string', leading: 'icon', trailing: 'string', checked: 'boolean' },
+  ProgressBar: { value: 'unit', label: 'string' },
+  ProgressRing: { value: 'unit', label: 'string', size: SIZES },
+  Pagination: { steps: 'number', current: 'number' },
+}
+
+/** Keys every node may carry besides its component props. */
+export const NODE_KEYS = ['id', 'component', 'children', 'layout', 'overrides'] as const
+
 export function isComponent(name: unknown): name is ComponentName {
   return typeof name === 'string' && (COMPONENTS as readonly string[]).includes(name)
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Canvas } from './canvas/Canvas'
 import { useAgentProtocol } from './agent-protocol/useAgentProtocol'
 import { ControllerChip } from './ControllerChip'
@@ -11,7 +11,8 @@ import { findGoogleFont } from './design-system/fonts'
 import { NewProjectModal } from './NewProjectModal'
 import { PagesBar } from './PagesBar'
 import { ProjectsSidebar } from './ProjectsSidebar'
-import { useProjects } from './projects/useProjects'
+import { useProjects, type ThemePatch } from './projects/useProjects'
+import { takeLegacyTheme } from './design-system/storage'
 import type { TargetPlatform } from './projects/types'
 import { SettingsMenu } from './SettingsMenu'
 import {
@@ -38,7 +39,7 @@ function selectionLabel(selection: Selection): string {
   return `element · ${selection.screenId} / ${selection.elementId}`
 }
 
-function AppShell() {
+function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects> }) {
   const {
     projects,
     activeId,
@@ -51,12 +52,17 @@ function AppShell() {
     renameProject,
     duplicateProject,
     deleteProject,
-  } = useProjects()
+  } = projectsApi
   const { scene, loading, error, mutate: rawMutate, replaceScene } = useScene(activeId)
   // Every canvas edit goes through history so it can be undone (⌘Z) / redone (⇧⌘Z).
   const history = useHistory(scene, rawMutate, activeId)
   const mutate = history.mutate
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  // Column overlay (⌃G): view-only, remembered per browser.
+  const [layoutGrid, setLayoutGrid] = useState(() => localStorage.getItem('layr-layout-grid') === 'true')
+  useEffect(() => {
+    localStorage.setItem('layr-layout-grid', String(layoutGrid))
+  }, [layoutGrid])
   const [historyNote, setHistoryNote] = useState<string | null>(null)
   const {
     pack,
@@ -133,6 +139,9 @@ function AppShell() {
       } else if (mod && k === 'y') {
         e.preventDefault()
         void runHistoryRef.current('redo')
+      } else if (e.ctrlKey && !e.metaKey && !e.altKey && k === 'g') {
+        e.preventDefault()
+        setLayoutGrid((g) => !g)
       } else if (e.key === '?' || (e.shiftKey && e.code === 'Slash')) {
         e.preventDefault()
         setShortcutsOpen((o) => !o)
@@ -331,6 +340,7 @@ function AppShell() {
           platforms={platforms}
           activePlatform={activePlatform}
           fidelity={fidelity}
+          layoutGrid={layoutGrid}
           allPages={allPages}
           onOpenPage={(pageId) => {
             setAllPages(false)
@@ -393,6 +403,16 @@ function AppShell() {
               >
                 ⌘
               </button>
+              <button
+                type="button"
+                className={`chrome-btn ${layoutGrid ? 'is-on' : ''}`}
+                title={`${layoutGrid ? 'Hide' : 'Show'} layout grid (⌃G)`}
+                aria-label="Layout grid"
+                aria-pressed={layoutGrid}
+                onClick={() => setLayoutGrid((g) => !g)}
+              >
+                ▥
+              </button>
               {historyNote && <span className="chrome-history-note">{historyNote}</span>}
             </div>
             <div className="chrome-zoom">
@@ -447,9 +467,25 @@ function AppShell() {
 }
 
 export default function App() {
+  const projectsApi = useProjects()
+  const { activeProject, setTheme } = projectsApi
+  const onThemeChange = useCallback(
+    (patch: ThemePatch) => {
+      void setTheme(patch).catch((err: unknown) => console.error('[layr] theme', err))
+    },
+    [setTheme],
+  )
+  // Themes used to live in this browser's localStorage: move them into the
+  // first project opened that has no theme yet.
+  const activeThemeless = !!activeProject && !activeProject.theme
+  useEffect(() => {
+    if (!activeThemeless) return
+    const legacy = takeLegacyTheme()
+    if (legacy) onThemeChange(legacy)
+  }, [activeThemeless, onThemeChange])
   return (
-    <DesignSystemProvider>
-      <AppShell />
+    <DesignSystemProvider theme={activeProject?.theme} onThemeChange={onThemeChange}>
+      <AppShell projectsApi={projectsApi} />
     </DesignSystemProvider>
   )
 }

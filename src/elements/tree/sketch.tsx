@@ -26,7 +26,7 @@ import {
   pill,
   type Draw,
 } from './sketch-tokens'
-import { ALIGN, JUSTIFY, iconSize, padding, space, type Ctx, type Frame, type Kids, type ParentKind } from './shared'
+import { ALIGN, JUSTIFY, iconSize, padding, space, stackScroll, type Ctx, type Frame, type Kids, type ParentKind } from './shared'
 
 
 
@@ -75,9 +75,7 @@ export function renderSketch(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pa
           alignItems: ALIGN[(p.align as Align) ?? (row ? 'center' : 'stretch')],
           justifyContent: JUSTIFY[(p.justify as Justify) ?? 'start'],
           flexWrap: p.wrap ? 'wrap' : undefined,
-          overflow: p.scroll || n.layout?.grow ? 'auto' : undefined,
-          scrollbarWidth: 'none',
-          minHeight: parent === 'column' && !n.layout?.grow ? undefined : 0,
+          ...stackScroll(p.scroll),
         }),
         'sketch-host',
       )

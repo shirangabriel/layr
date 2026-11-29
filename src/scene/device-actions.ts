@@ -1,15 +1,15 @@
-import type { TargetPlatform } from '../projects/types'
-import { frameForDevice, getDevice, targetPlatformOf } from './devices'
-import { reflowScreensHorizontally } from './layout'
-import type { SceneMutation } from './mutations'
-import { resolveDeviceId } from './orientation-layout'
+import type { TargetPlatform } from '../projects/types.ts'
+import { frameForDevice, getDevice, targetPlatformOf } from './devices.ts'
+import { reflowScreensHorizontally } from './layout.ts'
+import type { SceneMutation } from './mutations.ts'
+import { resolveDeviceId } from './orientation-layout.ts'
 import {
   normalizeScreen,
   projectScreen,
   setLayout,
   syncScreenLayoutsFromProjection,
-} from './platform-layout'
-import { scaleElements } from './scale-layout'
+} from './platform-layout.ts'
+import { scaleElements } from './scale-layout.ts'
 import {
   screenOrientation,
   screensOnActivePage,
@@ -17,7 +17,7 @@ import {
   type PlatformLayout,
   type Scene,
   type ScreenOrientation,
-} from './types'
+} from './types.ts'
 
 function mutationsAfterReflow(
   scene: Scene,

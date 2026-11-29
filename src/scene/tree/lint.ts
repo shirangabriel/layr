@@ -1,0 +1,294 @@
+/**
+ * Design lint for layout-tree screens. Pure: runs on the server
+ * (`GET /api/v1/lint`, mutate responses) and in tests.
+ *
+ * Each screen is checked once per variant it renders in (mobile portrait,
+ * mobile landscape, web, desktop), after applying that variant's overrides.
+ * An issue found in every variant has no `where`; otherwise `where` lists them.
+ */
+import type { TargetPlatform } from '../../projects/types.ts'
+import { ICON_NAMES } from '../../icons/glyphs.ts'
+import type { MobileScreen, Scene } from '../types.ts'
+import { resolveNode } from './ops.ts'
+import {
+  CONTAINERS,
+  NODE_KEYS,
+  PROPS,
+  SPACE,
+  isComponent,
+  type NodeMap,
+  type PropType,
+  type TreeNode,
+} from './types.ts'
+
+export type LintSeverity = 'error' | 'warning' | 'info'
+
+export interface LintIssue {
+  screenId: string
+  nodeId?: string
+  rule: string
+  severity: LintSeverity
+  message: string
+  /** Variants the issue appears in (`mobile:landscape`, `web`, …); absent = all. */
+  where?: string[]
+}
+
+export interface LintReport {
+  issues: LintIssue[]
+  summary: { screens: number; errors: number; warnings: number; info: number }
+}
+
+export const LINT_RULES: Record<string, { severity: LintSeverity; description: string }> = {
+  'unknown-prop': { severity: 'warning', description: 'Prop not in the catalog for this component (ignored by renderers).' },
+  'prop-type': { severity: 'error', description: 'Prop value has the wrong type or is not one of the allowed values.' },
+  'bad-override': { severity: 'error', description: 'Override key is not a platform or platform:orientation, or overrides id/component/children.' },
+  'unknown-icon': { severity: 'error', description: 'Icon name is not in ICON_NAMES.' },
+  'layout-misuse': { severity: 'warning', description: 'layout.span outside a Grid, layout.position outside an Overlay, or an unknown layout key.' },
+  'missing-label': { severity: 'warning', description: 'Button, IconButton or Text with no text (IconButton labels are its accessible name).' },
+  'empty-container': { severity: 'warning', description: 'Container with no children.' },
+  'multiple-primary': { severity: 'warning', description: 'More than one primary Button visible: keep one clear primary action.' },
+  'bar-placement': { severity: 'warning', description: 'TopBar should be the first child of the root, TabBar the last; one of each.' },
+  'edge-inset': { severity: 'warning', description: 'Content closer than 16px to the screen edge.' },
+  'wide-form': { severity: 'warning', description: 'Form fields spanning the full web/desktop width; cap the column with layout.maxWidth.' },
+  'legacy-screen': { severity: 'info', description: 'Screen uses legacy absolute elements instead of a layout tree.' },
+}
+
+const ICONS = new Set<string>(ICON_NAMES)
+const LAYOUT_KEYS = new Set(['grow', 'align', 'span', 'maxWidth', 'position'])
+const MIN_INSET = 16
+/** Nodes that are meant to run edge to edge (they inset their own content). */
+const FULL_BLEED = new Set(['TopBar', 'TabBar', 'Tabs', 'Divider', 'Image', 'List', 'ListItem', 'Spacer', 'Overlay'])
+const FORM_FIELDS = new Set(['TextField', 'Select'])
+
+type Variant = { platform: TargetPlatform; orientation: 'portrait' | 'landscape'; key: string }
+
+function variantsFor(platforms: TargetPlatform[]): Variant[] {
+  return platforms.flatMap((platform): Variant[] =>
+    platform === 'mobile'
+      ? [
+          { platform, orientation: 'portrait', key: 'mobile' },
+          { platform, orientation: 'landscape', key: 'mobile:landscape' },
+        ]
+      : [{ platform, orientation: 'portrait', key: platform }],
+  )
+}
+
+const OVERRIDE_KEY = /^(mobile|web|desktop)(:(portrait|landscape))?$/
+
+function nearestSpace(n: number): string {
+  let best = 'none'
+  for (const [k, v] of Object.entries(SPACE)) if (Math.abs(v - n) < Math.abs(SPACE[best as keyof typeof SPACE] - n)) best = k
+  return best
+}
+
+function typeError(type: PropType, value: unknown): string | null {
+  const isStr = typeof value === 'string'
+  if (Array.isArray(type)) {
+    return isStr && type.includes(value) ? null : `must be one of ${type.map((t) => `'${t}'`).join(', ')}`
+  }
+  switch (type) {
+    case 'string':
+      return isStr || typeof value === 'number' ? null : 'must be a string'
+    case 'number':
+      return typeof value === 'number' && Number.isFinite(value) ? null : 'must be a number'
+    case 'boolean':
+      return typeof value === 'boolean' ? null : 'must be true or false'
+    case 'space':
+      if (isStr && value in SPACE) return null
+      return typeof value === 'number'
+        ? `must be a spacing token, not px (nearest: '${nearestSpace(value)}')`
+        : `must be a spacing token: ${Object.keys(SPACE).join(', ')}`
+    case 'padding':
+      if (Array.isArray(value)) {
+        return value.length === 2 && value.every((v) => typeof v === 'string' && v in SPACE)
+          ? null
+          : 'must be a spacing token or [vertical, horizontal] tokens'
+      }
+      return typeError('space', value)
+    case 'icon':
+      return isStr ? null : 'must be an icon name'
+    case 'icons':
+      return isStr || (Array.isArray(value) && value.every((v) => typeof v === 'string')) ? null : 'must be an icon name or a list of them'
+    case 'strings':
+      return Array.isArray(value) && value.every((v) => typeof v === 'string') ? null : 'must be a list of strings'
+    case 'tabItems':
+      return Array.isArray(value) && value.every((v) => v && typeof v === 'object' && typeof (v as { label?: unknown }).label === 'string')
+        ? null
+        : 'must be a list of { icon, label }'
+    case 'unit':
+      return typeof value === 'number' && value >= 0 && value <= 1 ? null : 'must be a number from 0 to 1'
+    case 'percent':
+      return typeof value === 'number' && value >= 0 && value <= 100 ? null : 'must be a number from 0 to 100'
+    case 'index':
+      return Number.isInteger(value) && (value as number) >= 0 ? null : 'must be a 0-based index'
+    case 'aspect':
+      return isStr && /^\d+:\d+$/.test(value) ? null : "must be a ratio like '16:9'"
+    default:
+      return null
+  }
+}
+
+/** Icon names a resolved node references, with the prop they come from. */
+function iconRefs(n: TreeNode): [string, unknown][] {
+  const out: [string, unknown][] = []
+  const spec = PROPS[n.component]
+  for (const [prop, type] of Object.entries(spec)) {
+    const v = n[prop]
+    if (v == null) continue
+    if (type === 'icon') out.push([prop, v])
+    if (type === 'icons') for (const x of Array.isArray(v) ? v : [v]) out.push([prop, x])
+    if (type === 'tabItems' && Array.isArray(v)) for (const item of v) if (item?.icon) out.push([`${prop}.icon`, item.icon])
+  }
+  return out
+}
+
+/** Horizontal padding a container gives its children, in px. */
+function insetOf(n: TreeNode): number {
+  const pad = n.padding ?? (n.component === 'Card' ? 'md' : undefined)
+  if (Array.isArray(pad)) return SPACE[pad[1] as keyof typeof SPACE] ?? 0
+  return typeof pad === 'string' ? (SPACE[pad as keyof typeof SPACE] ?? 0) : 0
+}
+
+/** Checks that don't depend on the variant (raw node props and override keys). */
+function lintStatic(screenId: string, nodes: NodeMap): LintIssue[] {
+  const out: LintIssue[] = []
+  for (const node of Object.values(nodes)) {
+    if (!isComponent(node.component)) continue
+    const spec = PROPS[node.component]
+    const known = (k: string) => k in spec || (NODE_KEYS as readonly string[]).includes(k)
+    for (const key of Object.keys(node)) {
+      if (!known(key)) {
+        out.push({ screenId, nodeId: node.id, rule: 'unknown-prop', severity: 'warning', message: `${node.component} has no prop "${key}"` })
+      }
+    }
+    for (const [key, layer] of Object.entries(node.overrides ?? {})) {
+      if (!OVERRIDE_KEY.test(key)) {
+        out.push({ screenId, nodeId: node.id, rule: 'bad-override', severity: 'error', message: `Override key "${key}" must be a platform or platform:orientation (e.g. "web", "mobile:landscape")` })
+        continue
+      }
+      for (const k of Object.keys(layer ?? {})) {
+        if (k === 'id' || k === 'component' || k === 'children') {
+          out.push({ screenId, nodeId: node.id, rule: 'bad-override', severity: 'error', message: `Override "${key}" can't change ${k}` })
+        } else if (!known(k)) {
+          out.push({ screenId, nodeId: node.id, rule: 'unknown-prop', severity: 'warning', message: `Override "${key}": ${node.component} has no prop "${k}"` })
+        }
+      }
+    }
+  }
+  return out
+}
+
+/** Checks on the tree as rendered in one variant. */
+function lintVariant(screenId: string, root: string, nodes: NodeMap, v: Variant): LintIssue[] {
+  const out: LintIssue[] = []
+  const add = (nodeId: string | undefined, rule: string, message: string) =>
+    out.push({ screenId, nodeId, rule, severity: LINT_RULES[rule]!.severity, message })
+  const resolved = (id: string) => resolveNode(nodes[id]!, v.platform, v.orientation)
+  const wide = v.platform !== 'mobile'
+  const primaries: string[] = []
+  let wideFields: string[] = []
+
+  const walk = (id: string, parent: TreeNode | null, inset: number, capped: boolean) => {
+    const n = resolved(id)
+    if (!isComponent(n.component)) return
+    const spec = PROPS[n.component]
+
+    for (const [prop, type] of Object.entries(spec)) {
+      const value = n[prop]
+      if (value == null) continue
+      const err = typeError(type, value)
+      if (err) add(id, 'prop-type', `${n.component}.${prop} ${err} (got ${JSON.stringify(value)})`)
+    }
+    for (const [prop, name] of iconRefs(n)) {
+      if (typeof name === 'string' && !ICONS.has(name)) add(id, 'unknown-icon', `${n.component}.${prop}: unknown icon "${name}"`)
+    }
+
+    const layout = n.layout ?? {}
+    for (const k of Object.keys(layout)) if (!LAYOUT_KEYS.has(k)) add(id, 'layout-misuse', `Unknown layout key "${k}"`)
+    if (layout.span != null && parent?.component !== 'Grid') add(id, 'layout-misuse', 'layout.span only applies inside a Grid')
+    if (layout.position != null && parent?.component !== 'Overlay') add(id, 'layout-misuse', 'layout.position only applies inside an Overlay')
+    if (layout.span != null && parent?.component === 'Grid' && typeof parent.columns === 'number' && layout.span > parent.columns) {
+      add(id, 'layout-misuse', `layout.span ${layout.span} is more than the Grid's ${parent.columns} columns`)
+    }
+
+    if (n.component === 'Button' && !n.label) add(id, 'missing-label', 'Button has no label')
+    if (n.component === 'IconButton' && !n.label) add(id, 'missing-label', 'IconButton has no label (its accessible name)')
+    if (n.component === 'Text' && (n.text == null || n.text === '')) add(id, 'missing-label', 'Text is empty')
+    if (CONTAINERS.has(n.component) && !n.children?.length) add(id, 'empty-container', `${n.component} has no children`)
+    if (n.component === 'Button' && (n.variant ?? 'primary') === 'primary' && !n.disabled) primaries.push(id)
+
+    const floating = parent?.component === 'Overlay' && layout.position != null
+    if (!CONTAINERS.has(n.component) && !FULL_BLEED.has(n.component) && !floating && inset < MIN_INSET) {
+      add(id, 'edge-inset', `${n.component} sits ${inset}px from the screen edge; give a parent padding 'md' (16) or more`)
+    }
+
+    const nowCapped = capped || layout.maxWidth != null
+    if (wide && FORM_FIELDS.has(n.component) && !nowCapped) wideFields.push(id)
+
+    // Row stacks and multi-column grids already split the width.
+    const splits =
+      (n.component === 'Stack' && n.direction === 'row') ||
+      (n.component === 'Card' && n.direction === 'row') ||
+      (n.component === 'Grid' && (typeof n.columns !== 'number' || n.columns > 1))
+    for (const c of n.children ?? []) {
+      if (nodes[c]) walk(c, n, FULL_BLEED.has(n.component) ? MIN_INSET : inset + insetOf(n), nowCapped || splits)
+    }
+  }
+  walk(root, null, 0, false)
+
+  if (primaries.length > 1) {
+    add(primaries[1], 'multiple-primary', `${primaries.length} primary buttons (${primaries.join(', ')}); make the rest secondary or tertiary`)
+  }
+  if (wideFields.length) {
+    add(wideFields[0], 'wide-form', `${wideFields.length} form field(s) span the full ${v.platform} width; set layout.maxWidth (e.g. 400) on the form column`)
+    wideFields = []
+  }
+
+  const rootNode = resolved(root)
+  const kids = (rootNode.children ?? []).filter((c) => nodes[c])
+  const bars = (name: string) => Object.keys(nodes).filter((id) => nodes[id]!.component === name)
+  const tops = bars('TopBar')
+  const tabs = bars('TabBar')
+  if (tops.length > 1) add(tops[1], 'bar-placement', `${tops.length} TopBars on one screen`)
+  if (tabs.length > 1) add(tabs[1], 'bar-placement', `${tabs.length} TabBars on one screen`)
+  if (tops.length === 1 && kids[0] !== tops[0]) add(tops[0], 'bar-placement', 'TopBar should be the first child of the root')
+  if (tabs.length === 1 && kids.at(-1) !== tabs[0]) add(tabs[0], 'bar-placement', 'TabBar should be the last child of the root')
+  return out
+}
+
+export function lintScreen(screen: MobileScreen, platforms: TargetPlatform[]): LintIssue[] {
+  if (!screen.root || !screen.nodes) {
+    return screen.elements?.length || screen.landscapeElements?.length
+      ? [{ screenId: screen.id, rule: 'legacy-screen', severity: 'info', message: 'Legacy absolute elements; rebuild with replaceTree' }]
+      : []
+  }
+  const { root, nodes } = screen
+  const variants = variantsFor(platforms.length ? platforms : ['mobile'])
+  const merged = new Map<string, LintIssue & { seen: string[] }>()
+  for (const v of variants) {
+    for (const issue of lintVariant(screen.id, root, nodes, v)) {
+      const key = `${issue.rule}|${issue.nodeId}|${issue.message}`
+      const prev = merged.get(key)
+      if (prev) prev.seen.push(v.key)
+      else merged.set(key, { ...issue, seen: [v.key] })
+    }
+  }
+  const variantIssues = [...merged.values()].map(({ seen, ...issue }) =>
+    seen.length === variants.length ? issue : { ...issue, where: seen },
+  )
+  return [...lintStatic(screen.id, nodes), ...variantIssues]
+}
+
+const ORDER: Record<LintSeverity, number> = { error: 0, warning: 1, info: 2 }
+
+export function lintScene(scene: Scene, platforms: TargetPlatform[], screenIds?: string[]): LintReport {
+  const screens = screenIds ? scene.screens.filter((s) => screenIds.includes(s.id)) : scene.screens
+  const issues = screens
+    .flatMap((s) => lintScreen(s, platforms))
+    .sort((a, b) => ORDER[a.severity] - ORDER[b.severity])
+  const count = (s: LintSeverity) => issues.filter((i) => i.severity === s).length
+  return {
+    issues,
+    summary: { screens: screens.length, errors: count('error'), warnings: count('warning'), info: count('info') },
+  }
+}
