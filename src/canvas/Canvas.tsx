@@ -22,6 +22,8 @@ import {
   type UIElement,
 } from '../scene/types'
 import type { TreeNode } from '../scene/tree/types'
+import { computeSections } from '../scene/sections'
+import type { MobileScreen as MobileScreenData } from '../scene/types'
 import { MobileScreen as MobileScreenView } from './MobileScreen'
 
 interface Props {
@@ -35,6 +37,15 @@ interface Props {
   platforms?: TargetPlatform[]
   activePlatform?: TargetPlatform
   fidelity?: Fidelity
+  /** "All" view: every page as a titled section on one canvas. */
+  allPages?: boolean
+  /** Open a page from its section title (All view). */
+  onOpenPage?: (pageId: string) => void
+}
+
+/** Screen actions in All view act on the screen's own page. */
+function sceneForScreenPage(scene: Scene, pageId: string): Scene {
+  return scene.activePageId === pageId ? scene : { ...scene, activePageId: pageId }
 }
 
 const MIN_SCALE = 0.1
@@ -82,6 +93,8 @@ export function Canvas({
   platforms = ['mobile'],
   activePlatform = 'mobile',
   fidelity = 'hifi',
+  allPages = false,
+  onOpenPage,
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef(scene)
@@ -348,7 +361,9 @@ export function Canvas({
 
   const onMenuAction = async (action: string) => {
     const current = menuRef.current
-    const currentScene = sceneRef.current
+    const target = current ? sceneRef.current.screens.find((s) => s.id === current.screenId) : null
+    const currentScene =
+      allPages && target ? sceneForScreenPage(sceneRef.current, target.pageId) : sceneRef.current
     if (!current) return
 
     try {
@@ -462,6 +477,14 @@ export function Canvas({
     }
   }
 
+  const sections = allPages ? computeSections(scene) : []
+  const visible: { screen: MobileScreenData; scene: Scene }[] = allPages
+    ? sections.flatMap((sec) => {
+        const pageScene = sceneForScreenPage(scene, sec.page.id)
+        return sec.screens.map((s) => ({ screen: { ...s, y: s.y + sec.dy }, scene: pageScene }))
+      })
+    : screensOnActivePage(scene).map((s) => ({ screen: s, scene }))
+
   return (
     <div
       ref={viewportRef}
@@ -485,11 +508,44 @@ export function Canvas({
       >
         <div className="canvas-grid" aria-hidden />
         <SketchPackOverride active={fidelity === 'wireframe'}>
-        {screensOnActivePage(scene).map((screen) => (
+        {allPages &&
+          sections.map((sec) => (
+            <section
+              key={sec.page.id}
+              className={`canvas-section ${sec.page.id === scene.activePageId ? 'is-current' : ''}`}
+              style={{ left: sec.x, top: sec.y, width: sec.width, height: sec.height }}
+              aria-label={sec.page.name}
+            >
+              <button
+                type="button"
+                className="canvas-section-title"
+                title={`Open “${sec.page.name}”`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onOpenPage?.(sec.page.id)
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                {sec.page.name}
+                <span className="canvas-section-meta">
+                  {sec.screens.length} {sec.screens.length === 1 ? 'screen' : 'screens'}
+                </span>
+              </button>
+              {sec.empty && (
+                <div
+                  className="canvas-section-empty"
+                  style={{ left: sec.empty.x - sec.x, top: sec.empty.y - sec.y, width: sec.empty.width, height: sec.empty.height }}
+                >
+                  No screens yet
+                </div>
+              )}
+            </section>
+          ))}
+        {visible.map(({ screen, scene: screenScene }) => (
           <MobileScreenView
             key={screen.id}
             screen={screen}
-            scene={scene}
+            scene={screenScene}
             selection={selection}
             inspectMode={optionHeld}
             platforms={platforms}
@@ -512,7 +568,7 @@ export function Canvas({
         </SketchPackOverride>
       </div>
 
-      {screensOnActivePage(scene).length === 0 && (
+      {visible.length === 0 && !allPages && (
         <div className="canvas-empty">
           <p className="canvas-empty-hint">
             Ask your agent to add a screen — or use + to insert one

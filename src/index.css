@@ -384,12 +384,12 @@ button {
 .pages-tab-btn:hover,
 .pages-tab-add:hover {
   background: var(--chrome-btn-hover, rgba(127, 127, 127, 0.12));
-  color: var(--chrome-fg, #e8e8e8);
+  color: var(--chrome-text);
 }
 
 .pages-tab.is-active .pages-tab-btn {
   background: var(--chrome-btn-hover, rgba(127, 127, 127, 0.18));
-  color: var(--chrome-fg, #e8e8e8);
+  color: var(--chrome-text);
 }
 
 .pages-tab-add {
@@ -408,7 +408,7 @@ button {
   border-radius: 8px;
   border: 1px solid var(--chrome-border);
   background: var(--chrome-bg);
-  color: var(--chrome-fg, #e8e8e8);
+  color: var(--chrome-text);
   outline: none;
 }
 
@@ -1255,8 +1255,9 @@ button {
 .canvas-grid {
   position: absolute;
   /* Large plane so pan/zoom always has dots */
-  width: 8000px;
-  height: 8000px;
+  width: 12000px;
+  /* Tall enough for the "All pages" view, which stacks every page vertically */
+  height: 24000px;
   left: -2000px;
   top: -2000px;
   background-image: radial-gradient(circle, var(--dot) 1.1px, transparent 1.2px);
@@ -1977,4 +1978,62 @@ button {
 
 .tree-root.is-sketch .tn.tn-selected {
   outline-style: dashed;
+}
+
+/* —— "All pages" view: each page is a titled section (src/scene/sections.ts) —— */
+.canvas-section {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 28px;
+  border: 1px solid var(--chrome-border);
+  background: color-mix(in srgb, var(--chrome-text) 3%, transparent);
+  pointer-events: none;
+}
+
+.canvas-section.is-current {
+  border-color: color-mix(in srgb, var(--selection) 45%, transparent);
+}
+
+.canvas-section-title {
+  pointer-events: auto;
+  position: absolute;
+  top: 20px;
+  left: 28px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 4px 8px;
+  margin-left: -8px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--chrome-text);
+  cursor: pointer;
+}
+
+.canvas-section-title:hover {
+  background: var(--chrome-btn-hover, rgba(127, 127, 127, 0.12));
+}
+
+.canvas-section-meta {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--chrome-muted);
+}
+
+.canvas-section-empty {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dashed var(--chrome-border);
+  border-radius: 20px;
+  font-size: 13px;
+  color: var(--chrome-muted);
 }

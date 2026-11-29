@@ -80,6 +80,15 @@ function AppShell() {
   const platforms = activeProject?.platforms ?? ['mobile']
   const activePlatform = activeProject?.activePlatform ?? 'mobile'
   const fidelity = activeProject?.fidelity === 'wireframe' ? 'wireframe' : 'hifi'
+  // "All" pages view is a per-project canvas view preference (not scene data).
+  const allPagesKey = `layr-all-pages:${activeId}`
+  const [allPagesByKey, setAllPagesByKey] = useState<Record<string, boolean>>({})
+  const allPages =
+    (allPagesByKey[allPagesKey] ?? localStorage.getItem(allPagesKey) === 'true') && scene.pages.length > 1
+  const setAllPages = (on: boolean) => {
+    localStorage.setItem(allPagesKey, String(on))
+    setAllPagesByKey((m) => ({ ...m, [allPagesKey]: on }))
+  }
 
   useEffect(() => {
     localStorage.setItem('layr-sidebar-open', String(sidebarOpen))
@@ -101,11 +110,10 @@ function AppShell() {
   const deviceMixed = sceneHasMixedDevices(scene)
 
   const onGlobalDeviceChange = async (deviceId: string) => {
-    const mutations = applyDeviceToAllScreens(
-      scene,
-      deviceId,
-      activePlatform,
-      platforms,
+    // All view: apply page by page (each page reflows its own rows).
+    const scopes = allPages ? scene.pages.map((p) => ({ ...scene, activePageId: p.id })) : [scene]
+    const mutations = scopes.flatMap((s) =>
+      applyDeviceToAllScreens(s, deviceId, activePlatform, platforms),
     )
     if (mutations.length > 0) await mutate(mutations)
   }
@@ -263,6 +271,11 @@ function AppShell() {
           platforms={platforms}
           activePlatform={activePlatform}
           fidelity={fidelity}
+          allPages={allPages}
+          onOpenPage={(pageId) => {
+            setAllPages(false)
+            if (pageId !== scene.activePageId) void mutate({ op: 'setActivePage', pageId })
+          }}
           onScreenInserted={(screenId) => {
             const next = { kind: 'screen' as const, screenId }
             setSelection(next)
@@ -274,7 +287,10 @@ function AppShell() {
           <PagesBar
             scene={loading ? EMPTY_SCENE : scene}
             mutate={mutate}
+            allActive={allPages}
+            onShowAll={() => setAllPages(true)}
             onActivePageChange={(pageId) => {
+              setAllPages(false)
               const stillVisible =
                 selection &&
                 scene.screens.some(
@@ -325,8 +341,9 @@ function AppShell() {
               {scene.pages.length > 1 && (
                 <span className="chrome-platform-tag">
                   {' '}
-                  · {scene.pages.find((p) => p.id === scene.activePageId)?.name ??
-                    'Page'}
+                  · {allPages
+                    ? 'All pages'
+                    : (scene.pages.find((p) => p.id === scene.activePageId)?.name ?? 'Page')}
                 </span>
               )}
             </div>
