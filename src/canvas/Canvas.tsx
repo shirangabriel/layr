@@ -21,7 +21,11 @@ import {
   type Selection,
   type UIElement,
 } from '../scene/types'
-import type { TreeNode } from '../scene/tree/types'
+import { computeSections } from '../scene/sections'
+import { ROW_Y_TOLERANCE, SCREEN_GAP } from '../scene/layout'
+import { TEXT_PROP } from '../scene/tree/edit'
+import { useTreeEditing } from './useTreeEditing'
+import type { MobileScreen as MobileScreenData } from '../scene/types'
 import { MobileScreen as MobileScreenView } from './MobileScreen'
 
 interface Props {
@@ -35,6 +39,15 @@ interface Props {
   platforms?: TargetPlatform[]
   activePlatform?: TargetPlatform
   fidelity?: Fidelity
+  /** "All" view: every page as a titled section on one canvas. */
+  allPages?: boolean
+  /** Open a page from its section title (All view). */
+  onOpenPage?: (pageId: string) => void
+}
+
+/** Screen actions in All view act on the screen's own page. */
+function sceneForScreenPage(scene: Scene, pageId: string): Scene {
+  return scene.activePageId === pageId ? scene : { ...scene, activePageId: pageId }
 }
 
 const MIN_SCALE = 0.1
@@ -82,6 +95,8 @@ export function Canvas({
   platforms = ['mobile'],
   activePlatform = 'mobile',
   fidelity = 'hifi',
+  allPages = false,
+  onOpenPage,
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef(scene)
@@ -253,6 +268,12 @@ export function Canvas({
 
     const onScreen = !!target.closest('.mobile-screen')
 
+    // Press on a layout-tree node: select / start a drag (auto-layout reorder).
+    if (!spaceHeldRef.current && tree.onPointerDown(e)) {
+      setMenu(null)
+      return
+    }
+
     if (!spaceHeldRef.current) {
       if (!onScreen) {
         onSelect(null)
@@ -300,33 +321,6 @@ export function Canvas({
     menu?.kind === 'screen'
       ? scene.screens.find((s) => s.id === menu.screenId)
       : null
-  const menuItems: ContextMenuItem[] =
-    menu?.kind === 'screen'
-      ? [
-          { id: 'copy-id', label: 'Copy screen id' },
-          {
-            id: 'toggle-status-bar',
-            label:
-              menuScreen?.statusBar === false
-                ? 'Show status bar'
-                : 'Hide status bar',
-          },
-          {
-            id: 'toggle-home-indicator',
-            label:
-              menuScreen?.homeIndicator === false
-                ? 'Show home indicator'
-                : 'Hide home indicator',
-          },
-          { id: 'delete', label: 'Delete screen', danger: true },
-        ]
-      : menu?.kind === 'element'
-        ? [
-            { id: 'copy-id', label: 'Copy element id' },
-            { id: 'delete', label: 'Delete', danger: true },
-          ]
-        : []
-
   const showUndo = useCallback(
     (message: string, restore: () => Promise<void>) => {
       const id = `undo-${Date.now()}`
@@ -346,9 +340,63 @@ export function Canvas({
     [],
   )
 
-  const onMenuAction = async (action: string) => {
-    const current = menuRef.current
-    const currentScene = sceneRef.current
+  const tree = useTreeEditing({ sceneRef, selection, mutate, onSelect, showUndo, scale })
+
+  const menuTreeScreen =
+    menu?.kind === 'element' ? scene.screens.find((s) => s.id === menu.screenId) : undefined
+  const menuTreeNode =
+    menu?.kind === 'element' ? menuTreeScreen?.nodes?.[menu.elementId] : undefined
+  const menuIsRoot = !!menuTreeNode && menuTreeScreen?.root === menuTreeNode.id
+  const menuItems: ContextMenuItem[] =
+    menu?.kind === 'screen'
+      ? [
+          { id: 'duplicate', label: 'Duplicate screen', shortcut: '⌘D' },
+          ...(menuScreen?.root && tree.canPaste() ? [{ id: 'paste', label: 'Paste', shortcut: '⌘V' }] : []),
+          { id: 'copy-id', label: 'Copy screen id' },
+          {
+            id: 'toggle-status-bar',
+            label:
+              menuScreen?.statusBar === false
+                ? 'Show status bar'
+                : 'Hide status bar',
+          },
+          {
+            id: 'toggle-home-indicator',
+            label:
+              menuScreen?.homeIndicator === false
+                ? 'Show home indicator'
+                : 'Hide home indicator',
+          },
+          { id: 'delete', label: 'Delete screen', danger: true, shortcut: '⌫' },
+        ]
+      : menu?.kind === 'element' && menuTreeNode
+        ? [
+            ...(TEXT_PROP[menuTreeNode.component] ? [{ id: 'edit-text', label: 'Edit text', shortcut: '↵' }] : []),
+            { id: 'duplicate', label: 'Duplicate', shortcut: '⌘D', disabled: menuIsRoot },
+            { id: 'copy', label: 'Copy', shortcut: '⌘C' },
+            { id: 'cut', label: 'Cut', shortcut: '⌘X', disabled: menuIsRoot },
+            { id: 'paste', label: 'Paste', shortcut: '⌘V', disabled: !tree.canPaste() },
+            { id: 'move-up', label: 'Move earlier', shortcut: '⌥↑', disabled: menuIsRoot },
+            { id: 'move-down', label: 'Move later', shortcut: '⌥↓', disabled: menuIsRoot },
+            { id: 'select-parent', label: 'Select parent', shortcut: '⇧↵' },
+            { id: 'copy-id', label: 'Copy element id' },
+            { id: 'delete', label: 'Delete', danger: true, shortcut: '⌫', disabled: menuIsRoot },
+          ]
+        : menu?.kind === 'element'
+          ? [
+              { id: 'copy-id', label: 'Copy element id' },
+              { id: 'delete', label: 'Delete', danger: true },
+            ]
+          : []
+
+
+  const onMenuAction = (action: string) => runAction(menuRef.current, action)
+
+  /** Screen / element actions, shared by the context menu and keyboard shortcuts. */
+  const runAction = async (current: MenuState, action: string) => {
+    const target = current ? sceneRef.current.screens.find((s) => s.id === current.screenId) : null
+    const currentScene =
+      allPages && target ? sceneForScreenPage(sceneRef.current, target.pageId) : sceneRef.current
     if (!current) return
 
     try {
@@ -358,6 +406,24 @@ export function Canvas({
 
         if (action === 'copy-id') {
           await copyText(current.screenId)
+          return
+        }
+        if (action === 'paste') {
+          await tree.paste({ kind: 'screen', screenId: current.screenId })
+          return
+        }
+        if (action === 'duplicate') {
+          // Node ids only need to be unique per screen, so the tree copies as-is.
+          const used = new Set(currentScene.screens.map((s) => s.id))
+          let id = `${screen.id}-copy`
+          for (let n = 2; used.has(id); n++) id = `${screen.id}-copy-${n}`
+          const row = currentScene.screens.filter(
+            (s) => s.pageId === screen.pageId && Math.abs(s.y - screen.y) <= ROW_Y_TOLERANCE,
+          )
+          const x = Math.max(...row.map((s) => s.x + s.width)) + SCREEN_GAP
+          const copy: MobileScreen = { ...structuredClone(screen), id, name: `${screen.name} copy`, x }
+          await mutate({ op: 'addScreen', screen: copy })
+          onSelect({ kind: 'screen', screenId: id })
           return
         }
         if (action === 'toggle-status-bar') {
@@ -400,30 +466,20 @@ export function Canvas({
         const screen = currentScene.screens.find((s) => s.id === current.screenId)
         const treeNode = screen?.nodes?.[current.elementId]
         if (screen && treeNode) {
-          if (action === 'copy-id') {
-            await copyText(current.elementId)
-            return
+          const { screenId, elementId } = current
+          if (action === 'copy-id') await copyText(elementId)
+          if (action === 'copy') tree.copyNode(screenId, elementId)
+          if (action === 'cut') {
+            tree.copyNode(screenId, elementId)
+            await tree.deleteNode(screenId, elementId, false)
           }
-          if (action === 'delete') {
-            const nodes = screen.nodes!
-            if (current.elementId === screen.root) return
-            const parent = Object.values(nodes).find((n) => n.children?.includes(current.elementId))
-            if (!parent) return
-            const index = parent.children!.indexOf(current.elementId)
-            // Nested snapshot (children inline) so addNode restores the whole subtree.
-            const nest = (id: string): TreeNode => {
-              const n = nodes[id]!
-              return n.children ? { ...n, children: n.children.map(nest) as unknown as string[] } : { ...n }
-            }
-            const snapshot = structuredClone(nest(current.elementId))
-            const screenId = current.screenId
-            await mutate({ op: 'removeNode', screenId, nodeId: current.elementId })
-            onSelect({ kind: 'screen', screenId })
-            showUndo(`${treeNode.component} deleted`, async () => {
-              await mutate({ op: 'addNode', screenId, parentId: parent.id, node: snapshot, index })
-              onSelect({ kind: 'element', screenId, elementId: snapshot.id })
-            })
-          }
+          if (action === 'paste') await tree.paste({ kind: 'element', screenId, elementId })
+          if (action === 'delete') await tree.deleteNode(screenId, elementId)
+          if (action === 'duplicate') await tree.duplicateNode(screenId, elementId)
+          if (action === 'move-up') await tree.nudge(screenId, elementId, -1)
+          if (action === 'move-down') await tree.nudge(screenId, elementId, 1)
+          if (action === 'select-parent') tree.selectParent(screenId, elementId)
+          if (action === 'edit-text') tree.startEdit(screenId, elementId)
           return
         }
         const element = screen?.elements.find((el) => el.id === current.elementId)
@@ -462,6 +518,41 @@ export function Canvas({
     }
   }
 
+  // Keyboard shortcuts for a selected screen (element shortcuts live in useTreeEditing).
+  const runActionRef = useRef(runAction)
+  const selectionRef = useRef(selection)
+  useEffect(() => {
+    runActionRef.current = runAction
+    selectionRef.current = selection
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const sel = selectionRef.current
+      if (sel?.kind !== 'screen' || isTypingTarget(e.target)) return
+      const mod = e.metaKey || e.ctrlKey
+      const target: MenuState = { kind: 'screen', screenId: sel.screenId, x: 0, y: 0 }
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault()
+        void runActionRef.current(target, 'delete')
+      } else if (mod && e.key.toLowerCase() === 'd') {
+        e.preventDefault()
+        void runActionRef.current(target, 'duplicate')
+      } else if (e.key === 'Escape') {
+        onSelect(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onSelect])
+
+  const sections = allPages ? computeSections(scene) : []
+  const visible: { screen: MobileScreenData; scene: Scene }[] = allPages
+    ? sections.flatMap((sec) => {
+        const pageScene = sceneForScreenPage(scene, sec.page.id)
+        return sec.screens.map((s) => ({ screen: { ...s, y: s.y + sec.dy }, scene: pageScene }))
+      })
+    : screensOnActivePage(scene).map((s) => ({ screen: s, scene }))
+
   return (
     <div
       ref={viewportRef}
@@ -470,6 +561,9 @@ export function Canvas({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onDoubleClick={(e) => {
+        tree.onDoubleClick(e)
+      }}
       onContextMenu={(e) => {
         if (!(e.target as HTMLElement).closest('.mobile-screen')) {
           e.preventDefault()
@@ -485,11 +579,44 @@ export function Canvas({
       >
         <div className="canvas-grid" aria-hidden />
         <SketchPackOverride active={fidelity === 'wireframe'}>
-        {screensOnActivePage(scene).map((screen) => (
+        {allPages &&
+          sections.map((sec) => (
+            <section
+              key={sec.page.id}
+              className={`canvas-section ${sec.page.id === scene.activePageId ? 'is-current' : ''}`}
+              style={{ left: sec.x, top: sec.y, width: sec.width, height: sec.height }}
+              aria-label={sec.page.name}
+            >
+              <button
+                type="button"
+                className="canvas-section-title"
+                title={`Open “${sec.page.name}”`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onOpenPage?.(sec.page.id)
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                {sec.page.name}
+                <span className="canvas-section-meta">
+                  {sec.screens.length} {sec.screens.length === 1 ? 'screen' : 'screens'}
+                </span>
+              </button>
+              {sec.empty && (
+                <div
+                  className="canvas-section-empty"
+                  style={{ left: sec.empty.x - sec.x, top: sec.empty.y - sec.y, width: sec.empty.width, height: sec.empty.height }}
+                >
+                  No screens yet
+                </div>
+              )}
+            </section>
+          ))}
+        {visible.map(({ screen, scene: screenScene }) => (
           <MobileScreenView
             key={screen.id}
             screen={screen}
-            scene={scene}
+            scene={screenScene}
             selection={selection}
             inspectMode={optionHeld}
             platforms={platforms}
@@ -512,13 +639,15 @@ export function Canvas({
         </SketchPackOverride>
       </div>
 
-      {screensOnActivePage(scene).length === 0 && (
+      {visible.length === 0 && !allPages && (
         <div className="canvas-empty">
           <p className="canvas-empty-hint">
             Ask your agent to add a screen — or use + to insert one
           </p>
         </div>
       )}
+
+      {tree.overlay}
 
       {menu && (
         <ContextMenu

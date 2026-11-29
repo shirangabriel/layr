@@ -7,9 +7,12 @@ interface Props {
   scene: Scene
   mutate: (mutations: SceneMutation | SceneMutation[]) => Promise<Scene>
   onActivePageChange?: (pageId: string) => void
+  /** "All" view: every page as a section on one canvas. */
+  allActive?: boolean
+  onShowAll?: () => void
 }
 
-export function PagesBar({ scene, mutate, onActivePageChange }: Props) {
+export function PagesBar({ scene, mutate, onActivePageChange, allActive = false, onShowAll }: Props) {
   const pages = scene.pages ?? []
   const activePageId = scene.activePageId
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -47,8 +50,7 @@ export function PagesBar({ scene, mutate, onActivePageChange }: Props) {
   }
 
   const switchPage = async (pageId: string) => {
-    if (pageId === activePageId) return
-    await mutate({ op: 'setActivePage', pageId })
+    if (pageId !== activePageId) await mutate({ op: 'setActivePage', pageId })
     onActivePageChange?.(pageId)
   }
 
@@ -98,8 +100,22 @@ export function PagesBar({ scene, mutate, onActivePageChange }: Props) {
   return (
     <div className="pages-bar" role="tablist" aria-label="Pages">
       <div className="pages-bar-tabs">
+        {onShowAll && pages.length > 1 && (
+          <div className={`pages-tab pages-tab-all ${allActive ? 'is-active' : ''}`} role="presentation">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={allActive}
+              className="pages-tab-btn"
+              title="Show every page as a section"
+              onClick={onShowAll}
+            >
+              All
+            </button>
+          </div>
+        )}
         {pages.map((page) => {
-          const isActive = page.id === activePageId
+          const isActive = !allActive && page.id === activePageId
           const isRenaming = renamingId === page.id
           return (
             <div

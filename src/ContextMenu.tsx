@@ -6,6 +6,8 @@ export interface ContextMenuItem {
   label: string
   danger?: boolean
   disabled?: boolean
+  /** Keyboard hint shown on the right (e.g. "⌘D"). */
+  shortcut?: string
 }
 
 interface Props {
@@ -68,7 +70,8 @@ export function ContextMenu({ x, y, items, onAction, onClose }: Props) {
             onClose()
           }}
         >
-          {item.label}
+          <span className="context-menu-label">{item.label}</span>
+          {item.shortcut && <span className="context-menu-shortcut">{item.shortcut}</span>}
         </button>
       ))}
     </div>,
