@@ -256,6 +256,16 @@ for the visible layout are marked ●, and ● resets them. It's how a user cust
 web layout directly; agents do the same with `updateNode` overrides. `null` in `updateNode`
 removes a key at any level (props, layout, override props, override layout).
 
+### Flows and journeys
+
+A node's `action` (`navigate` to a screen, or `back`) is the prototype link; the canvas draws it
+as an arrow from the real button to the target screen (measured from the DOM, so it follows
+layout). By default only the selection's arrows show; ⇧F shows all. `scene.journeys` are named,
+ordered step lists across screens and pages. Highlighting one numbers its screens, dims the
+rest, draws linked steps in purple and unlinked steps as dashed "no link" arrows (lint:
+`journey-gap`). Edit from the properties panel ("On tap") and the Journeys panel, or via agent ops.
+Later: a click-through preview that plays a journey, and A2UI action export.
+
 ## Agent API
 
 New mutation ops (`POST /api/scene/mutate`, `layr_mutate_scene`):

@@ -143,6 +143,19 @@ through `updateScreen` (that leaves status bar, home indicator and row spacing w
 `setOrientation` is mobile only. `setDevice` without `screenId` resizes every screen on the
 active page; the device must belong to the active platform. Neighbouring screens are reflowed.
 
+### Flows: tap actions and journeys
+
+```json
+{ "op": "updateNode", "screenId": "welcome", "nodeId": "welcome/cta", "props": { "action": { "type": "navigate", "to": "pick-habits" } } }
+{ "op": "addJourney", "journey": { "name": "First run", "steps": ["welcome", "pick-habits", "reminder"] } }
+{ "op": "updateJourney", "journeyId": "first-run", "props": { "steps": ["welcome", "pick-habits"] } }
+{ "op": "removeJourney", "journeyId": "first-run" }
+```
+
+`action` is `{ type: "navigate", to }` or `{ type: "back" }` and is the same on every layout. Journeys
+live in `scene.journeys` (`{ id, name, description?, steps }`); ids are slugged from the name.
+Removing a screen removes it from journeys. Lint: `broken-link`, `self-link`, `journey-gap`.
+
 ### Lint in mutate responses
 
 `POST /api/scene/mutate` responds with `lint` (same shape as `GET /api/v1/lint`) for the screens
@@ -175,7 +188,8 @@ landscape, web, desktop) after applying overrides:
 
 `where` is absent when the issue shows in every variant. Rules: `unknown-prop`, `prop-type`,
 `bad-override`, `unknown-icon`, `layout-misuse`, `missing-label`, `empty-container`,
-`multiple-primary`, `bar-placement`, `edge-inset`, `wide-form`, `legacy-screen`.
+`multiple-primary`, `bar-placement`, `edge-inset`, `wide-form`, `uniform-span`, `broken-link`,
+`self-link`, `journey-gap`, `legacy-screen`.
 
 ## Project settings
 

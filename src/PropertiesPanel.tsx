@@ -35,19 +35,23 @@ function parentOf(nodes: Record<string, TreeNode>, id: string) {
 }
 
 export function PropertiesPanel({
+  scene,
   screen,
   nodeId,
   platform,
   mutate,
   open,
   onOpenChange,
+  onFocusScreen,
 }: {
+  scene: Scene
   screen: MobileScreen
   nodeId: string
   platform: TargetPlatform
   mutate: Mutate
   open: boolean
   onOpenChange: (open: boolean) => void
+  onFocusScreen: (screenId: string) => void
 }) {
   const [scope, setScope] = useState<'all' | 'layout'>('all')
   const nodes = screen.nodes ?? {}
@@ -165,6 +169,51 @@ export function PropertiesPanel({
         )}
       </p>
 
+      <section>
+        <h3>Interaction</h3>
+        <div className="props-row">
+          <label title="action (same on every layout)">on tap</label>
+          <div className="props-field">
+            <select
+              value={node.action?.type === 'navigate' ? `nav:${node.action.to}` : node.action?.type === 'back' ? 'back' : ''}
+              onChange={(e) => {
+                const v = e.target.value
+                update({ action: v === '' ? null : v === 'back' ? { type: 'back' } : { type: 'navigate', to: v.slice(4) } })
+              }}
+            >
+              <option value="">— nothing</option>
+              <option value="back">← Back</option>
+              {scene.pages.map((pg) => {
+                const list = scene.screens.filter((x) => x.pageId === pg.id && x.id !== screen.id)
+                return list.length ? (
+                  <optgroup key={pg.id} label={pg.name}>
+                    {list.map((x) => (
+                      <option key={x.id} value={`nav:${x.id}`}>
+                        → {x.name ?? x.id}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null
+              })}
+              {node.action?.type === 'navigate' && !scene.screens.some((x) => x.id === (node.action as { to: string }).to) && (
+                <option value={`nav:${node.action.to}`}>⚠ {node.action.to} (missing)</option>
+              )}
+            </select>
+          </div>
+          {node.action?.type === 'navigate' && scene.screens.some((x) => x.id === (node.action as { to: string }).to) ? (
+            <button
+              type="button"
+              className="props-go"
+              title="Go to that screen"
+              onClick={() => onFocusScreen((node.action as { to: string }).to)}
+            >
+              ↗
+            </button>
+          ) : (
+            <span className="props-reset-spacer" />
+          )}
+        </div>
+      </section>
       {propEntries.length > 0 && (
         <section>
           <h3>Props</h3>

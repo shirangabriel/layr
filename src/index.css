@@ -2434,3 +2434,252 @@ body.is-dragging-node * {
 .props-reset:hover::after {
   font-size: 13px;
 }
+
+/* —— Flows: navigate arrows and journeys (src/canvas/FlowsLayer.tsx) —— */
+.flows-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 20;
+}
+.flow path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.flow circle {
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+.flow-link path {
+  stroke: rgba(47, 111, 235, 0.45);
+}
+.flow-link circle,
+.flow-head.flow-link {
+  fill: rgba(47, 111, 235, 0.6);
+}
+.flow-selected path {
+  stroke: #2f6feb;
+  stroke-width: 2.5;
+}
+.flow-selected circle,
+.flow-head.flow-selected {
+  fill: #2f6feb;
+}
+.flow-journey path {
+  stroke: #7c3aed;
+  stroke-width: 3;
+}
+.flow-journey circle,
+.flow-head.flow-journey {
+  fill: #7c3aed;
+}
+.flow-gap path {
+  stroke: #f59e0b;
+  stroke-width: 2.5;
+  stroke-dasharray: 7 6;
+}
+.flow-head.flow-gap {
+  fill: #f59e0b;
+}
+.flow-gap text {
+  fill: #b45309;
+  font: 600 12px system-ui, sans-serif;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 4px;
+}
+.flow-badge rect {
+  fill: #7c3aed;
+}
+.flow-badge text {
+  fill: #fff;
+  font: 700 13px system-ui, sans-serif;
+}
+.mobile-screen.is-dimmed {
+  opacity: 0.32;
+  transition: opacity 0.15s;
+}
+
+/* —— Journeys panel —— */
+.journeys-panel {
+  position: absolute;
+  z-index: 31;
+  left: 14px;
+  bottom: 120px;
+  width: 300px;
+  max-height: calc(100% - 260px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 10px 12px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--chrome-border);
+  background: var(--chrome-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--chrome-text);
+  font: 12px/1.35 system-ui, -apple-system, sans-serif;
+}
+.journeys-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.journeys-head strong {
+  font-size: 13px;
+}
+.journey {
+  border-radius: 10px;
+  padding: 6px 8px;
+  margin-top: 4px;
+  cursor: pointer;
+}
+.journey:hover {
+  background: color-mix(in srgb, var(--chrome-text) 5%, transparent);
+}
+.journey.is-active {
+  background: color-mix(in srgb, #7c3aed 10%, transparent);
+  cursor: default;
+}
+.journey-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.journey-title input {
+  flex: 1;
+  min-width: 0;
+  font: 600 12.5px system-ui, sans-serif;
+  color: var(--chrome-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 2px 4px;
+}
+.journey-title input:focus {
+  border-color: var(--chrome-border);
+  outline: none;
+}
+.journey-title .journey-name {
+  flex: 1;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.journey-meta {
+  color: var(--chrome-muted);
+  font-size: 11px;
+}
+.journey-meta.has-gaps {
+  color: #b45309;
+}
+.journey-steps {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.journey-steps li {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+.journey-step-num {
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #7c3aed;
+  color: #fff;
+  font: 700 10px/18px system-ui, sans-serif;
+  text-align: center;
+}
+.journey-step-name {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  color: var(--chrome-text);
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.journey-step-name small {
+  color: var(--chrome-muted);
+}
+.journey-gap-note {
+  grid-column: 2 / 4;
+  color: #b45309;
+  font-size: 11px;
+}
+.journey-step-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+}
+.journey-steps li:hover .journey-step-actions {
+  opacity: 1;
+}
+.journey-icon-btn {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--chrome-muted);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0;
+}
+.journey-icon-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--chrome-text) 8%, transparent);
+  color: var(--chrome-text);
+}
+.journey-icon-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.journey-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.journey-btn {
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--chrome-border);
+  background: color-mix(in srgb, var(--chrome-text) 4%, transparent);
+  color: var(--chrome-text);
+  font: 500 11.5px system-ui, sans-serif;
+  cursor: pointer;
+}
+.journey-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.journey-btn.is-primary {
+  background: #7c3aed;
+  border-color: #7c3aed;
+  color: #fff;
+}
+.journeys-empty {
+  color: var(--chrome-muted);
+  margin: 4px 0 8px;
+}
+.props-go {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #2f6feb;
+  font-size: 13px;
+  cursor: pointer;
+}

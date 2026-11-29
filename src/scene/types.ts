@@ -173,6 +173,19 @@ export const HOME_INDICATOR_HEIGHT = 34
 /** Comfortable bottom inset for primary CTAs (home indicator). */
 export const SAFE_BOTTOM = 34
 
+/**
+ * A named user journey: an ordered path through screens (may cross pages),
+ * e.g. "First run: Welcome → Pick habits → Reminder → Today". Each step should
+ * be reachable from the previous one through a node `action` (lint checks).
+ */
+export interface Journey {
+  id: string
+  name: string
+  description?: string
+  /** Screen ids in order. A screen may appear more than once. */
+  steps: string[]
+}
+
 export interface Scene {
   /** Document schema version for future migrations */
   version: 1
@@ -180,6 +193,8 @@ export interface Scene {
   /** Which page the canvas shows; screens on other pages stay in the document. */
   activePageId: string
   screens: MobileScreen[]
+  /** User journeys (flows) through the screens. */
+  journeys?: Journey[]
 }
 
 export const EMPTY_SCENE: Scene = {

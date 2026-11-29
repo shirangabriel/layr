@@ -164,6 +164,26 @@ Full design: [docs/architecture-v2.md](docs/architecture-v2.md). Catalog: `src/s
 
 The sections below on absolute `elements`, spacing math and landscape element lists apply to **legacy** screens only.
 
+## Flows and journeys
+
+Connect screens the way a user moves through them:
+
+- **Tap actions:** any node can carry `action`: `{ "type": "navigate", "to": "<screenId>" }` or
+  `{ "type": "back" }`. Set it with `updateNode` (remove with `"action": null`). It's the same on
+  every layout. Navigate actions draw as arrows on the canvas.
+- **Journeys:** named, ordered paths through screens, which may cross pages, e.g.
+  `{ "op": "addJourney", "journey": { "name": "First run", "steps": ["welcome", "pick-habits", "reminder"] } }`.
+  Edit with `updateJourney { journeyId, props: { name?, steps?, description? } }`, delete with `removeJourney`.
+- When you build a flow from the docs, add the journey **and** the actions that connect its steps.
+  Lint reports `journey-gap` (a step nothing navigates from), `broken-link` and `self-link`.
+
+```json
+[
+  { "op": "updateNode", "screenId": "welcome", "nodeId": "welcome/cta", "props": { "action": { "type": "navigate", "to": "pick-habits" } } },
+  { "op": "addJourney", "journey": { "name": "First run", "steps": ["welcome", "pick-habits", "reminder"] } }
+]
+```
+
 ## Icons / glyphs
 
 Use `src/icons/glyphs.ts` (`ICON_NAMES`). Prefer glyphs over emoji for UI chrome.
@@ -203,6 +223,7 @@ Full checklist: [docs/spacing.md](docs/spacing.md). Summary:
 - `addElement` / `updateElement` / `removeElement` (optional `slot`, optional `platform`)
 - `addPage` / `updatePage` / `removePage` / `reorderPages` / `setActivePage`
 - `setOrientation` `{ screenId, orientation }` / `setDevice` `{ deviceId, screenId? }`
+- `addJourney` / `updateJourney` / `removeJourney` (node tap actions go through `updateNode`)
 - `replaceTree` / `addNode` / `updateNode` / `moveNode` / `removeNode` (layout tree)
 - `replaceScene`
 

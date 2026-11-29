@@ -9,7 +9,7 @@ import {
   syncScreenLayoutsFromProjection,
   updateElementAcrossPlatforms,
 } from './platform-layout.ts'
-import type { MobileScreen, Scene, ScenePage, ScreenOrientation, UIElement } from './types.ts'
+import type { Journey, MobileScreen, Scene, ScenePage, ScreenOrientation, UIElement } from './types.ts'
 import { screensOnActivePage } from './types.ts'
 import { applyDeviceToScreen, applyOrientationToScreen } from './device-actions.ts'
 import { DEVICE_PRESETS, getDevice, targetPlatformOf } from './devices.ts'
@@ -79,6 +79,10 @@ export type SceneMutation =
   | { op: 'setOrientation'; screenId: string; orientation: ScreenOrientation }
   /** Omit `screenId` to resize every screen on the active page. */
   | { op: 'setDevice'; deviceId: string; screenId?: string }
+  // —— Journeys (named paths through screens) ——
+  | { op: 'addJourney'; journey: Partial<Journey> & { name: string } }
+  | { op: 'updateJourney'; journeyId: string; props: Partial<Omit<Journey, 'id'>> }
+  | { op: 'removeJourney'; journeyId: string }
   | { op: 'setActivePage'; pageId: string }
 
 function slotKey(slot?: ElementSlot): ElementSlot {
@@ -104,6 +108,13 @@ function assertScene(scene: Scene): Scene {
   }
   for (const s of normalized.screens) {
     if (s.root || s.nodes) validateTree(s.id, s.root ?? '', s.nodes ?? {})
+  }
+  const journeyIds = new Set<string>()
+  for (const j of normalized.journeys ?? []) {
+    if (!j || typeof j.id !== 'string' || !j.id) throw new Error('Journey without id')
+    if (journeyIds.has(j.id)) throw new Error(`Duplicate journey id: ${j.id}`)
+    journeyIds.add(j.id)
+    if (!Array.isArray(j.steps)) throw new Error(`Journey ${j.id} steps must be an array`)
   }
   const seen = new Set<string>()
   for (const p of normalized.pages) {
@@ -168,6 +179,33 @@ function onScreen(scene: Scene, screenId: string, fn: (s: MobileScreen) => Mobil
   return { ...scene, screens: scene.screens.map((s) => (s.id === screenId ? fn(s) : s)) }
 }
 
+function slugId(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'journey'
+  )
+}
+
+function uniqueJourneyId(scene: Scene, preferred: string): string {
+  const used = new Set((scene.journeys ?? []).map((j) => j.id))
+  let id = preferred
+  let n = 2
+  while (used.has(id)) id = `${preferred}-${n++}`
+  return id
+}
+
+function checkSteps(scene: Scene, steps: unknown): string[] {
+  if (!Array.isArray(steps) || !steps.every((s) => typeof s === 'string')) {
+    throw new Error('journey steps must be an array of screen ids')
+  }
+  const missing = steps.filter((id) => !scene.screens.some((s) => s.id === id))
+  if (missing.length) throw new Error(`journey steps reference unknown screens: ${missing.join(', ')}`)
+  return steps as string[]
+}
+
 function uniquePageId(scene: Scene, preferred?: string): string {
   const used = new Set(scene.pages.map((p) => p.id))
   if (preferred && !used.has(preferred)) return preferred
@@ -227,11 +265,59 @@ export function applyMutation(
       return { ...base, screens }
     }
 
-    case 'removeScreen':
+    case 'removeScreen': {
+      // The screen leaves every journey too (undo restores both).
+      const journeys = base.journeys?.map((j) =>
+        j.steps.includes(mutation.screenId) ? { ...j, steps: j.steps.filter((id) => id !== mutation.screenId) } : j,
+      )
       return {
         ...base,
         screens: base.screens.filter((s) => s.id !== mutation.screenId),
+        ...(journeys ? { journeys } : {}),
       }
+    }
+
+    case 'addJourney': {
+      const j = mutation.journey
+      const name = typeof j.name === 'string' ? j.name.trim() : ''
+      if (!name) throw new Error('journey name required')
+      const id = uniqueJourneyId(base, j.id?.trim() || slugId(name))
+      const journey: Journey = {
+        id,
+        name,
+        ...(j.description ? { description: String(j.description) } : {}),
+        steps: checkSteps(base, j.steps ?? []),
+      }
+      return { ...base, journeys: [...(base.journeys ?? []), journey] }
+    }
+
+    case 'updateJourney': {
+      const list = base.journeys ?? []
+      if (!list.some((j) => j.id === mutation.journeyId)) throw new Error(`Journey not found: ${mutation.journeyId}`)
+      const { name, description, steps } = mutation.props
+      if (name !== undefined && (typeof name !== 'string' || !name.trim())) throw new Error('journey name must be a non-empty string')
+      const nextSteps = steps !== undefined ? checkSteps(base, steps) : undefined
+      return {
+        ...base,
+        journeys: list.map((j) => {
+          if (j.id !== mutation.journeyId) return j
+          const next: Journey = { ...j }
+          if (name !== undefined) next.name = name.trim()
+          if (description !== undefined) {
+            if (description) next.description = description
+            else delete next.description
+          }
+          if (nextSteps) next.steps = nextSteps
+          return next
+        }),
+      }
+    }
+
+    case 'removeJourney': {
+      const list = base.journeys ?? []
+      if (!list.some((j) => j.id === mutation.journeyId)) throw new Error(`Journey not found: ${mutation.journeyId}`)
+      return { ...base, journeys: list.filter((j) => j.id !== mutation.journeyId) }
+    }
 
     case 'addElement': {
       const { platform, platforms } = resolvePlatforms(mutation, ctx)

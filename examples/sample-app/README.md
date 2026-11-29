@@ -68,6 +68,12 @@ that breaks next to the step.
 - [ ] ⇧↵ selects the parent container, ↵ selects its first child
 - [ ] Properties panel: select the habit grid, set gap for **All layouts**; rotate to landscape, switch to **Mobile landscape only** and set columns 6 → portrait keeps 2; ● resets; ⌘Z undoes
 
+**Flows & journeys**
+- [ ] "Connect the onboarding screens and create a 'First run' journey" → arrows from the CTAs, journey listed with no gaps
+- [ ] Select a button → properties panel **On tap** → pick a screen; arrow appears; ⇧F shows all arrows
+- [ ] Journeys panel: new journey from the selected screen, add steps, reorder, highlight → numbered steps, others dimmed, "no link" for unconnected steps
+- [ ] Delete a screen that's in a journey → it leaves the journey; ⌘Z brings both back
+
 **Platforms & orientation**
 - [ ] Switch to web → "redesign Sign in for web as a split brand/form layout"
 - [ ] Adding an element on mobile also appears on web (same id); moving it doesn't

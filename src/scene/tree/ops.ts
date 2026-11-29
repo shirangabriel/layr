@@ -3,6 +3,7 @@ import type { TargetPlatform } from '../../projects/types.ts'
 import {
   CONTAINERS,
   isComponent,
+  isNodeAction,
   type NodeMap,
   type OverrideKey,
   type TreeNode,
@@ -30,6 +31,9 @@ export function validateTree(screenId: string, root: string, nodes: NodeMap): vo
     seen.add(id)
     if (node.id !== id) fail(`${screenId}: node key ${id} ≠ node.id ${node.id}`)
     if (!isComponent(node.component)) fail(`${screenId}: unknown component "${String(node.component)}" on ${id}`)
+    if (node.action !== undefined && !isNodeAction(node.action)) {
+      fail(`${screenId}: ${id}.action must be { "type": "navigate", "to": "<screenId>" } or { "type": "back" }`)
+    }
     if (node.children?.length && !CONTAINERS.has(node.component)) {
       fail(`${screenId}: ${node.component} can't have children (${id})`)
     }
@@ -200,7 +204,7 @@ export function resolveNode(
   let out: TreeNode = { ...node }
   for (const layer of layers) {
     // Overrides adjust props; they never change what the node is or its children.
-    const { id: _id, component: _c, children: _k, ...props } = layer as Record<string, unknown>
+    const { id: _id, component: _c, children: _k, action: _a, ...props } = layer as Record<string, unknown>
     out = {
       ...out,
       ...props,

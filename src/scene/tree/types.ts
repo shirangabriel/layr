@@ -99,6 +99,19 @@ export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'danger'
 export type Surface = 'default' | 'muted' | 'primary'
 
 /**
+ * What happens when the user taps a node (prototype flows). `navigate` opens
+ * another screen (drawn as an arrow on the canvas); `back` returns to the
+ * previous one. Not per-layout: an action is the same on every platform.
+ */
+export type NodeAction = { type: 'navigate'; to: string } | { type: 'back' }
+
+export function isNodeAction(v: unknown): v is NodeAction {
+  if (!v || typeof v !== 'object') return false
+  const a = v as Record<string, unknown>
+  return (a.type === 'navigate' && typeof a.to === 'string' && a.to !== '') || a.type === 'back'
+}
+
+/**
  * One node. Props are flat on the node (A2UI style); unknown props are kept
  * but ignored by renderers. See `CATALOG` for each component's props.
  */
@@ -107,7 +120,8 @@ export interface TreeNode {
   component: ComponentName
   children?: string[]
   layout?: NodeLayout
-  overrides?: Partial<Record<OverrideKey, Partial<Omit<TreeNode, 'id' | 'component' | 'overrides'>>>>
+  action?: NodeAction
+  overrides?: Partial<Record<OverrideKey, Partial<Omit<TreeNode, 'id' | 'component' | 'children' | 'action' | 'overrides'>>>>
   [prop: string]: unknown
 }
 
@@ -215,7 +229,7 @@ export const PROPS: Record<ComponentName, Record<string, PropType>> = {
 }
 
 /** Keys every node may carry besides its component props. */
-export const NODE_KEYS = ['id', 'component', 'children', 'layout', 'overrides'] as const
+export const NODE_KEYS = ['id', 'component', 'children', 'layout', 'action', 'overrides'] as const
 
 export function isComponent(name: unknown): name is ComponentName {
   return typeof name === 'string' && (COMPONENTS as readonly string[]).includes(name)

@@ -44,6 +44,8 @@ interface Props {
   activePlatform?: TargetPlatform
   fidelity?: Fidelity
   layoutGrid?: boolean
+  /** Not part of the highlighted journey. */
+  dimmed?: boolean
   onSelectScreen: (screenId: string) => void
   onSelectElement: (screenId: string, elementId: string) => void
   onScreenContextMenu: (
@@ -88,6 +90,7 @@ export function MobileScreen({
   activePlatform = 'mobile',
   fidelity = 'hifi',
   layoutGrid = false,
+  dimmed = false,
   onSelectScreen,
   onSelectElement,
   onScreenContextMenu,
@@ -164,7 +167,7 @@ export function MobileScreen({
 
   return (
     <div
-      className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'} ${isEmpty ? 'is-empty' : ''} ${inspectMode ? 'is-inspecting' : ''} ${fidelity === 'wireframe' ? 'is-sketch' : ''}`}
+      className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'} ${isEmpty ? 'is-empty' : ''} ${inspectMode ? 'is-inspecting' : ''} ${fidelity === 'wireframe' ? 'is-sketch' : ''} ${dimmed ? 'is-dimmed' : ''}`}
       data-design-system={pack.id}
       data-screen-id={screen.id}
       data-device={deviceId}

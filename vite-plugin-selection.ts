@@ -181,6 +181,15 @@ function buildCatalog() {
       position: '{top,right,bottom,left} px: only for children of an Overlay',
     },
     overrideKeys: ['mobile', 'web', 'desktop', 'mobile:portrait', 'mobile:landscape'],
+    action: {
+      shape: '{ "type": "navigate", "to": "<screenId>" } | { "type": "back" }',
+      notes: 'Any node may carry `action` (set with updateNode, remove with action: null). It is the same on every layout. Navigate links draw as arrows on the canvas.',
+    },
+    journeys: {
+      shape: '{ id, name, description?, steps: screenId[] }',
+      ops: 'addJourney { journey: { name, steps?, description?, id? } }, updateJourney { journeyId, props }, removeJourney { journeyId }',
+      notes: 'Steps are in order and may cross pages. Lint reports a journey-gap when step i has no action navigating to step i+1.',
+    },
     spacing: SPACE,
     grids: LAYOUT_GRIDS,
     icons: ICON_NAMES,
@@ -919,7 +928,11 @@ export function selectionSyncPlugin(): Plugin {
                       ? [m.screenId]
                       : m.op === 'addScreen'
                         ? [m.screen.id]
-                        : [],
+                        : m.op === 'addJourney' || m.op === 'updateJourney'
+                          ? (nextScene.journeys?.find((j) =>
+                              m.op === 'addJourney' ? j.name === m.journey.name.trim() : j.id === m.journeyId,
+                            )?.steps ?? [])
+                          : [],
                   ),
                 ),
               ].filter((id) => nextScene.screens.some((s) => s.id === id))

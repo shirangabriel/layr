@@ -8,6 +8,7 @@ import {
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu'
 import { UndoToast, type UndoToastState } from '../UndoToast'
 import type { Fidelity, TargetPlatform } from '../projects/types'
+import { FlowsLayer } from './FlowsLayer'
 import { SketchPackOverride } from '../elements/tree/SketchPackOverride'
 import type { SceneMutation } from '../scene/mutations'
 import {
@@ -25,7 +26,7 @@ import { computeSections } from '../scene/sections'
 import { ROW_Y_TOLERANCE, SCREEN_GAP } from '../scene/layout'
 import { TEXT_PROP } from '../scene/tree/edit'
 import { useTreeEditing } from './useTreeEditing'
-import type { MobileScreen as MobileScreenData } from '../scene/types'
+import type { Journey, MobileScreen as MobileScreenData } from '../scene/types'
 import { MobileScreen as MobileScreenView } from './MobileScreen'
 
 interface Props {
@@ -41,6 +42,10 @@ interface Props {
   fidelity?: Fidelity
   /** Show column grids over screens (⌃G). */
   layoutGrid?: boolean
+  /** Show every flow arrow (⇧F); otherwise only the selection's and the journey's. */
+  showFlows?: boolean
+  /** Highlighted journey: numbered steps, other screens dimmed. */
+  journey?: Journey | null
   /** "All" view: every page as a titled section on one canvas. */
   allPages?: boolean
   /** Open a page from its section title (All view). */
@@ -75,7 +80,7 @@ type MenuState =
 function isTypingTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false
   const tag = target.tagName
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable || !!target.closest('.props-panel')
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable || !!target.closest('.props-panel, .journeys-panel')
 }
 
 async function copyText(text: string) {
@@ -98,6 +103,8 @@ export function Canvas({
   activePlatform = 'mobile',
   fidelity = 'hifi',
   layoutGrid = false,
+  showFlows = false,
+  journey = null,
   allPages = false,
   onOpenPage,
 }: Props) {
@@ -637,6 +644,7 @@ export function Canvas({
             activePlatform={activePlatform}
             fidelity={fidelity}
             layoutGrid={layoutGrid}
+            dimmed={!!journey && !journey.steps.includes(screen.id)}
             onSelectScreen={(screenId) => onSelect({ kind: 'screen', screenId })}
             onSelectElement={(screenId, elementId) =>
               onSelect({ kind: 'element', screenId, elementId })
@@ -652,6 +660,14 @@ export function Canvas({
           />
         ))}
         </SketchPackOverride>
+        <FlowsLayer
+          scene={scene}
+          screens={visible.map((v) => v.screen)}
+          selection={selection}
+          showAll={showFlows}
+          journey={journey}
+          scale={scale}
+        />
       </div>
 
       {visible.length === 0 && !allPages && (
