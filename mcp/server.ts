@@ -10,6 +10,9 @@
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import * as z from 'zod'
 import { layrFetch, loadConfig, type LayrConfig } from './http.js'
 
@@ -85,11 +88,21 @@ const commentTargetSchema = z.union([
   }),
 ])
 
+/** Layr's agent guide (design rules + protocol), sent to every MCP client on connect. */
+function loadInstructions(): string | undefined {
+  const guide = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../AGENTS.md')
+  try {
+    return fs.readFileSync(guide, 'utf8')
+  } catch {
+    return undefined
+  }
+}
+
 function createServer(): McpServer {
-  const server = new McpServer({
-    name: 'layr',
-    version: '0.1.0',
-  })
+  const server = new McpServer(
+    { name: 'layr', version: '0.1.0' },
+    { instructions: loadInstructions() },
+  )
 
   server.registerTool(
     'layr_acquire_controller',
@@ -161,6 +174,24 @@ function createServer(): McpServer {
       description: 'Get the current controller lease holder (or null).',
     },
     async () => safe(() => layrFetch(config, '/api/v1/controller')),
+  )
+
+  server.registerTool(
+    'layr_set_fidelity',
+    {
+      description:
+        'Switch the active project between "wireframe" (rough sketch: structure and flow) and "hifi" (rendered with the chosen design system). Same screen JSON either way; this only changes how Layr draws it.',
+      inputSchema: {
+        fidelity: z.enum(['wireframe', 'hifi']),
+      },
+    },
+    async ({ fidelity }) =>
+      safe(() =>
+        layrFetch(config, '/api/projects/fidelity', {
+          method: 'POST',
+          body: JSON.stringify({ fidelity }),
+        }),
+      ),
   )
 
   server.registerTool(
@@ -288,12 +319,12 @@ function createServer(): McpServer {
     'layr_mutate_scene',
     {
       description:
-        'Apply scene mutation(s) to the active project. Requires controller when a lease is held. Ops: addScreen, updateScreen, removeScreen, addElement, updateElement, removeElement, replaceScene.',
+        'Apply scene mutation(s) to the active project. Requires controller when a lease is held. Screen content (preferred, scene v2 layout tree): replaceTree {screenId, root (node with inline children)}, addNode {screenId, parentId, node, index?}, updateNode {screenId, nodeId, props}, moveNode {screenId, nodeId, parentId, index?}, removeNode {screenId, nodeId}. Screens/pages: addScreen, updateScreen, removeScreen, addPage, updatePage, removePage, reorderPages, setActivePage, replaceScene. Legacy absolute elements: addElement, updateElement, removeElement. Canvas shows activePageId only; get_scene returns all pages.',
       inputSchema: {
         mutations: z
           .any()
           .describe(
-            'One mutation object or an array of mutations (addScreen, updateElement, …)',
+            'One mutation object or an array of mutations (addScreen, setActivePage, addPage, …)',
           ),
       },
     },

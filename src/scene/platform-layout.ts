@@ -11,10 +11,15 @@ import type {
   MobileScreen,
   PlatformLayout,
   Scene,
+  ScenePage,
   ScreenOrientation,
   UIElement,
 } from './types.ts'
-import { screenOrientation } from './types.ts'
+import {
+  DEFAULT_PAGE_ID,
+  defaultPages,
+  screenOrientation,
+} from './types.ts'
 
 const LAYOUT_PROP_KEYS = new Set([
   'x',
@@ -200,13 +205,48 @@ export function projectScene(
   }
 }
 
+/** Ensure pages + pageId exist (legacy scenes had a flat screen list). */
+export function normalizeScenePages(scene: Scene): Scene {
+  const rawPages = Array.isArray(scene.pages) ? scene.pages : []
+  const pages: ScenePage[] =
+    rawPages.length > 0
+      ? rawPages.map((p, i) => ({
+          id: typeof p?.id === 'string' && p.id ? p.id : `page-${i + 1}`,
+          name:
+            typeof p?.name === 'string' && p.name.trim()
+              ? p.name.trim()
+              : `Page ${i + 1}`,
+        }))
+      : defaultPages()
+
+  const pageIds = new Set(pages.map((p) => p.id))
+  let activePageId =
+    typeof scene.activePageId === 'string' && pageIds.has(scene.activePageId)
+      ? scene.activePageId
+      : pages[0]!.id
+
+  const fallbackPageId = pages[0]?.id ?? DEFAULT_PAGE_ID
+  const screens = (scene.screens ?? []).map((s) => {
+    const pageId =
+      typeof s.pageId === 'string' && pageIds.has(s.pageId)
+        ? s.pageId
+        : fallbackPageId
+    return { ...s, pageId }
+  })
+
+  if (!pageIds.has(activePageId)) activePageId = fallbackPageId
+
+  return { ...scene, pages, activePageId, screens }
+}
+
 export function normalizeScene(
   scene: Scene,
   platforms: TargetPlatform[] = ['mobile'],
 ): Scene {
+  const withPages = normalizeScenePages(scene)
   return {
-    ...scene,
-    screens: scene.screens.map((s) => normalizeScreen(s, platforms)),
+    ...withPages,
+    screens: withPages.screens.map((s) => normalizeScreen(s, platforms)),
   }
 }
 
@@ -275,6 +315,7 @@ export function createBlankMultiPlatformScreen(args: {
   y: number
   platforms: TargetPlatform[]
   orientation?: ScreenOrientation
+  pageId?: string
 }): MobileScreen {
   const platforms =
     args.platforms.length > 0 ? args.platforms : (['mobile'] as TargetPlatform[])
@@ -287,6 +328,7 @@ export function createBlankMultiPlatformScreen(args: {
     {
       id: args.id,
       name: args.name,
+      pageId: args.pageId ?? DEFAULT_PAGE_ID,
       x: args.x,
       y: args.y,
       width: 0,

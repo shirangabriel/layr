@@ -55,6 +55,7 @@ export const materialAdapter: DesignSystemAdapter = {
         },
         button: {
           height: 40,
+          borderWidth: 0,
         },
         field: {
           height: 56,

@@ -7,13 +7,21 @@ import {
 } from 'react'
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu'
 import { UndoToast, type UndoToastState } from '../UndoToast'
-import type { TargetPlatform } from '../projects/types'
+import type { Fidelity, TargetPlatform } from '../projects/types'
+import { SketchPackOverride } from '../elements/tree/SketchPackOverride'
 import type { SceneMutation } from '../scene/mutations'
 import {
   removeScreenAndReflow,
   restoreScreenAndReflow,
 } from '../scene/remove-screen'
-import type { MobileScreen, Scene, Selection, UIElement } from '../scene/types'
+import {
+  screensOnActivePage,
+  type MobileScreen,
+  type Scene,
+  type Selection,
+  type UIElement,
+} from '../scene/types'
+import type { TreeNode } from '../scene/tree/types'
 import { MobileScreen as MobileScreenView } from './MobileScreen'
 
 interface Props {
@@ -26,9 +34,10 @@ interface Props {
   onScreenInserted?: (screenId: string) => void
   platforms?: TargetPlatform[]
   activePlatform?: TargetPlatform
+  fidelity?: Fidelity
 }
 
-const MIN_SCALE = 0.25
+const MIN_SCALE = 0.1
 const MAX_SCALE = 3
 const ZOOM_STEP = 1.1
 const UNDO_MS = 5000
@@ -72,6 +81,7 @@ export function Canvas({
   onScreenInserted,
   platforms = ['mobile'],
   activePlatform = 'mobile',
+  fidelity = 'hifi',
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef(scene)
@@ -388,6 +398,34 @@ export function Canvas({
 
       if (current.kind === 'element') {
         const screen = currentScene.screens.find((s) => s.id === current.screenId)
+        const treeNode = screen?.nodes?.[current.elementId]
+        if (screen && treeNode) {
+          if (action === 'copy-id') {
+            await copyText(current.elementId)
+            return
+          }
+          if (action === 'delete') {
+            const nodes = screen.nodes!
+            if (current.elementId === screen.root) return
+            const parent = Object.values(nodes).find((n) => n.children?.includes(current.elementId))
+            if (!parent) return
+            const index = parent.children!.indexOf(current.elementId)
+            // Nested snapshot (children inline) so addNode restores the whole subtree.
+            const nest = (id: string): TreeNode => {
+              const n = nodes[id]!
+              return n.children ? { ...n, children: n.children.map(nest) as unknown as string[] } : { ...n }
+            }
+            const snapshot = structuredClone(nest(current.elementId))
+            const screenId = current.screenId
+            await mutate({ op: 'removeNode', screenId, nodeId: current.elementId })
+            onSelect({ kind: 'screen', screenId })
+            showUndo(`${treeNode.component} deleted`, async () => {
+              await mutate({ op: 'addNode', screenId, parentId: parent.id, node: snapshot, index })
+              onSelect({ kind: 'element', screenId, elementId: snapshot.id })
+            })
+          }
+          return
+        }
         const element = screen?.elements.find((el) => el.id === current.elementId)
         if (!screen || !element) return
 
@@ -446,7 +484,8 @@ export function Canvas({
         }}
       >
         <div className="canvas-grid" aria-hidden />
-        {scene.screens.map((screen) => (
+        <SketchPackOverride active={fidelity === 'wireframe'}>
+        {screensOnActivePage(scene).map((screen) => (
           <MobileScreenView
             key={screen.id}
             screen={screen}
@@ -455,6 +494,7 @@ export function Canvas({
             inspectMode={optionHeld}
             platforms={platforms}
             activePlatform={activePlatform}
+            fidelity={fidelity}
             onSelectScreen={(screenId) => onSelect({ kind: 'screen', screenId })}
             onSelectElement={(screenId, elementId) =>
               onSelect({ kind: 'element', screenId, elementId })
@@ -469,9 +509,10 @@ export function Canvas({
             onScreenInserted={onScreenInserted}
           />
         ))}
+        </SketchPackOverride>
       </div>
 
-      {scene.screens.length === 0 && (
+      {screensOnActivePage(scene).length === 0 && (
         <div className="canvas-empty">
           <p className="canvas-empty-hint">
             Ask your agent to add a screen — or use + to insert one

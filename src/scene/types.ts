@@ -1,4 +1,5 @@
 import type { TargetPlatform } from '../projects/types.ts'
+import type { NodeMap } from './tree/types.ts'
 
 export type ElementType =
   | 'label'
@@ -120,6 +121,8 @@ export interface PlatformLayout {
 export interface MobileScreen {
   id: string
   name: string
+  /** Page this screen belongs to (`Scene.pages`). */
+  pageId: string
   /** Canvas position (world coords) */
   x: number
   y: number
@@ -141,6 +144,26 @@ export interface MobileScreen {
   homeIndicator?: boolean
   elements: UIElement[]
   landscapeElements?: UIElement[]
+  /**
+   * Scene v2 content (docs/architecture-v2.md): semantic layout tree, shared by
+   * every platform and orientation (differences via node `overrides`). When
+   * `root` is set it replaces `elements` / `landscapeElements` for rendering.
+   */
+  root?: string
+  nodes?: NodeMap
+}
+
+/** Named canvas within a project (Figma-style page). */
+export interface ScenePage {
+  id: string
+  name: string
+}
+
+export const DEFAULT_PAGE_ID = 'page-1'
+export const DEFAULT_PAGE_NAME = 'Page 1'
+
+export function defaultPages(): ScenePage[] {
+  return [{ id: DEFAULT_PAGE_ID, name: DEFAULT_PAGE_NAME }]
 }
 
 /** Device status bar height inside mockup frames (logical px). */
@@ -153,10 +176,31 @@ export const SAFE_BOTTOM = 34
 export interface Scene {
   /** Document schema version for future migrations */
   version: 1
+  pages: ScenePage[]
+  /** Which page the canvas shows; screens on other pages stay in the document. */
+  activePageId: string
   screens: MobileScreen[]
 }
 
-export const EMPTY_SCENE: Scene = { version: 1, screens: [] }
+export const EMPTY_SCENE: Scene = {
+  version: 1,
+  pages: defaultPages(),
+  activePageId: DEFAULT_PAGE_ID,
+  screens: [],
+}
+
+/** Screens visible on the active page (canvas / device-all scope). */
+export function screensOnActivePage(scene: Scene): MobileScreen[] {
+  const pageId = scene.activePageId
+  return scene.screens.filter((s) => s.pageId === pageId)
+}
+
+export function screensOnPage(
+  scene: Scene,
+  pageId: string,
+): MobileScreen[] {
+  return scene.screens.filter((s) => s.pageId === pageId)
+}
 
 export type Selection =
   | { kind: 'screen'; screenId: string }

@@ -104,6 +104,8 @@ export function ElementView({
       element.background === 'transparent' ||
       element.background === '#F2F2F4' ||
       element.background === '#f2f2f4'
+    const btnBorder = t.button.borderWidth
+    const outlined = secondary && btnBorder > 0
     return (
       <button
         type="button"
@@ -118,12 +120,19 @@ export function ElementView({
           fontSize: t.typography.buttonFontSize,
           fontWeight: t.typography.buttonFontWeight,
           background: secondary
-            ? element.background === 'transparent'
+            ? element.background === 'transparent' || outlined
               ? 'transparent'
               : t.color.fieldBackground
             : t.color.primary,
-          color: secondary ? t.color.onSurfaceVariant : t.color.onPrimary,
+          color: secondary
+            ? outlined
+              ? t.color.onSurface
+              : t.color.onSurfaceVariant
+            : t.color.onPrimary,
           borderRadius: t.radius.button,
+          borderWidth: outlined ? btnBorder : 0,
+          borderStyle: outlined ? 'solid' : 'none',
+          borderColor: outlined ? t.color.outline : 'transparent',
         }}
         onClick={select}
         onContextMenu={context}

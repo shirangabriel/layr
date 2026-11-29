@@ -15,6 +15,7 @@ import {
   projectScreen,
   setLayout,
 } from './src/scene/platform-layout.js'
+import { reflowAllRows } from './src/scene/layout.js'
 import type { Scene, Selection } from './src/scene/types.js'
 import { EMPTY_SCENE } from './src/scene/types.js'
 import {
@@ -125,9 +126,12 @@ function seedSceneForPlatforms(platforms: TargetPlatform[]): Scene {
     x: 80,
     y: 80,
     platforms,
+    pageId: 'page-1',
   })
   return {
     version: 1,
+    pages: [{ id: 'page-1', name: 'Page 1' }],
+    activePageId: 'page-1',
     screens: [projectScreen(screen, active)],
   }
 }
@@ -427,6 +431,8 @@ export function selectionSyncPlugin(): Plugin {
                 updatedAt: now,
                 platforms,
                 activePlatform,
+                // New projects start as sketches; flip to hi-fi when the flow is agreed.
+                fidelity: 'wireframe',
               } satisfies ProjectMeta)
               writeJson(
                 projectScenePath(ws, id),
@@ -451,6 +457,33 @@ export function selectionSyncPlugin(): Plugin {
             .catch((err: Error) => {
               res.statusCode = 400
               res.end(err.message || 'Failed to create project')
+            })
+          return
+        }
+
+        if (pathOnly === '/api/projects/fidelity' && req.method === 'POST') {
+          void readBody(req)
+            .then((data) => {
+              const body = JSON.parse(data || '{}') as { projectId?: string; fidelity?: string }
+              const projectId = body.projectId || readActive().activeId
+              if (!projectId || !isSafeProjectId(projectId)) throw new Error('projectId required')
+              if (body.fidelity !== 'wireframe' && body.fidelity !== 'hifi') {
+                throw new Error('fidelity must be "wireframe" or "hifi"')
+              }
+              const meta = readProjectMeta(ws, projectId)
+              if (!meta) throw new Error(`Project not found: ${projectId}`)
+              writeJson(projectMetaPath(ws, projectId), {
+                ...meta,
+                fidelity: body.fidelity,
+                updatedAt: new Date().toISOString(),
+              })
+              bumpProjects()
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ ok: true, project: readProjectMeta(ws, projectId) }))
+            })
+            .catch((err: Error) => {
+              res.statusCode = 400
+              res.end(err.message || 'Failed to set fidelity')
             })
           return
         }
@@ -490,8 +523,9 @@ export function selectionSyncPlugin(): Plugin {
               }
               const projected = {
                 ...committed,
-                screens: committed.screens.map((s) =>
-                  projectScreen(s, nextPlatform),
+                // Frame sizes change per platform; re-space rows so they don't overlap.
+                screens: reflowAllRows(
+                  committed.screens.map((s) => projectScreen(s, nextPlatform)),
                 ),
               }
               writeJson(scenePath, projected)
@@ -754,6 +788,7 @@ export function selectionSyncPlugin(): Plugin {
               if (scene.version !== 1 || !Array.isArray(scene.screens)) {
                 throw new Error('Invalid scene')
               }
+              // normalizeScene (inside writeScene) migrates missing pages / pageIds
               writeScene(scene)
               res.statusCode = 204
               res.end()
@@ -761,6 +796,35 @@ export function selectionSyncPlugin(): Plugin {
             .catch((err: Error) => {
               res.statusCode = 400
               res.end(err.message || 'Invalid scene')
+            })
+          return
+        }
+
+        // Workspace-scoped design system (agents can't write browser localStorage).
+        const designSystemPath = path.join(ws.stateDir, 'design-system.json')
+        if (pathOnly === '/api/design-system' && req.method === 'GET') {
+          const body = readJson<{ id?: string }>(designSystemPath, {})
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ id: body.id ?? null }))
+          return
+        }
+        if (pathOnly === '/api/design-system' && req.method === 'PUT') {
+          void readBody(req)
+            .then((data) => {
+              const parsed = JSON.parse(data) as { id?: string | null }
+              if (!parsed.id) {
+                if (fs.existsSync(designSystemPath)) fs.unlinkSync(designSystemPath)
+                res.setHeader('Content-Type', 'application/json')
+                res.end(JSON.stringify({ ok: true, id: null }))
+                return
+              }
+              writeJson(designSystemPath, { id: parsed.id })
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ ok: true, id: parsed.id }))
+            })
+            .catch((err: Error) => {
+              res.statusCode = 400
+              res.end(err.message || 'Invalid design system')
             })
           return
         }

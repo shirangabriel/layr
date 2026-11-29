@@ -2,7 +2,9 @@
   "id": "destiny-login",
   "name": "Destiny Login",
   "createdAt": "2026-10-19T20:58:54.370Z",
-  "updatedAt": "2026-10-23T13:52:47.839Z",
-  "platforms": ["mobile"],
+  "updatedAt": "2026-10-29T18:14:18.377Z",
+  "platforms": [
+    "mobile"
+  ],
   "activePlatform": "mobile"
 }

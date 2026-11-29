@@ -6,8 +6,9 @@ import {
 } from 'react'
 import { DeviceSizePicker } from '../DeviceSizePicker'
 import { ElementView } from '../elements/ElementView'
+import { TreeView } from '../elements/tree/TreeView'
 import { useDesignSystem } from '../design-system/DesignSystemContext'
-import type { TargetPlatform } from '../projects/types'
+import type { Fidelity, TargetPlatform } from '../projects/types'
 import {
   applyDeviceToScreen,
   applyOrientationToScreen,
@@ -29,6 +30,8 @@ import {
   type Scene,
   type ScreenOrientation,
   type Selection,
+  HOME_INDICATOR_HEIGHT,
+  STATUS_BAR_HEIGHT,
   screenOrientation,
 } from '../scene/types'
 import { DeviceHomeIndicator } from './DeviceHomeIndicator'
@@ -42,6 +45,7 @@ interface Props {
   inspectMode: boolean
   platforms?: TargetPlatform[]
   activePlatform?: TargetPlatform
+  fidelity?: Fidelity
   onSelectScreen: (screenId: string) => void
   onSelectElement: (screenId: string, elementId: string) => void
   onScreenContextMenu: (
@@ -84,6 +88,7 @@ export function MobileScreen({
   inspectMode,
   platforms = ['mobile'],
   activePlatform = 'mobile',
+  fidelity = 'hifi',
   onSelectScreen,
   onSelectElement,
   onScreenContextMenu,
@@ -108,7 +113,8 @@ export function MobileScreen({
   const visibleElements = elementsForOrientation(screen)
   const surface = pack.tokens.color.surface
   const statusLight = isDarkHex(screen.background) || isDarkHex(surface)
-  const isEmpty = screen.elements.length === 0
+  const hasTree = Boolean(screen.root && screen.nodes?.[screen.root])
+  const isEmpty = !hasTree && screen.elements.length === 0
   const isMobilePlatform = activePlatform === 'mobile'
   const statusPlatform =
     device.platform === 'ios' || device.platform === 'android'
@@ -173,7 +179,7 @@ export function MobileScreen({
 
   return (
     <div
-      className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'} ${isEmpty ? 'is-empty' : ''} ${inspectMode ? 'is-inspecting' : ''}`}
+      className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'} ${isEmpty ? 'is-empty' : ''} ${inspectMode ? 'is-inspecting' : ''} ${fidelity === 'wireframe' ? 'is-sketch' : ''}`}
       data-design-system={pack.id}
       data-device={deviceId}
       style={{
@@ -314,7 +320,30 @@ export function MobileScreen({
             Ask your agent to design this screen
           </div>
         )}
-        {visibleElements.map((el) => (
+        {hasTree && (
+          <div
+            className="tree-content"
+            style={{
+              top: showStatusBar ? STATUS_BAR_HEIGHT : 0,
+              bottom: showHomeIndicator ? HOME_INDICATOR_HEIGHT : 0,
+            }}
+          >
+            <TreeView
+              root={screen.root!}
+              nodes={screen.nodes!}
+              platform={activePlatform}
+              orientation={orientation}
+              fidelity={fidelity}
+              frameWidth={screen.width}
+              selectedId={selectedElementId}
+              onSelect={(nodeId) => onSelectElement(screen.id, nodeId)}
+              onContextMenu={(nodeId, x, y) =>
+                onElementContextMenu(screen.id, nodeId, x, y)
+              }
+            />
+          </div>
+        )}
+        {!hasTree && visibleElements.map((el) => (
           <ElementView
             key={el.id}
             element={el}

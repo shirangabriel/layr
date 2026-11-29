@@ -9,6 +9,7 @@ import {
 } from './design-system/DesignSystemContext'
 import { findGoogleFont } from './design-system/fonts'
 import { NewProjectModal } from './NewProjectModal'
+import { PagesBar } from './PagesBar'
 import { ProjectsSidebar } from './ProjectsSidebar'
 import { useProjects } from './projects/useProjects'
 import type { TargetPlatform } from './projects/types'
@@ -20,7 +21,7 @@ import {
 } from './scene/device-actions'
 import { defaultDeviceId } from './scene/devices'
 import { useScene } from './scene/useScene'
-import type { Selection } from './scene/types'
+import { EMPTY_SCENE, type Selection } from './scene/types'
 import { syncSelection } from './selectionSync'
 import {
   applyTheme,
@@ -43,6 +44,7 @@ function AppShell() {
     recentProjects,
     createProject,
     setActivePlatform,
+    setFidelity,
     switchProject,
     renameProject,
     duplicateProject,
@@ -77,6 +79,7 @@ function AppShell() {
 
   const platforms = activeProject?.platforms ?? ['mobile']
   const activePlatform = activeProject?.activePlatform ?? 'mobile'
+  const fidelity = activeProject?.fidelity === 'wireframe' ? 'wireframe' : 'hifi'
 
   useEffect(() => {
     localStorage.setItem('layr-sidebar-open', String(sidebarOpen))
@@ -238,13 +241,17 @@ function AppShell() {
           onActivePlatformChange={(p) => {
             void onPlatformChange(p)
           }}
+          fidelity={fidelity}
+          onFidelityChange={(f) => {
+            void setFidelity(f, activeId)
+          }}
         />
         <SettingsMenu themeMode={themeMode} onThemeChange={setThemeMode} />
 
         {error && <div className="scene-error">{error}</div>}
 
         <Canvas
-          scene={loading ? { version: 1, screens: [] } : scene}
+          scene={loading ? EMPTY_SCENE : scene}
           selection={selection}
           onSelect={(next) => {
             setSelection(next)
@@ -255,6 +262,7 @@ function AppShell() {
           mutate={mutate}
           platforms={platforms}
           activePlatform={activePlatform}
+          fidelity={fidelity}
           onScreenInserted={(screenId) => {
             const next = { kind: 'screen' as const, screenId }
             setSelection(next)
@@ -262,44 +270,68 @@ function AppShell() {
           }}
         />
 
-        <footer className="chrome-bottom">
-          <div className="chrome-zoom">
-            <button
-              type="button"
-              className="chrome-btn"
-              onClick={() =>
-                setScale((s) => Math.max(0.25, +(s - 0.1).toFixed(2)))
+        <div className="chrome-bottom-stack">
+          <PagesBar
+            scene={loading ? EMPTY_SCENE : scene}
+            mutate={mutate}
+            onActivePageChange={(pageId) => {
+              const stillVisible =
+                selection &&
+                scene.screens.some(
+                  (s) => s.id === selection.screenId && s.pageId === pageId,
+                )
+              if (!stillVisible) {
+                setSelection(null)
+                syncSelection(null)
               }
-            >
-              −
-            </button>
-            <span>{Math.round(scale * 100)}%</span>
-            <button
-              type="button"
-              className="chrome-btn"
-              onClick={() =>
-                setScale((s) => Math.min(3, +(s + 0.1).toFixed(2)))
-              }
-            >
-              +
-            </button>
-          </div>
-          <ControllerChip
-            controller={controller}
-            onRelease={() => {
-              void releaseController().catch(() => {})
             }}
           />
-          <div
-            className="chrome-selection"
-            title="Selection synced for the agent — refer to this in chat"
-          >
-            {selectionLabel(selection)}
-            {platforms.length > 1 && (
-              <span className="chrome-platform-tag"> · {activePlatform}</span>
-            )}
-          </div>
-        </footer>
+          <footer className="chrome-bottom">
+            <div className="chrome-zoom">
+              <button
+                type="button"
+                className="chrome-btn"
+                onClick={() =>
+                  setScale((s) => Math.max(0.1, +(s - 0.1).toFixed(2)))
+                }
+              >
+                −
+              </button>
+              <span>{Math.round(scale * 100)}%</span>
+              <button
+                type="button"
+                className="chrome-btn"
+                onClick={() =>
+                  setScale((s) => Math.min(3, +(s + 0.1).toFixed(2)))
+                }
+              >
+                +
+              </button>
+            </div>
+            <ControllerChip
+              controller={controller}
+              onRelease={() => {
+                void releaseController().catch(() => {})
+              }}
+            />
+            <div
+              className="chrome-selection"
+              title="Selection synced for the agent — refer to this in chat"
+            >
+              {selectionLabel(selection)}
+              {platforms.length > 1 && (
+                <span className="chrome-platform-tag"> · {activePlatform}</span>
+              )}
+              {scene.pages.length > 1 && (
+                <span className="chrome-platform-tag">
+                  {' '}
+                  · {scene.pages.find((p) => p.id === scene.activePageId)?.name ??
+                    'Page'}
+                </span>
+              )}
+            </div>
+          </footer>
+        </div>
       </div>
     </div>
   )

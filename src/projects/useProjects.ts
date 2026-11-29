@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { ProjectMeta, TargetPlatform } from './types'
+import type { Fidelity, ProjectMeta, TargetPlatform } from './types'
 import { normalizeProjectMeta } from './types'
 import type { Scene } from '../scene/types'
 
@@ -79,6 +79,19 @@ export function useProjects() {
       }
       await refresh()
       return data
+    },
+    [refresh],
+  )
+
+  const setFidelity = useCallback(
+    async (fidelity: Fidelity, projectId?: string) => {
+      const res = await fetch('/api/projects/fidelity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId, fidelity }),
+      })
+      if (!res.ok) throw new Error(await res.text())
+      await refresh()
     },
     [refresh],
   )
@@ -172,6 +185,7 @@ export function useProjects() {
     refresh,
     createProject,
     setActivePlatform,
+    setFidelity,
     switchProject,
     renameProject,
     duplicateProject,

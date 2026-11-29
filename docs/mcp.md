@@ -89,4 +89,4 @@ Chat-driven (no canvas command box):
 
 `layr_claim_command` / complete are optional (for queue adapters only).
 
-Scene responses are projected to the project’s `activePlatform` (see `X-Active-Platform`). Structural add/remove fans out across `platforms`; redesign web/desktop layouts rather than stretching mobile. Design rules: [`AGENTS.md`](../AGENTS.md).
+Scene responses are projected to the project’s `activePlatform` (see `X-Active-Platform`). Structural add/remove fans out across `platforms`; redesign web/desktop layouts rather than stretching mobile. Scenes also have Figma-style **pages** (`pages`, `activePageId`, `screen.pageId`): `get_scene` returns all pages; the canvas shows the active page only. Page ops: `addPage`, `updatePage`, `removePage`, `reorderPages`, `setActivePage`. Design rules: [`AGENTS.md`](../AGENTS.md).

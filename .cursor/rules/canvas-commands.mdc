@@ -28,4 +28,4 @@ If you cannot call HTTP/MCP: read `.layr/state/selection.json` and edit `.layr/p
 
 ## Mutation ops
 
-`POST /api/scene/mutate`: `addScreen`, `updateScreen`, `removeScreen`, `addElement`, `updateElement`, `removeElement`, `replaceScene`. Element ops accept `"slot": "elements" | "landscapeElements"` and optional `"platform"`. Structure fans out across project platforms; layout edits stay on the active platform. See `AGENTS.md` § Platforms.
+`POST /api/scene/mutate`: `addScreen`, `updateScreen`, `removeScreen`, `addElement`, `updateElement`, `removeElement`, `addPage`, `updatePage`, `removePage`, `reorderPages`, `setActivePage`, `replaceScene`. Element ops accept `"slot": "elements" | "landscapeElements"` and optional `"platform"`. Structure fans out across project platforms; layout edits stay on the active platform. Pages group screens (`pageId` / `activePageId`); canvas shows the active page only. See `AGENTS.md` § Pages and § Platforms.

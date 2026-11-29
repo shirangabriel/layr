@@ -44,8 +44,8 @@ function buildState(
   const selectedNode = selectedId ? findEl(body, selectedId) : null
   const hoveredNode = hoveredId ? findEl(body, hoveredId) : null
 
-  const originRect = selectedNode ? readElementRect(selectedNode) : null
-  const hoverRect = hoveredNode ? readElementRect(hoveredNode) : null
+  const originRect = selectedNode ? readElementRect(selectedNode, body) : null
+  const hoverRect = hoveredNode ? readElementRect(hoveredNode, body) : null
 
   // Option + hover another element while one is selected → gap between them.
   if (

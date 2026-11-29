@@ -166,13 +166,23 @@ export function measureBetween(a: Rect, b: Rect): Guide[] {
   return guides.filter((g) => g.value > 0)
 }
 
-export function readElementRect(node: HTMLElement): Rect {
-  return {
-    x: node.offsetLeft,
-    y: node.offsetTop,
-    w: node.offsetWidth,
-    h: node.offsetHeight,
+/**
+ * Element rect in the screen body's coordinate space. Walks the offsetParent
+ * chain so nested layout-tree nodes (v2) measure correctly, not just direct
+ * absolutely positioned children (v1). Unaffected by canvas zoom transforms.
+ */
+export function readElementRect(node: HTMLElement, body?: HTMLElement | null): Rect {
+  let x = 0
+  let y = 0
+  let cur: HTMLElement | null = node
+  while (cur && cur !== body) {
+    x += cur.offsetLeft
+    y += cur.offsetTop
+    const parent = cur.offsetParent as HTMLElement | null
+    if (!body || !parent || !body.contains(parent)) break
+    cur = parent
   }
+  return { x, y, w: node.offsetWidth, h: node.offsetHeight }
 }
 
 export function readParentRect(node: HTMLElement): Rect {

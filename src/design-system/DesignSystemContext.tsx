@@ -97,18 +97,45 @@ function withPrimary(
   }
 }
 
+/**
+ * Wireframe is a fidelity, not a design system: its pack stays registered (it
+ * drives legacy v1 elements in wireframe fidelity) but is hidden from the picker.
+ */
+const WIREFRAME_PACK_ID = 'wireframe'
+
 export function DesignSystemProvider({ children }: { children: ReactNode }) {
-  const packs = useMemo(() => listDesignSystems(), [])
+  const packs = useMemo(
+    () => listDesignSystems().filter((p) => p.id !== WIREFRAME_PACK_ID),
+    [],
+  )
   const defaultId = packs[0]?.id ?? 'material'
   const [id, setId] = useState(() => {
     const stored = loadDesignSystemId(defaultId)
-    return getDesignSystem(stored) ? stored : defaultId
+    return stored !== WIREFRAME_PACK_ID && getDesignSystem(stored) ? stored : defaultId
   })
   const [primaryOverride, setPrimaryOverride] = useState<string | null>(() =>
     loadPrimaryColor(),
   )
   const [fontId, setFontIdState] = useState<MockupFontId>(() => loadMockupFontId())
   const [previewFontId, setPreviewFontId] = useState<MockupFontId | null>(null)
+
+  // Prefer workspace `.layr/state/design-system.json` when present (agent-writable).
+  useEffect(() => {
+    let cancelled = false
+    void fetch('/api/design-system')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body: { id?: string | null } | null) => {
+        if (cancelled || !body?.id || body.id === WIREFRAME_PACK_ID || !getDesignSystem(body.id)) return
+        setId(body.id)
+        saveDesignSystemId(body.id)
+      })
+      .catch(() => {
+        /* ignore — localStorage fallback remains */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const basePack = getDesignSystem(id) ?? packs[0]!
   const pack = useMemo(
@@ -157,9 +184,16 @@ export function DesignSystemProvider({ children }: { children: ReactNode }) {
       pack,
       packs,
       setDesignSystemId: (next) => {
-        if (!getDesignSystem(next)) return
+        if (next === WIREFRAME_PACK_ID || !getDesignSystem(next)) return
         setId(next)
         saveDesignSystemId(next)
+        void fetch('/api/design-system', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: next }),
+        }).catch(() => {
+          /* localStorage already updated */
+        })
       },
       primaryColor,
       primaryIsDefault,
@@ -196,4 +230,22 @@ export function useDesignSystem() {
     throw new Error('useDesignSystem must be used within DesignSystemProvider')
   }
   return ctx
+}
+
+/**
+ * Force a pack for a subtree (e.g. the sketch pack in wireframe fidelity) while
+ * keeping the rest of the context (pickers keep showing the chosen system).
+ */
+export function PackOverride({
+  pack,
+  fontFamily,
+  children,
+}: {
+  pack: DesignSystemPack
+  fontFamily: string
+  children: ReactNode
+}) {
+  const parent = useDesignSystem()
+  const value = useMemo(() => ({ ...parent, pack, fontFamily }), [parent, pack, fontFamily])
+  return <DesignSystemContext.Provider value={value}>{children}</DesignSystemContext.Provider>
 }

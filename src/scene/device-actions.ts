@@ -12,6 +12,7 @@ import {
 import { scaleElements } from './scale-layout'
 import {
   screenOrientation,
+  screensOnActivePage,
   type MobileScreen,
   type PlatformLayout,
   type Scene,
@@ -121,12 +122,17 @@ export function applyDeviceToScreen(
     // Ignore mismatched presets (e.g. phone size while viewing web)
     return []
   }
-  const resized = scene.screens.map((s) =>
-    s.id === screenId
-      ? scaleScreenToDevice(s, nextDeviceId, platform, platforms)
-      : s,
-  )
-  return mutationsAfterReflow(scene, resized, platform, platforms)
+  const targetScreen = scene.screens.find((s) => s.id === screenId)
+  if (!targetScreen) return []
+  const pageId = targetScreen.pageId
+  const pageScreens = scene.screens
+    .filter((s) => s.pageId === pageId)
+    .map((s) =>
+      s.id === screenId
+        ? scaleScreenToDevice(s, nextDeviceId, platform, platforms)
+        : s,
+    )
+  return mutationsAfterReflow(scene, pageScreens, platform, platforms)
 }
 
 /** Flip orientation for one screen using its current device preset (mobile only). */
@@ -138,27 +144,32 @@ export function applyOrientationToScreen(
   platforms: TargetPlatform[] = ['mobile'],
 ): SceneMutation[] {
   if (platform !== 'mobile') return []
-  const resized = scene.screens.map((s) => {
-    if (s.id !== screenId) return s
-    const normalized = normalizeScreen(s, platforms)
-    if (screenOrientation(normalized) === next) return s
-    const deviceId = resolveDeviceId(normalized)
-    const frame = frameForDevice(deviceId, next)
-    const layout = normalized.layouts?.mobile
-    if (!layout) return s
-    const nextLayout: PlatformLayout = {
-      ...layout,
-      deviceId,
-      orientation: next,
-      width: frame.width,
-      height: frame.height,
-    }
-    return projectScreen(setLayout(normalized, 'mobile', nextLayout), 'mobile')
-  })
-  return mutationsAfterReflow(scene, resized, platform, platforms)
+  const targetScreen = scene.screens.find((s) => s.id === screenId)
+  if (!targetScreen) return []
+  const pageId = targetScreen.pageId
+  const pageScreens = scene.screens
+    .filter((s) => s.pageId === pageId)
+    .map((s) => {
+      if (s.id !== screenId) return s
+      const normalized = normalizeScreen(s, platforms)
+      if (screenOrientation(normalized) === next) return s
+      const deviceId = resolveDeviceId(normalized)
+      const frame = frameForDevice(deviceId, next)
+      const layout = normalized.layouts?.mobile
+      if (!layout) return s
+      const nextLayout: PlatformLayout = {
+        ...layout,
+        deviceId,
+        orientation: next,
+        width: frame.width,
+        height: frame.height,
+      }
+      return projectScreen(setLayout(normalized, 'mobile', nextLayout), 'mobile')
+    })
+  return mutationsAfterReflow(scene, pageScreens, platform, platforms)
 }
 
-/** Change device size for every screen in the project (active platform only). */
+/** Change device size for every screen on the active page (active platform only). */
 export function applyDeviceToAllScreens(
   scene: Scene,
   nextDeviceId: string,
@@ -167,17 +178,19 @@ export function applyDeviceToAllScreens(
 ): SceneMutation[] {
   const target = targetPlatformOf(getDevice(nextDeviceId))
   if (target !== platform) return []
-  const resized = scene.screens.map((s) =>
+  const pageScreens = screensOnActivePage(scene).map((s) =>
     scaleScreenToDevice(s, nextDeviceId, platform, platforms),
   )
-  return mutationsAfterReflow(scene, resized, platform, platforms)
+  // Reflow only the active page so other pages' positions stay put.
+  return mutationsAfterReflow(scene, pageScreens, platform, platforms)
 }
 
-/** Dominant device id across screens (for the global picker). */
+/** Dominant device id across screens on the active page (for the global picker). */
 export function sceneDeviceId(scene: Scene, fallback: string): string {
-  if (scene.screens.length === 0) return fallback
+  const screens = screensOnActivePage(scene)
+  if (screens.length === 0) return fallback
   const counts = new Map<string, number>()
-  for (const s of scene.screens) {
+  for (const s of screens) {
     const id = resolveDeviceId(s)
     counts.set(id, (counts.get(id) ?? 0) + 1)
   }
@@ -193,7 +206,8 @@ export function sceneDeviceId(scene: Scene, fallback: string): string {
 }
 
 export function sceneHasMixedDevices(scene: Scene): boolean {
-  if (scene.screens.length <= 1) return false
-  const first = resolveDeviceId(scene.screens[0]!)
-  return scene.screens.some((s) => resolveDeviceId(s) !== first)
+  const screens = screensOnActivePage(scene)
+  if (screens.length <= 1) return false
+  const first = resolveDeviceId(screens[0]!)
+  return screens.some((s) => resolveDeviceId(s) !== first)
 }

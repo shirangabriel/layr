@@ -81,6 +81,7 @@ export const ICON_NAMES = [
   'gift',
   'zap',
   'sparkles',
+  'bar-chart',
 ] as const
 
 export type IconName = (typeof ICON_NAMES)[number]
@@ -388,5 +389,11 @@ export const GLYPHS: Record<IconName, GlyphPrimitive[]> = {
     { tag: 'path', d: 'M22 5h-4' },
     { tag: 'path', d: 'M4 17v2' },
     { tag: 'path', d: 'M5 18H3' },
+  ],
+  'bar-chart': [
+    { tag: 'path', d: 'M3 3v18h18' },
+    { tag: 'path', d: 'M18 17V9' },
+    { tag: 'path', d: 'M13 17V5' },
+    { tag: 'path', d: 'M8 17v-3' },
   ],
 }

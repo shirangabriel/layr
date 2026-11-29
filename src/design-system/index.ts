@@ -1,5 +1,6 @@
 import { appleAdapter } from './adapters/apple'
 import { materialAdapter } from './adapters/material'
+import { wireframeAdapter } from './adapters/wireframe'
 import { registerAdapter } from './registry'
 
 let bootstrapped = false
@@ -9,6 +10,7 @@ export function bootstrapDesignSystems() {
   if (bootstrapped) return
   registerAdapter(materialAdapter)
   registerAdapter(appleAdapter)
+  registerAdapter(wireframeAdapter)
   bootstrapped = true
 }
 

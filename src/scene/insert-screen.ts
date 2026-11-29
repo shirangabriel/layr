@@ -9,6 +9,7 @@ import {
 } from './platform-layout'
 import {
   screenOrientation,
+  screensOnActivePage,
   type MobileScreen,
   type Scene,
 } from './types'
@@ -27,7 +28,8 @@ function uniqueScreenId(scene: Scene): string {
 }
 
 function blankScreenName(scene: Scene): string {
-  return `Screen ${scene.screens.length + 1}`
+  const onPage = screensOnActivePage(scene).length
+  return `Screen ${onPage + 1}`
 }
 
 function createBlankScreen(
@@ -57,6 +59,7 @@ function createBlankScreen(
     y,
     platforms,
     orientation,
+    pageId: anchor.pageId || scene.activePageId,
   })
 
   // Match anchor device on the active platform when possible
@@ -123,12 +126,18 @@ export function insertScreenAdjacent(
     platforms,
     activePlatform,
   )
-  let nextScreens = [...scene.screens, blank]
+  // Reflow only within the active page so other pages' positions stay put.
+  const otherPages = scene.screens.filter((s) => s.pageId !== blank.pageId)
+  let pageScreens = [
+    ...scene.screens.filter((s) => s.pageId === blank.pageId),
+    blank,
+  ]
 
   if (side === 'left' || side === 'right') {
-    nextScreens = reflowRow(nextScreens, blank.id)
+    pageScreens = reflowRow(pageScreens, blank.id)
   }
 
+  const nextScreens = [...otherPages, ...pageScreens]
   const mutations = mutationsFromDiff(scene, nextScreens, blank.id)
   if (mutations.length === 0) return null
   return { mutations, screenId: blank.id }
