@@ -1,0 +1,151 @@
+/**
+ * Scene v2 screen content: a semantic layout tree (see docs/architecture-v2.md).
+ *
+ * The agent describes WHAT is on a screen (components, variants, structure).
+ * Layr decides HOW it looks: positions come from CSS flex/grid, visuals from
+ * the active design system. No coordinates or styles live in these nodes,
+ * except px sizes on Image / Overlay placement / maxWidth.
+ */
+import type { TargetPlatform } from '../../projects/types.ts'
+
+/** Spacing scale (8pt rhythm). */
+export const SPACE = {
+  none: 0,
+  xs: 4,
+  sm: 8,
+  md: 16,
+  lg: 24,
+  xl: 32,
+  '2xl': 48,
+} as const
+export type SpaceToken = keyof typeof SPACE
+
+/** Uniform token, or [vertical, horizontal]. */
+export type Padding = SpaceToken | [SpaceToken, SpaceToken]
+
+export type Align = 'start' | 'center' | 'end' | 'stretch'
+export type Justify = 'start' | 'center' | 'end' | 'between'
+
+/** How a node sits inside its parent. */
+export interface NodeLayout {
+  /** Take remaining space along the parent stack's direction. */
+  grow?: boolean
+  /** Cross-axis alignment override. */
+  align?: Align
+  /** Columns spanned inside a Grid (clamped to the grid's columns). */
+  span?: number
+  /** Cap width in px (readable columns on web/desktop). Centered when set. */
+  maxWidth?: number
+  /** Overlay children only: px offsets from the overlay's edges. */
+  position?: { top?: number; right?: number; bottom?: number; left?: number }
+}
+
+/**
+ * Override keys: `<platform>` or `<platform>:<orientation>`, e.g. `web`,
+ * `mobile:landscape`. Most specific wins. Values are partial node props.
+ */
+export type OverrideKey = TargetPlatform | `${TargetPlatform}:${'portrait' | 'landscape'}`
+
+export const COMPONENTS = [
+  // layout
+  'Stack',
+  'Grid',
+  'Card',
+  'List',
+  'Divider',
+  'Spacer',
+  'Overlay',
+  // content
+  'Text',
+  'Icon',
+  'Image',
+  'Avatar',
+  'Badge',
+  // inputs
+  'Button',
+  'IconButton',
+  'TextField',
+  'Checkbox',
+  'Switch',
+  'Radio',
+  'Select',
+  'Slider',
+  'SegmentedControl',
+  // navigation
+  'TopBar',
+  'TabBar',
+  'Tabs',
+  'Link',
+  'ListItem',
+  // feedback
+  'ProgressBar',
+  'ProgressRing',
+  'Pagination',
+] as const
+export type ComponentName = (typeof COMPONENTS)[number]
+
+/** Components that may have `children`. */
+export const CONTAINERS: ReadonlySet<ComponentName> = new Set([
+  'Stack',
+  'Grid',
+  'Card',
+  'List',
+  'Overlay',
+])
+
+export type TextRole = 'display' | 'title' | 'headline' | 'body' | 'label' | 'caption'
+export type Tone = 'default' | 'muted' | 'primary' | 'danger' | 'success'
+export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'danger'
+export type Surface = 'default' | 'muted' | 'primary'
+
+/**
+ * One node. Props are flat on the node (A2UI style); unknown props are kept
+ * but ignored by renderers. See `CATALOG` for each component's props.
+ */
+export interface TreeNode {
+  id: string
+  component: ComponentName
+  children?: string[]
+  layout?: NodeLayout
+  overrides?: Partial<Record<OverrideKey, Partial<Omit<TreeNode, 'id' | 'component' | 'overrides'>>>>
+  [prop: string]: unknown
+}
+
+export type NodeMap = Record<string, TreeNode>
+
+/** Human/agent-readable catalog: props per component (served to agents). */
+export const CATALOG: Record<ComponentName, { group: string; props: string; container?: boolean }> = {
+  Stack: { group: 'layout', container: true, props: "direction: 'column'|'row' (column), gap: Space, padding: Space|[v,h], align: Align (column→stretch), justify: 'start'|'center'|'end'|'between', wrap, scroll, surface: 'default'|'muted'|'primary'" },
+  Grid: { group: 'layout', container: true, props: 'columns?: number (device grid: mobile 4, tablet 8, web 12), gap: Space; children set layout.span' },
+  Card: { group: 'layout', container: true, props: "gap: Space (sm), padding: Space (md), direction, surface" },
+  List: { group: 'layout', container: true, props: 'dividers: boolean (true); children usually ListItem' },
+  Divider: { group: 'layout', props: '' },
+  Spacer: { group: 'layout', props: 'size: Space; or layout.grow to push siblings apart' },
+  Overlay: { group: 'layout', container: true, props: 'children flow as a column; children with layout.position {top,right,bottom,left} px float on top (FABs, badges, hero art)' },
+  Text: { group: 'content', props: "text, role: 'display'|'title'|'headline'|'body'|'label'|'caption' (body), tone: Tone, align: 'start'|'center'|'end', maxLines" },
+  Icon: { group: 'content', props: "name (glyph id from ICON_NAMES), size: 'sm'|'md'|'lg' (md), tone" },
+  Image: { group: 'content', props: "alt (caption for placeholder), src?, aspect: '1:1'|'4:3'|'16:9'|'3:4' or height px, shape: 'rounded'|'circle'|'square'" },
+  Avatar: { group: 'content', props: "name (initials), src?, size: 'sm'|'md'|'lg'" },
+  Badge: { group: 'content', props: 'text, tone' },
+  Button: { group: 'inputs', props: "label, variant: 'primary'|'secondary'|'tertiary'|'danger' (primary), size: 'sm'|'md'|'lg', icon?, iconPosition: 'start'|'end', disabled" },
+  IconButton: { group: 'inputs', props: "icon, label (a11y), variant: 'primary'|'secondary'|'tertiary' (tertiary)" },
+  TextField: { group: 'inputs', props: "label?, placeholder?, value?, kind: 'text'|'email'|'password'|'search'|'multiline', helper?, error?, leadingIcon?, trailingIcon? (password → eye)" },
+  Checkbox: { group: 'inputs', props: 'label, checked' },
+  Switch: { group: 'inputs', props: 'label, checked' },
+  Radio: { group: 'inputs', props: 'label, checked' },
+  Select: { group: 'inputs', props: 'label?, value?, placeholder?' },
+  Slider: { group: 'inputs', props: 'value: 0–100, label?' },
+  SegmentedControl: { group: 'inputs', props: 'options: string[], selected: index' },
+  TopBar: { group: 'navigation', props: 'title?, leading?: icon name, trailing?: icon name[], large?: boolean' },
+  TabBar: { group: 'navigation', props: 'items: {icon, label}[], selected: index (screen bottom nav)' },
+  Tabs: { group: 'navigation', props: 'items: string[], selected: index' },
+  Link: { group: 'navigation', props: "text, align: 'start'|'center'|'end'" },
+  ListItem: { group: 'navigation', props: "title, subtitle?, leading?: icon name, trailing?: 'chevron'|'checkbox'|'switch'|string, checked?" },
+  ProgressBar: { group: 'feedback', props: 'value: 0–1, label?' },
+  ProgressRing: { group: 'feedback', props: "value: 0–1, label?, size: 'sm'|'md'|'lg'" },
+  Pagination: { group: 'feedback', props: 'steps, current (1-based)' },
+}
+
+export function isComponent(name: unknown): name is ComponentName {
+  return typeof name === 'string' && (COMPONENTS as readonly string[]).includes(name)
+}

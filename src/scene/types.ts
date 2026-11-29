@@ -1,4 +1,13 @@
-export type ElementType = 'label' | 'button' | 'textfield' | 'image'
+import type { TargetPlatform } from '../projects/types.ts'
+import type { NodeMap } from './tree/types.ts'
+
+export type ElementType =
+  | 'label'
+  | 'button'
+  | 'textfield'
+  | 'image'
+  | 'icon'
+  | 'pagination'
 
 export interface LabelElement {
   id: string
@@ -55,48 +64,106 @@ export interface ImageElement {
   objectFit?: 'cover' | 'contain' | 'fill'
 }
 
+/**
+ * Outline glyph from the curated set in `src/icons/glyphs.ts`.
+ * Use `name` from `ICON_NAMES` (e.g. `search`, `heart`, `chevron-left`).
+ */
+export interface IconElement {
+  id: string
+  type: 'icon'
+  x: number
+  y: number
+  /** Glyph id from `ICON_NAMES` */
+  name: string
+  /** Box size in px (width = height). Defaults to 24. */
+  size?: number
+  color?: string
+  /** SVG stroke width at 24×24. Defaults to 2. */
+  strokeWidth?: number
+}
+
+export interface PaginationElement {
+  id: string
+  type: 'pagination'
+  x: number
+  y: number
+  width: number
+  height: number
+  steps: number
+  /** One-based current page. */
+  current: number
+}
+
 export type UIElement =
   | LabelElement
   | ButtonElement
   | TextFieldElement
   | ImageElement
+  | IconElement
+  | PaginationElement
 
 export type ScreenOrientation = 'portrait' | 'landscape'
+
+/** Per-platform frame + element lists for one logical screen. */
+export interface PlatformLayout {
+  deviceId: string
+  width: number
+  height: number
+  /** Mobile only; ignored for web/desktop. */
+  orientation?: ScreenOrientation
+  statusBar?: boolean
+  homeIndicator?: boolean
+  elements: UIElement[]
+  /** Mobile only. */
+  landscapeElements?: UIElement[]
+}
 
 export interface MobileScreen {
   id: string
   name: string
+  /** Page this screen belongs to (`Scene.pages`). */
+  pageId: string
   /** Canvas position (world coords) */
   x: number
   y: number
-  width: number
-  height: number
-  /** Explicit orientation; derived from width/height when omitted */
-  orientation?: ScreenOrientation
-  /**
-   * Device preset id from `DEVICE_PRESETS` (e.g. `iphone-14`, `pixel-7`).
-   * When omitted, inferred from width/height.
-   */
-  deviceId?: string
   background?: string
   /**
-   * Device status bar chrome. Defaults to true when omitted.
-   * Hide only when the user explicitly asks (immersive / media / games).
+   * Per-platform layouts. Canonical storage after migration.
+   * When missing, legacy top-level fields are treated as `mobile`.
    */
+  layouts?: Partial<Record<TargetPlatform, PlatformLayout>>
+  /**
+   * Active-platform projection (mirrored from `layouts[active]` for canvas).
+   * Also used as legacy mobile fields when `layouts` is absent.
+   */
+  width: number
+  height: number
+  orientation?: ScreenOrientation
+  deviceId?: string
   statusBar?: boolean
-  /**
-   * Bottom home indicator / gesture bar. Defaults to true when omitted.
-   * Hidden automatically on devices without one (e.g. iPhone SE).
-   * Hide only when the user explicitly asks (immersive / media / games).
-   */
   homeIndicator?: boolean
-  /** Portrait (default) layout elements */
   elements: UIElement[]
-  /**
-   * Landscape layout. When omitted and orientation is landscape,
-   * a centered-column fallback is derived from `elements`.
-   */
   landscapeElements?: UIElement[]
+  /**
+   * Scene v2 content (docs/architecture-v2.md): semantic layout tree, shared by
+   * every platform and orientation (differences via node `overrides`). When
+   * `root` is set it replaces `elements` / `landscapeElements` for rendering.
+   */
+  root?: string
+  nodes?: NodeMap
+}
+
+/** Named canvas within a project (Figma-style page). */
+export interface ScenePage {
+  id: string
+  name: string
+}
+
+export const DEFAULT_PAGE_ID = 'page-1'
+export const DEFAULT_PAGE_NAME = 'Page 1'
+
+export function defaultPages(): ScenePage[] {
+  return [{ id: DEFAULT_PAGE_ID, name: DEFAULT_PAGE_NAME }]
 }
 
 /** Device status bar height inside mockup frames (logical px). */
@@ -109,10 +176,31 @@ export const SAFE_BOTTOM = 34
 export interface Scene {
   /** Document schema version for future migrations */
   version: 1
+  pages: ScenePage[]
+  /** Which page the canvas shows; screens on other pages stay in the document. */
+  activePageId: string
   screens: MobileScreen[]
 }
 
-export const EMPTY_SCENE: Scene = { version: 1, screens: [] }
+export const EMPTY_SCENE: Scene = {
+  version: 1,
+  pages: defaultPages(),
+  activePageId: DEFAULT_PAGE_ID,
+  screens: [],
+}
+
+/** Screens visible on the active page (canvas / device-all scope). */
+export function screensOnActivePage(scene: Scene): MobileScreen[] {
+  const pageId = scene.activePageId
+  return scene.screens.filter((s) => s.pageId === pageId)
+}
+
+export function screensOnPage(
+  scene: Scene,
+  pageId: string,
+): MobileScreen[] {
+  return scene.screens.filter((s) => s.pageId === pageId)
+}
 
 export type Selection =
   | { kind: 'screen'; screenId: string }
@@ -126,7 +214,9 @@ export const MOBILE_FRAME_LANDSCAPE = {
   height: MOBILE_FRAME.width,
 } as const
 
-export function screenOrientation(screen: Pick<MobileScreen, 'width' | 'height' | 'orientation'>): ScreenOrientation {
+export function screenOrientation(
+  screen: Pick<MobileScreen, 'width' | 'height' | 'orientation'>,
+): ScreenOrientation {
   if (screen.orientation) return screen.orientation
   return screen.width >= screen.height ? 'landscape' : 'portrait'
 }

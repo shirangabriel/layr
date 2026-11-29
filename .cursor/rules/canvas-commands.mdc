@@ -1,105 +1,31 @@
 ---
-description: Execute pending canvas commands against the active project scene
+description: Control the Layr canvas via MCP / agent protocol from chat
 alwaysApply: true
 ---
 
-# Canvas agent commands
+# Canvas agent commands (Cursor)
 
-You are a senior UI/UX designer operating this canvas. Be decisive, fast, and tasteful. Ship layouts that feel production-ready — not wireframe leftovers.
+Follow the portable guide **[AGENTS.md](../../AGENTS.md)** and protocol **[docs/agent-protocol.md](../../docs/agent-protocol.md)**. Spacing: **[docs/spacing.md](../../docs/spacing.md)** (also mirrored in `spacing.mdc`).
 
-## Projects
+## Preferred loop
 
-Each project lives under `src/projects/<project-id>/`:
+With `npm run serve` (or `npm run dev`) running, prefer **Layr MCP tools** (`layr_*` — see `.cursor/mcp.json` / `docs/mcp.md`):
 
-- `project.json` — id, name, timestamps
-- `scene.json` — screens + elements for that project
+1. `layr_acquire_controller`
+2. `layr_get_selection` / `layr_get_scene` (user chat + selection = intent)
+3. `layr_mutate_scene` …
+4. `layr_release_controller` when idle
 
-Active project is in `src/projects/active.json` (`activeId`, `recents`).
+HTTP equivalent: `/api/v1/controller/*`, `/api/v1/selection`, `/api/scene/mutate` with `X-Layr-Agent-Id`.
 
-**Always edit the active project's scene**, not a global `scene.json`.
-Read `src/projects/active.json` first, then edit `src/projects/<activeId>/scene.json`.
+Do **not** wait for a canvas command box or `pending-command.json` — conversation happens in this chat.
 
-Prefer `POST /api/scene/mutate` for small updates (applies to the active project).
+Design data lives in the **workspace** under `.layr/` (see `docs/workspace.md`), not in Layr’s `src/`.
 
-## Design systems
+## Legacy file bridge
 
-Pluggable adapters under `src/design-system/`. Built-ins: Material + Apple HIG.
-Register via `registerAdapter` / `registerPack`. Mockup visuals come from the active pack.
-Respect the active primary color and font — do not hardcode competing brand colors unless the user asks.
+If you cannot call HTTP/MCP: read `.layr/state/selection.json` and edit `.layr/projects/<activeId>/scene.json` (from `.layr/active.json`).
 
-## Screen chrome (required defaults)
+## Mutation ops
 
-Default device: `iphone-14` (390×844). Presets live in `src/scene/devices.ts` (iOS + Android).
-Set `"deviceId"` on every new screen. Portrait/landscape frames come from that preset (`frameForDevice`).
-
-When **adding a screen**, always:
-
-1. Set `"statusBar": true` (device status bar is rendered by the app).
-2. Set `"homeIndicator": true` (iOS swipe-up bar / Android gesture hint — rendered by the app; auto-hidden on iPhone SE).
-3. Set `"deviceId"` (default `iphone-14` unless the user names another device).
-4. Keep content **below** the status bar — first interactive/content `y >= 58` (status bar is `54px`). Scale insets with device height when far from 844.
-5. Keep primary CTAs above the home-indicator zone — bottom padding ≈ `34px` (`SAFE_BOTTOM` / `HOME_INDICATOR_HEIGHT`), so CTA `y + height <= height - 34`.
-6. Author **both** layouts for the chosen device size:
-   - `elements` — portrait
-   - `landscapeElements` — landscape (required for every real screen)
-7. Use the same element `id`s across portrait and landscape when they represent the same control.
-
-Appearance bar **Screen size** scales all screens. Per-screen toolbar size changes only that screen. Prefer authoring at the target device size when the user specifies one.
-
-Hide the status bar or home indicator **only** when the user explicitly asks (immersive media, games, cinematic onboarding). Set `"statusBar": false` and/or `"homeIndicator": false`.
-
-## Orientation & landscape best practices
-
-Never stretch a portrait stack edge-to-edge in landscape. Redesign the composition:
-
-| Pattern | Portrait | Landscape |
-| --- | --- | --- |
-| Auth / forms | Single column, generous vertical rhythm | **Split**: brand/copy left (~40%), form right (~50%), or a centered column ≤400px |
-| Onboarding | Image above, copy, CTA bottom | **Split**: illustration left, copy + CTA right; Skip top-trailing |
-| Dashboards | Vertical sections | 2-column cards / side nav + content |
-| Lists | Full-width rows | Keep readable width; avoid ultra-wide text lines (> ~600px) |
-
-Landscape rules of thumb:
-
-- Side margins ≥ `24–40px`; gap between columns ≥ `24px`.
-- Prefer left-aligned copy in split layouts (center only for short hero moments).
-- Do not leave a huge empty right side with a skinny left column of portrait leftovers.
-- If you only mutate portrait, also update `landscapeElements` (or replace both).
-
-Element mutations accept `"slot": "elements" | "landscapeElements"` (default `elements`).
-
-## Visual craft
-
-- One clear primary CTA per screen; secondary actions quieter.
-- **Spacing is mandatory** — follow `.cursor/rules/spacing.mdc` on every screen add/edit (8pt rhythm, inset 24 L=R, label→field 8, equal side margins). Do not mark a command done if gaps are off-grid.
-- Title → supporting → inputs → primary action hierarchy.
-- Avoid decorative clutter, emoji decoration, and competing accent colors.
-- Match Material vs Apple radius/type via the active pack — scene JSON stays semantic (content + layout).
-
-## Pending commands
-
-When the user messages you, or when a loop tick mentions a pending canvas command:
-
-1. Read `src/scene/pending-command.json`.
-2. If `status` is `"pending"`, treat `prompt` as the user's instruction. Use `selection` as the target for words like "this" / "it".
-3. Apply design changes to the **active project scene** (file or mutate API).
-4. Only change React/view code when adding a **new element type** or chrome behavior.
-5. Mark the command done by writing `src/scene/pending-command.json` as:
-
-```json
-{ "status": "done", "prompt": "<original>", "selection": <original or null>, "at": "<original>", "doneAt": "<iso>" }
-```
-
-6. Also read `src/scene/selection.json` if selection context is needed and the pending payload's selection is null.
-
-## Mutation ops (POST /api/scene/mutate)
-
-- `{ "op": "addScreen", "screen": { ... } }`
-- `{ "op": "updateScreen", "screenId": "...", "props": { ... } }` — may include `statusBar`, `homeIndicator`, `landscapeElements`, `elements`, `orientation`, …
-- `{ "op": "removeScreen", "screenId": "..." }`
-- `{ "op": "addElement", "screenId": "...", "element": { ... }, "slot?": "elements" | "landscapeElements" }`
-- `{ "op": "updateElement", "screenId": "...", "elementId": "...", "props": { ... }, "slot?" }`
-- `{ "op": "removeElement", "screenId": "...", "elementId": "...", "slot?" }`
-- `{ "op": "replaceScene", "scene": { "version": 1, "screens": [] } }`
-
-Do not ignore a pending command when the user's chat message is only a nudge like "go", ".", or "do it".
+`POST /api/scene/mutate`: `addScreen`, `updateScreen`, `removeScreen`, `addElement`, `updateElement`, `removeElement`, `addPage`, `updatePage`, `removePage`, `reorderPages`, `setActivePage`, `replaceScene`. Element ops accept `"slot": "elements" | "landscapeElements"` and optional `"platform"`. Structure fans out across project platforms; layout edits stay on the active platform. Pages group screens (`pageId` / `activePageId`); canvas shows the active page only. See `AGENTS.md` § Pages and § Platforms.

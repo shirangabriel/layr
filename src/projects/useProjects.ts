@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { ProjectMeta } from './types'
+import type { Fidelity, ProjectMeta, TargetPlatform } from './types'
+import { normalizeProjectMeta } from './types'
 import type { Scene } from '../scene/types'
 
 interface ProjectsPayload {
@@ -18,7 +19,7 @@ export function useProjects() {
     const res = await fetch('/api/projects')
     if (!res.ok) throw new Error('Failed to load projects')
     const data = (await res.json()) as ProjectsPayload
-    setProjects(data.projects)
+    setProjects(data.projects.map((p) => normalizeProjectMeta(p)))
     setActiveId(data.activeId)
     setRecents(data.recents)
     setLoading(false)
@@ -44,11 +45,50 @@ export function useProjects() {
   }, [refresh])
 
   const createProject = useCallback(
-    async (name: string) => {
+    async (name: string, platforms: TargetPlatform[] = ['mobile']) => {
       const res = await fetch('/api/projects', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, activate: true }),
+        body: JSON.stringify({ name, platforms, activate: true }),
+      })
+      if (!res.ok) throw new Error(await res.text())
+      const body = (await res.json()) as {
+        project: ProjectMeta
+        scene?: Scene
+        revision?: number
+      }
+      await refresh()
+      return body
+    },
+    [refresh],
+  )
+
+  const setActivePlatform = useCallback(
+    async (activePlatform: TargetPlatform, projectId?: string) => {
+      const res = await fetch('/api/projects/platform', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId, activePlatform }),
+      })
+      if (!res.ok) throw new Error(await res.text())
+      const data = (await res.json()) as {
+        project: ProjectMeta
+        scene: Scene
+        revision: number
+        activeId: string
+      }
+      await refresh()
+      return data
+    },
+    [refresh],
+  )
+
+  const setFidelity = useCallback(
+    async (fidelity: Fidelity, projectId?: string) => {
+      const res = await fetch('/api/projects/fidelity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId, fidelity }),
       })
       if (!res.ok) throw new Error(await res.text())
       await refresh()
@@ -128,6 +168,9 @@ export function useProjects() {
   )
 
   const activeProject = projects.find((p) => p.id === activeId) ?? null
+  const activeNormalized = activeProject
+    ? normalizeProjectMeta(activeProject)
+    : null
 
   const recentProjects = recents
     .map((id) => projects.find((p) => p.id === id))
@@ -136,11 +179,13 @@ export function useProjects() {
   return {
     projects,
     activeId,
-    activeProject,
+    activeProject: activeNormalized,
     recentProjects,
     loading,
     refresh,
     createProject,
+    setActivePlatform,
+    setFidelity,
     switchProject,
     renameProject,
     duplicateProject,

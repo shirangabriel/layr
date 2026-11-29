@@ -1,5 +1,6 @@
 import type { MouseEvent } from 'react'
 import { useDesignSystem } from '../design-system/DesignSystemContext'
+import { IconGlyph } from '../icons'
 import type { UIElement } from '../scene/types'
 
 interface Props {
@@ -61,11 +62,50 @@ export function ElementView({
     )
   }
 
+  if (element.type === 'pagination') {
+    return (
+      <div
+        data-el-id={element.id}
+        className={`el el-pagination ${ring ?? ''}`}
+        role="img"
+        aria-label={`Step ${element.current} of ${element.steps}`}
+        style={{
+          left: element.x,
+          top: element.y,
+          width: element.width,
+          height: element.height,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 8,
+        }}
+        onClick={select}
+        onContextMenu={context}
+      >
+        {Array.from({ length: element.steps }, (_, i) => (
+          <span
+            key={i}
+            style={{
+              display: 'block',
+              width: i + 1 === element.current ? 24 : 8,
+              height: 8,
+              borderRadius: 999,
+              background: t.color.primary,
+              opacity: i + 1 === element.current ? 1 : 0.16,
+            }}
+          />
+        ))}
+      </div>
+    )
+  }
+
   if (element.type === 'button') {
     const secondary =
       element.background === 'transparent' ||
       element.background === '#F2F2F4' ||
       element.background === '#f2f2f4'
+    const btnBorder = t.button.borderWidth
+    const outlined = secondary && btnBorder > 0
     return (
       <button
         type="button"
@@ -80,12 +120,19 @@ export function ElementView({
           fontSize: t.typography.buttonFontSize,
           fontWeight: t.typography.buttonFontWeight,
           background: secondary
-            ? element.background === 'transparent'
+            ? element.background === 'transparent' || outlined
               ? 'transparent'
               : t.color.fieldBackground
             : t.color.primary,
-          color: secondary ? t.color.onSurfaceVariant : t.color.onPrimary,
+          color: secondary
+            ? outlined
+              ? t.color.onSurface
+              : t.color.onSurfaceVariant
+            : t.color.onPrimary,
           borderRadius: t.radius.button,
+          borderWidth: outlined ? btnBorder : 0,
+          borderStyle: outlined ? 'solid' : 'none',
+          borderColor: outlined ? t.color.outline : 'transparent',
         }}
         onClick={select}
         onContextMenu={context}
@@ -127,6 +174,33 @@ export function ElementView({
             {element.alt ?? 'Image'}
           </span>
         )}
+      </div>
+    )
+  }
+
+  if (element.type === 'icon') {
+    const size = element.size ?? 24
+    return (
+      <div
+        data-el-id={element.id}
+        className={`el el-icon ${ring ?? ''}`}
+        style={{
+          left: element.x,
+          top: element.y,
+          width: size,
+          height: size,
+          color: element.color ?? t.color.onSurface,
+        }}
+        onClick={select}
+        onContextMenu={context}
+      >
+        <IconGlyph
+          name={element.name}
+          size={size}
+          color={element.color ?? t.color.onSurface}
+          strokeWidth={element.strokeWidth ?? 2}
+          title={element.name}
+        />
       </div>
     )
   }

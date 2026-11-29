@@ -3,6 +3,13 @@ import { FontPicker } from './FontPicker'
 import { PrimaryColorPicker } from './PrimaryColorPicker'
 import type { MockupFontId } from './design-system/fonts'
 import type { DesignSystemPack, PrimarySwatch } from './design-system/types'
+import type { Fidelity, TargetPlatform } from './projects/types'
+
+const PLATFORM_LABEL: Record<TargetPlatform, string> = {
+  mobile: 'Mobile',
+  web: 'Web',
+  desktop: 'Desktop',
+}
 
 interface Props {
   open: boolean
@@ -22,6 +29,11 @@ interface Props {
   onFontCommit: (id: MockupFontId) => void
   onFontPreview: (id: MockupFontId | null) => void
   packDefaultFontLabel: string
+  platforms?: TargetPlatform[]
+  activePlatform?: TargetPlatform
+  onActivePlatformChange?: (platform: TargetPlatform) => void
+  fidelity?: Fidelity
+  onFidelityChange?: (fidelity: Fidelity) => void
 }
 
 export function DesignSystemBar({
@@ -42,7 +54,13 @@ export function DesignSystemBar({
   onFontCommit,
   onFontPreview,
   packDefaultFontLabel,
+  platforms = ['mobile'],
+  activePlatform = 'mobile',
+  onActivePlatformChange,
+  fidelity = 'hifi',
+  onFidelityChange,
 }: Props) {
+  const sketching = fidelity === 'wireframe'
   if (!open) {
     return (
       <button
@@ -64,6 +82,53 @@ export function DesignSystemBar({
 
   return (
     <div className="ds-bar" role="toolbar" aria-label="Appearance">
+      {onFidelityChange && (
+        <div className="ds-field">
+          <span className="ds-field-label">Fidelity</span>
+          <div className="ds-platform-switch" role="group" aria-label="Fidelity">
+            {(['wireframe', 'hifi'] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                className={`ds-platform-btn ${f === fidelity ? 'is-active' : ''}`}
+                aria-pressed={f === fidelity}
+                title={f === 'wireframe' ? 'Rough sketch: structure and flow' : 'Rendered with the design system'}
+                onClick={() => onFidelityChange(f)}
+              >
+                {f === 'wireframe' ? 'Wireframe' : 'Hi-fi'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {platforms.length > 1 && onActivePlatformChange && (
+        <div className="ds-field">
+          <span className="ds-field-label">Platform</span>
+          <div
+            className="ds-platform-switch"
+            role="group"
+            aria-label="Active platform"
+          >
+            {platforms.map((p) => (
+              <button
+                key={p}
+                type="button"
+                className={`ds-platform-btn ${p === activePlatform ? 'is-active' : ''}`}
+                aria-pressed={p === activePlatform}
+                onClick={() => onActivePlatformChange(p)}
+              >
+                {PLATFORM_LABEL[p]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div
+        className={`ds-hifi-group ${sketching ? 'is-dimmed' : ''}`}
+        title={sketching ? 'Applies in Hi-fi. Still remembered while wireframing.' : undefined}
+      >
       <label className="ds-field">
         <span className="ds-field-label">Design system</span>
         <select
@@ -87,11 +152,6 @@ export function DesignSystemBar({
         onChange={onPrimaryChange}
       />
 
-      <DeviceSizePicker
-        deviceId={deviceId}
-        mixed={deviceMixed}
-        onChange={onDeviceChange}
-      />
 
       <FontPicker
         fontId={fontId}
@@ -99,6 +159,13 @@ export function DesignSystemBar({
         onCommit={onFontCommit}
         onPreview={onFontPreview}
         packDefaultFontLabel={packDefaultFontLabel}
+      />
+      </div>
+      <DeviceSizePicker
+        deviceId={deviceId}
+        mixed={deviceMixed}
+        onChange={onDeviceChange}
+        targetPlatform={activePlatform}
       />
 
       <button

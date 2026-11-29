@@ -1,5 +1,5 @@
 /**
- * Normalized design-system pack. Adapters (Material, Apple, future custom)
+ * Normalized design-system pack. Adapters (Material, Apple, Wireframe, future custom)
  * all produce this shape so the canvas never depends on a specific system.
  */
 
@@ -44,6 +44,8 @@ export interface DesignTokens {
   }
   button: {
     height: number
+    /** 0 = filled / borderless (Material, Apple); >0 = wireframe outline */
+    borderWidth: number
   }
   field: {
     height: number

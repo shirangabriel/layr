@@ -1,23 +1,27 @@
 import { useEffect, useState } from 'react'
 import { Canvas } from './canvas/Canvas'
-import { CommandBubble } from './CommandBubble'
+import { useAgentProtocol } from './agent-protocol/useAgentProtocol'
+import { ControllerChip } from './ControllerChip'
 import { DesignSystemBar } from './DesignSystemBar'
 import {
   DesignSystemProvider,
   useDesignSystem,
 } from './design-system/DesignSystemContext'
 import { findGoogleFont } from './design-system/fonts'
+import { NewProjectModal } from './NewProjectModal'
+import { PagesBar } from './PagesBar'
 import { ProjectsSidebar } from './ProjectsSidebar'
 import { useProjects } from './projects/useProjects'
+import type { TargetPlatform } from './projects/types'
 import { SettingsMenu } from './SettingsMenu'
 import {
   applyDeviceToAllScreens,
   sceneDeviceId,
   sceneHasMixedDevices,
 } from './scene/device-actions'
-import { DEFAULT_DEVICE_ID } from './scene/devices'
+import { defaultDeviceId } from './scene/devices'
 import { useScene } from './scene/useScene'
-import type { Selection } from './scene/types'
+import { EMPTY_SCENE, type Selection } from './scene/types'
 import { syncSelection } from './selectionSync'
 import {
   applyTheme,
@@ -36,8 +40,11 @@ function AppShell() {
   const {
     projects,
     activeId,
+    activeProject,
     recentProjects,
     createProject,
+    setActivePlatform,
+    setFidelity,
     switchProject,
     renameProject,
     duplicateProject,
@@ -67,8 +74,12 @@ function AppShell() {
     const v = localStorage.getItem('layr-ds-bar-open')
     return v === null ? true : v === 'true'
   })
-  const [freshProject, setFreshProject] = useState(false)
-  const [commandFocusToken, setCommandFocusToken] = useState(0)
+  const [newProjectOpen, setNewProjectOpen] = useState(false)
+  const { controller, releaseController } = useAgentProtocol()
+
+  const platforms = activeProject?.platforms ?? ['mobile']
+  const activePlatform = activeProject?.activePlatform ?? 'mobile'
+  const fidelity = activeProject?.fidelity === 'wireframe' ? 'wireframe' : 'hifi'
 
   useEffect(() => {
     localStorage.setItem('layr-sidebar-open', String(sidebarOpen))
@@ -78,20 +89,31 @@ function AppShell() {
     localStorage.setItem('layr-ds-bar-open', String(dsBarOpen))
   }, [dsBarOpen])
 
-  const isEmptyCanvas = !loading && scene.screens.length === 0
-  const spotlightCommand = freshProject || isEmptyCanvas
-
   const packFontLabel =
     findGoogleFont(pack.tokens.googleFontId ?? '')?.family ??
     pack.tokens.fontFamily.split(',')[0]?.replace(/'/g, '').trim() ??
     'Default'
 
-  const globalDeviceId = sceneDeviceId(scene, DEFAULT_DEVICE_ID)
+  const globalDeviceId = sceneDeviceId(
+    scene,
+    defaultDeviceId(activePlatform),
+  )
   const deviceMixed = sceneHasMixedDevices(scene)
 
   const onGlobalDeviceChange = async (deviceId: string) => {
-    const mutations = applyDeviceToAllScreens(scene, deviceId)
+    const mutations = applyDeviceToAllScreens(
+      scene,
+      deviceId,
+      activePlatform,
+      platforms,
+    )
     if (mutations.length > 0) await mutate(mutations)
+  }
+
+  const onPlatformChange = async (platform: TargetPlatform) => {
+    if (platform === activePlatform) return
+    const data = await setActivePlatform(platform, activeId)
+    replaceScene(data.scene, data.revision)
   }
 
   useEffect(() => {
@@ -112,28 +134,24 @@ function AppShell() {
     syncSelection(null)
   }, [activeId])
 
-  useEffect(() => {
-    if (!isEmptyCanvas) setFreshProject(false)
-  }, [isEmptyCanvas])
-
   const onSelectProject = async (projectId: string) => {
     if (projectId === activeId) return
     const data = await switchProject(projectId)
     replaceScene(data.scene, data.revision)
     setSelection(null)
     syncSelection(null)
-    setFreshProject(data.scene.screens.length === 0)
-    if (data.scene.screens.length === 0) {
-      setCommandFocusToken((n) => n + 1)
-    }
   }
 
-  const onNewProject = async () => {
-    await createProject('Untitled')
+  const onCreateProject = async (input: {
+    name: string
+    platforms: TargetPlatform[]
+  }) => {
+    const data = await createProject(input.name, input.platforms)
+    if (data.scene) {
+      replaceScene(data.scene, data.revision)
+    }
     setSelection(null)
     syncSelection(null)
-    setFreshProject(true)
-    setCommandFocusToken((n) => n + 1)
   }
 
   const onDuplicateProject = async (projectId: string) => {
@@ -141,10 +159,6 @@ function AppShell() {
     replaceScene(data.scene, data.revision)
     setSelection(null)
     syncSelection(null)
-    setFreshProject(data.scene.screens.length === 0)
-    if (data.scene.screens.length === 0) {
-      setCommandFocusToken((n) => n + 1)
-    }
   }
 
   const onDeleteProject = async (projectId: string) => {
@@ -152,12 +166,11 @@ function AppShell() {
     replaceScene(data.scene, data.revision)
     setSelection(null)
     syncSelection(null)
-    setFreshProject(data.scene.screens.length === 0)
   }
 
   return (
     <div
-      className={`app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${spotlightCommand ? 'is-fresh' : ''}`}
+      className={`app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}
     >
       <ProjectsSidebar
         open={sidebarOpen}
@@ -167,9 +180,7 @@ function AppShell() {
         onSelect={(id) => {
           void onSelectProject(id)
         }}
-        onNewProject={() => {
-          void onNewProject()
-        }}
+        onNewProject={() => setNewProjectOpen(true)}
         onRename={(id, name) => {
           void renameProject(id, name)
         }}
@@ -180,6 +191,12 @@ function AppShell() {
           void onDeleteProject(id)
         }}
         onClose={() => setSidebarOpen(false)}
+      />
+
+      <NewProjectModal
+        open={newProjectOpen}
+        onClose={() => setNewProjectOpen(false)}
+        onCreate={onCreateProject}
       />
 
       <div className="app-main">
@@ -199,37 +216,42 @@ function AppShell() {
             </svg>
           </button>
         )}
-        {!spotlightCommand && (
-          <>
-            <DesignSystemBar
-              open={dsBarOpen}
-              onOpenChange={setDsBarOpen}
-              designSystem={pack}
-              designSystems={packs}
-              onDesignSystemChange={setDesignSystemId}
-              primaryColor={primaryColor}
-              primaryIsDefault={primaryIsDefault}
-              recommendedPrimaries={pack.recommendedPrimaries}
-              onPrimaryChange={setPrimaryColor}
-              deviceId={globalDeviceId}
-              deviceMixed={deviceMixed}
-              onDeviceChange={(id) => {
-                void onGlobalDeviceChange(id)
-              }}
-              fontId={fontId}
-              previewFontId={previewFontId}
-              onFontCommit={setFontId}
-              onFontPreview={setPreviewFontId}
-              packDefaultFontLabel={packFontLabel}
-            />
-            <SettingsMenu themeMode={themeMode} onThemeChange={setThemeMode} />
-          </>
-        )}
+        <DesignSystemBar
+          open={dsBarOpen}
+          onOpenChange={setDsBarOpen}
+          designSystem={pack}
+          designSystems={packs}
+          onDesignSystemChange={setDesignSystemId}
+          primaryColor={primaryColor}
+          primaryIsDefault={primaryIsDefault}
+          recommendedPrimaries={pack.recommendedPrimaries}
+          onPrimaryChange={setPrimaryColor}
+          deviceId={globalDeviceId}
+          deviceMixed={deviceMixed}
+          onDeviceChange={(id) => {
+            void onGlobalDeviceChange(id)
+          }}
+          fontId={fontId}
+          previewFontId={previewFontId}
+          onFontCommit={setFontId}
+          onFontPreview={setPreviewFontId}
+          packDefaultFontLabel={packFontLabel}
+          platforms={platforms}
+          activePlatform={activePlatform}
+          onActivePlatformChange={(p) => {
+            void onPlatformChange(p)
+          }}
+          fidelity={fidelity}
+          onFidelityChange={(f) => {
+            void setFidelity(f, activeId)
+          }}
+        />
+        <SettingsMenu themeMode={themeMode} onThemeChange={setThemeMode} />
 
         {error && <div className="scene-error">{error}</div>}
 
         <Canvas
-          scene={loading ? { version: 1, screens: [] } : scene}
+          scene={loading ? EMPTY_SCENE : scene}
           selection={selection}
           onSelect={(next) => {
             setSelection(next)
@@ -238,34 +260,39 @@ function AppShell() {
           scale={scale}
           onScaleChange={setScale}
           mutate={mutate}
+          platforms={platforms}
+          activePlatform={activePlatform}
+          fidelity={fidelity}
           onScreenInserted={(screenId) => {
             const next = { kind: 'screen' as const, screenId }
             setSelection(next)
             syncSelection(next)
-            setCommandFocusToken((n) => n + 1)
           }}
         />
 
-        <CommandBubble
-          selection={selection}
-          spotlight={spotlightCommand}
-          focusToken={commandFocusToken}
-          emptyScreenSelected={
-            !!selection &&
-            selection.kind === 'screen' &&
-            (scene.screens.find((s) => s.id === selection.screenId)?.elements
-              .length ?? 1) === 0
-          }
-        />
-
-        {!spotlightCommand && (
+        <div className="chrome-bottom-stack">
+          <PagesBar
+            scene={loading ? EMPTY_SCENE : scene}
+            mutate={mutate}
+            onActivePageChange={(pageId) => {
+              const stillVisible =
+                selection &&
+                scene.screens.some(
+                  (s) => s.id === selection.screenId && s.pageId === pageId,
+                )
+              if (!stillVisible) {
+                setSelection(null)
+                syncSelection(null)
+              }
+            }}
+          />
           <footer className="chrome-bottom">
             <div className="chrome-zoom">
               <button
                 type="button"
                 className="chrome-btn"
                 onClick={() =>
-                  setScale((s) => Math.max(0.25, +(s - 0.1).toFixed(2)))
+                  setScale((s) => Math.max(0.1, +(s - 0.1).toFixed(2)))
                 }
               >
                 −
@@ -281,14 +308,30 @@ function AppShell() {
                 +
               </button>
             </div>
+            <ControllerChip
+              controller={controller}
+              onRelease={() => {
+                void releaseController().catch(() => {})
+              }}
+            />
             <div
               className="chrome-selection"
-              title="Point at this when telling the agent what to change"
+              title="Selection synced for the agent — refer to this in chat"
             >
               {selectionLabel(selection)}
+              {platforms.length > 1 && (
+                <span className="chrome-platform-tag"> · {activePlatform}</span>
+              )}
+              {scene.pages.length > 1 && (
+                <span className="chrome-platform-tag">
+                  {' '}
+                  · {scene.pages.find((p) => p.id === scene.activePageId)?.name ??
+                    'Page'}
+                </span>
+              )}
             </div>
           </footer>
-        )}
+        </div>
       </div>
     </div>
   )

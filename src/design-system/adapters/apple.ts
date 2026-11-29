@@ -58,6 +58,7 @@ export const appleAdapter: DesignSystemAdapter = {
         },
         button: {
           height: 50,
+          borderWidth: 0,
         },
         field: {
           height: 44,

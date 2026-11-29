@@ -1,8 +1,7 @@
-import type { DevicePlatform } from '../scene/devices'
 import { STATUS_BAR_HEIGHT } from '../scene/types'
 
 interface Props {
-  platform: DevicePlatform
+  platform: 'ios' | 'android'
   /** Use light icons/text (for dark screen backgrounds) */
   light?: boolean
 }

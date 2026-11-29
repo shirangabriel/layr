@@ -1,9 +1,15 @@
-import { frameForDevice } from './devices'
+import type { TargetPlatform } from '../projects/types'
 import { SCREEN_GAP, reflowRow } from './layout'
 import type { SceneMutation } from './mutations'
 import { resolveDeviceId } from './orientation-layout'
 import {
+  createBlankMultiPlatformScreen,
+  normalizeScreen,
+  projectScreen,
+} from './platform-layout'
+import {
   screenOrientation,
+  screensOnActivePage,
   type MobileScreen,
   type Scene,
 } from './types'
@@ -22,17 +28,22 @@ function uniqueScreenId(scene: Scene): string {
 }
 
 function blankScreenName(scene: Scene): string {
-  return `Screen ${scene.screens.length + 1}`
+  const onPage = screensOnActivePage(scene).length
+  return `Screen ${onPage + 1}`
 }
 
 function createBlankScreen(
   scene: Scene,
   anchor: MobileScreen,
   side: InsertSide,
+  platforms: TargetPlatform[],
+  activePlatform: TargetPlatform,
 ): MobileScreen {
-  const deviceId = resolveDeviceId(anchor)
   const orientation = screenOrientation(anchor)
-  const frame = frameForDevice(deviceId, orientation)
+  const frame = {
+    width: anchor.width,
+    height: anchor.height,
+  }
 
   let x = anchor.x
   let y = anchor.y
@@ -41,20 +52,33 @@ function createBlankScreen(
   if (side === 'above') y = anchor.y - frame.height - SCREEN_GAP
   if (side === 'below') y = anchor.y + anchor.height + SCREEN_GAP
 
-  return {
+  const blank = createBlankMultiPlatformScreen({
     id: uniqueScreenId(scene),
     name: blankScreenName(scene),
     x,
     y,
-    width: frame.width,
-    height: frame.height,
+    platforms,
     orientation,
-    deviceId,
-    statusBar: true,
-    homeIndicator: true,
-    elements: [],
-    landscapeElements: [],
+    pageId: anchor.pageId || scene.activePageId,
+  })
+
+  // Match anchor device on the active platform when possible
+  const deviceId = resolveDeviceId(anchor)
+  const normalized = normalizeScreen(blank, platforms)
+  const layouts = { ...(normalized.layouts ?? {}) }
+  const active = layouts[activePlatform]
+  if (active) {
+    layouts[activePlatform] = {
+      ...active,
+      deviceId,
+      width: frame.width,
+      height: frame.height,
+      orientation:
+        activePlatform === 'mobile' ? orientation : active.orientation,
+    }
   }
+
+  return projectScreen({ ...normalized, layouts }, activePlatform)
 }
 
 function mutationsFromDiff(
@@ -89,17 +113,31 @@ export function insertScreenAdjacent(
   scene: Scene,
   anchorId: string,
   side: InsertSide,
+  platforms: TargetPlatform[] = ['mobile'],
+  activePlatform: TargetPlatform = 'mobile',
 ): { mutations: SceneMutation[]; screenId: string } | null {
   const anchor = scene.screens.find((s) => s.id === anchorId)
   if (!anchor) return null
 
-  const blank = createBlankScreen(scene, anchor, side)
-  let nextScreens = [...scene.screens, blank]
+  const blank = createBlankScreen(
+    scene,
+    anchor,
+    side,
+    platforms,
+    activePlatform,
+  )
+  // Reflow only within the active page so other pages' positions stay put.
+  const otherPages = scene.screens.filter((s) => s.pageId !== blank.pageId)
+  let pageScreens = [
+    ...scene.screens.filter((s) => s.pageId === blank.pageId),
+    blank,
+  ]
 
   if (side === 'left' || side === 'right') {
-    nextScreens = reflowRow(nextScreens, blank.id)
+    pageScreens = reflowRow(pageScreens, blank.id)
   }
 
+  const nextScreens = [...otherPages, ...pageScreens]
   const mutations = mutationsFromDiff(scene, nextScreens, blank.id)
   if (mutations.length === 0) return null
   return { mutations, screenId: blank.id }

@@ -7,6 +7,6 @@ export function syncSelection(selection: Selection) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(selection),
   }).catch(() => {
-    // Dev server may be restarting; ignore
+    // Dev server may be restarting; ignor
   })
 }

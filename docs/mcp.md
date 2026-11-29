@@ -1,0 +1,92 @@
+# Layr MCP server
+
+Thin [Model Context Protocol](https://modelcontextprotocol.io) adapter over [Agent Protocol v1](./agent-protocol.md). No second brain — every tool is an HTTP call to the running canvas.
+
+## Prerequisites
+
+1. In the **product** project: `layr start` (writes `.layr/runtime.json`)
+2. Node 20+
+
+See [workspace.md](./workspace.md) for ProjectA / ProjectB.
+
+## Run
+
+```bash
+# cwd must be the same project that ran `layr start`
+layr mcp
+```
+
+URL resolution:
+
+| Priority | Source |
+| --- | --- |
+| 1 | `LAYR_URL` |
+| 2 | `.layr/runtime.json` (from `layr start`) |
+| 3 | `http://localhost:5173` |
+
+Other env (optional):
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `LAYR_AGENT_ID` | `layr-mcp-<pid>` | Lease identity |
+| `LAYR_AGENT_NAME` | `Layr MCP` | Display name in the UI chip |
+
+## Cursor (inside ProjectA)
+
+```json
+{
+  "mcpServers": {
+    "layr": {
+      "command": "layr",
+      "args": ["mcp"],
+      "env": {
+        "LAYR_AGENT_ID": "cursor-mcp",
+        "LAYR_AGENT_NAME": "Cursor"
+      }
+    }
+  }
+}
+```
+
+Do **not** hardcode `LAYR_URL` unless you need an override — MCP should follow `runtime.json` so ProjectA and ProjectB stay independent.
+
+Restart Cursor MCP after changing this file. Keep `layr start` running in that project.
+
+## Claude Code / other hosts
+
+Point the host at the same command:
+
+```bash
+npm run mcp
+```
+
+(or `npx tsx mcp/server.ts` from the repo root), with the env vars above.
+
+## Tools
+
+| Tool | Protocol |
+| --- | --- |
+| `layr_acquire_controller` | `POST /api/v1/controller/acquire` (+ auto heartbeat) |
+| `layr_heartbeat_controller` | `POST /api/v1/controller/heartbeat` |
+| `layr_release_controller` | `POST /api/v1/controller/release` |
+| `layr_get_controller` | `GET /api/v1/controller` |
+| `layr_get_selection` / `layr_set_selection` | `/api/v1/selection` |
+| `layr_get_scene` | `GET /api/scene` |
+| `layr_list_commands` | `GET /api/v1/commands` |
+| `layr_claim_command` | `POST /api/v1/commands/claim` |
+| `layr_complete_command` / `layr_fail_command` | complete / fail |
+| `layr_mutate_scene` | `POST /api/scene/mutate` |
+| `layr_list_comments` / `layr_add_comment` / `layr_resolve_comment` | `/api/v1/comments` |
+
+## Suggested agent loop
+
+Chat-driven (no canvas command box):
+
+1. `layr_acquire_controller`
+2. `layr_get_selection` / `layr_get_scene` as needed
+3. `layr_mutate_scene` …
+4. `layr_release_controller` when idle
+
+`layr_claim_command` / complete are optional (for queue adapters only).
+
+Scene responses are projected to the project’s `activePlatform` (see `X-Active-Platform`). Structural add/remove fans out across `platforms`; redesign web/desktop layouts rather than stretching mobile. Scenes also have Figma-style **pages** (`pages`, `activePageId`, `screen.pageId`): `get_scene` returns all pages; the canvas shows the active page only. Page ops: `addPage`, `updatePage`, `removePage`, `reorderPages`, `setActivePage`. Design rules: [`AGENTS.md`](../AGENTS.md).

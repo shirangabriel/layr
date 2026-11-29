@@ -3,15 +3,25 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "bin": {
+    "layr": "./cli/run.mjs"
+  },
   "scripts": {
     "dev": "vite",
+    "start": "tsx cli/layr.ts start",
+    "serve": "tsx cli/layr.ts start",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "mcp": "tsx mcp/server.ts",
+    "layr": "tsx cli/layr.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "roughjs": "^4.6.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
@@ -19,6 +29,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "oxlint": "^1.88.0",
+    "tsx": "^4.23.15",
     "typescript": "~7.0.2",
     "vite": "^8.3.4"
   }

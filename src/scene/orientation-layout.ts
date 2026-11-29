@@ -1,8 +1,9 @@
 import {
   deviceHasHomeIndicator,
-  frameForDevice,
+  deviceShowsStatusBar,
   getDevice,
   inferDeviceId,
+  targetPlatformOf,
 } from './devices'
 import type { MobileScreen, UIElement } from './types'
 
@@ -19,26 +20,38 @@ export function deriveLandscapeElements(
   const offsetX = Math.round((landscapeWidth - colW) / 2)
   const scaleX = colW / portraitWidth
 
-  return elements.map((el) => {
-    const next = { ...el, x: Math.round(offsetX + el.x * scaleX) }
+  return elements.map((el): UIElement => {
+    const x = Math.round(offsetX + el.x * scaleX)
+    if (el.type === 'icon') return { ...el, x }
     if ('width' in el && typeof el.width === 'number') {
-      next.width = Math.round(el.width * scaleX)
+      return { ...el, x, width: Math.round(el.width * scaleX) }
     }
-    return next
+    return { ...el, x }
   })
 }
 
-export function screenShowsStatusBar(screen: Pick<MobileScreen, 'statusBar'>): boolean {
-  return screen.statusBar !== false
+export function screenShowsStatusBar(
+  screen: Pick<MobileScreen, 'statusBar' | 'deviceId' | 'width' | 'height'>,
+): boolean {
+  if (screen.statusBar === false) return false
+  if (screen.statusBar === true) return true
+  return deviceShowsStatusBar(
+    screen.deviceId ?? inferDeviceId(screen.width, screen.height),
+  )
 }
 
 export function screenShowsHomeIndicator(
-  screen: Pick<MobileScreen, 'homeIndicator' | 'deviceId' | 'width' | 'height' | 'orientation'>,
+  screen: Pick<
+    MobileScreen,
+    'homeIndicator' | 'deviceId' | 'width' | 'height' | 'orientation'
+  >,
 ): boolean {
   if (screen.homeIndicator === false) return false
   const deviceId =
     screen.deviceId ??
     inferDeviceId(screen.width, screen.height, screen.orientation)
+  const device = getDevice(deviceId)
+  if (targetPlatformOf(device) !== 'mobile') return false
   return deviceHasHomeIndicator(deviceId)
 }
 
@@ -49,6 +62,10 @@ export function resolveDeviceId(screen: MobileScreen): string {
 
 /** Elements to render for the screen’s current orientation. */
 export function elementsForOrientation(screen: MobileScreen): UIElement[] {
+  const device = getDevice(resolveDeviceId(screen))
+  if (targetPlatformOf(device) !== 'mobile') {
+    return screen.elements
+  }
   const orientation =
     screen.orientation ??
     (screen.width >= screen.height ? 'landscape' : 'portrait')
@@ -56,6 +73,5 @@ export function elementsForOrientation(screen: MobileScreen): UIElement[] {
   if (screen.landscapeElements && screen.landscapeElements.length > 0) {
     return screen.landscapeElements
   }
-  const device = getDevice(resolveDeviceId(screen))
   return deriveLandscapeElements(screen.elements, device.width, screen.width)
 }

@@ -6,7 +6,9 @@ import {
 } from 'react'
 import { DeviceSizePicker } from '../DeviceSizePicker'
 import { ElementView } from '../elements/ElementView'
+import { TreeView } from '../elements/tree/TreeView'
 import { useDesignSystem } from '../design-system/DesignSystemContext'
+import type { Fidelity, TargetPlatform } from '../projects/types'
 import {
   applyDeviceToScreen,
   applyOrientationToScreen,
@@ -28,6 +30,8 @@ import {
   type Scene,
   type ScreenOrientation,
   type Selection,
+  HOME_INDICATOR_HEIGHT,
+  STATUS_BAR_HEIGHT,
   screenOrientation,
 } from '../scene/types'
 import { DeviceHomeIndicator } from './DeviceHomeIndicator'
@@ -39,6 +43,9 @@ interface Props {
   scene: Scene
   selection: Selection
   inspectMode: boolean
+  platforms?: TargetPlatform[]
+  activePlatform?: TargetPlatform
+  fidelity?: Fidelity
   onSelectScreen: (screenId: string) => void
   onSelectElement: (screenId: string, elementId: string) => void
   onScreenContextMenu: (
@@ -79,6 +86,9 @@ export function MobileScreen({
   scene,
   selection,
   inspectMode,
+  platforms = ['mobile'],
+  activePlatform = 'mobile',
+  fidelity = 'hifi',
   onSelectScreen,
   onSelectElement,
   onScreenContextMenu,
@@ -103,7 +113,13 @@ export function MobileScreen({
   const visibleElements = elementsForOrientation(screen)
   const surface = pack.tokens.color.surface
   const statusLight = isDarkHex(screen.background) || isDarkHex(surface)
-  const isEmpty = screen.elements.length === 0
+  const hasTree = Boolean(screen.root && screen.nodes?.[screen.root])
+  const isEmpty = !hasTree && screen.elements.length === 0
+  const isMobilePlatform = activePlatform === 'mobile'
+  const statusPlatform =
+    device.platform === 'ios' || device.platform === 'android'
+      ? device.platform
+      : 'ios'
 
   const bodyCallbackRef = useCallback((node: HTMLDivElement | null) => {
     setBodyEl(node)
@@ -125,19 +141,37 @@ export function MobileScreen({
   }
 
   const setOrientation = (next: ScreenOrientation) => {
-    if (next === orientation) return
-    const mutations = applyOrientationToScreen(scene, screen.id, next)
+    if (!isMobilePlatform || next === orientation) return
+    const mutations = applyOrientationToScreen(
+      scene,
+      screen.id,
+      next,
+      activePlatform,
+      platforms,
+    )
     if (mutations.length > 0) void mutate(mutations)
   }
 
   const setDevice = (nextDeviceId: string) => {
     if (nextDeviceId === deviceId) return
-    const mutations = applyDeviceToScreen(scene, screen.id, nextDeviceId)
+    const mutations = applyDeviceToScreen(
+      scene,
+      screen.id,
+      nextDeviceId,
+      activePlatform,
+      platforms,
+    )
     if (mutations.length > 0) void mutate(mutations)
   }
 
   const insertBeside = async (side: InsertSide) => {
-    const result = insertScreenAdjacent(scene, screen.id, side)
+    const result = insertScreenAdjacent(
+      scene,
+      screen.id,
+      side,
+      platforms,
+      activePlatform,
+    )
     if (!result) return
     await mutate(result.mutations)
     onScreenInserted?.(result.screenId)
@@ -145,7 +179,7 @@ export function MobileScreen({
 
   return (
     <div
-      className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'} ${isEmpty ? 'is-empty' : ''} ${inspectMode ? 'is-inspecting' : ''}`}
+      className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'} ${isEmpty ? 'is-empty' : ''} ${inspectMode ? 'is-inspecting' : ''} ${fidelity === 'wireframe' ? 'is-sketch' : ''}`}
       data-design-system={pack.id}
       data-device={deviceId}
       style={{
@@ -236,47 +270,80 @@ export function MobileScreen({
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div className="mobile-screen-orient" role="group" aria-label="Orientation">
-            <button
-              type="button"
-              className={`orient-btn ${orientation === 'portrait' ? 'is-active' : ''}`}
-              title="Portrait"
-              aria-label="Portrait"
-              aria-pressed={orientation === 'portrait'}
-              onClick={() => setOrientation('portrait')}
+          {isMobilePlatform && (
+            <div
+              className="mobile-screen-orient"
+              role="group"
+              aria-label="Orientation"
             >
-              <span className="orient-icon orient-icon-portrait" aria-hidden />
-            </button>
-            <button
-              type="button"
-              className={`orient-btn ${orientation === 'landscape' ? 'is-active' : ''}`}
-              title="Landscape"
-              aria-label="Landscape"
-              aria-pressed={orientation === 'landscape'}
-              onClick={() => setOrientation('landscape')}
-            >
-              <span className="orient-icon orient-icon-landscape" aria-hidden />
-            </button>
-          </div>
+              <button
+                type="button"
+                className={`orient-btn ${orientation === 'portrait' ? 'is-active' : ''}`}
+                title="Portrait"
+                aria-label="Portrait"
+                aria-pressed={orientation === 'portrait'}
+                onClick={() => setOrientation('portrait')}
+              >
+                <span className="orient-icon orient-icon-portrait" aria-hidden />
+              </button>
+              <button
+                type="button"
+                className={`orient-btn ${orientation === 'landscape' ? 'is-active' : ''}`}
+                title="Landscape"
+                aria-label="Landscape"
+                aria-pressed={orientation === 'landscape'}
+                onClick={() => setOrientation('landscape')}
+              >
+                <span
+                  className="orient-icon orient-icon-landscape"
+                  aria-hidden
+                />
+              </button>
+            </div>
+          )}
 
           <DeviceSizePicker
             variant="compact"
             deviceId={deviceId}
             onChange={setDevice}
+            targetPlatform={activePlatform}
           />
         </div>
       )}
 
       <div ref={bodyCallbackRef} className="mobile-screen-body">
         {showStatusBar && (
-          <DeviceStatusBar platform={device.platform} light={statusLight} />
+          <DeviceStatusBar platform={statusPlatform} light={statusLight} />
         )}
         {isEmpty && (
           <div className="mobile-screen-empty-hint" aria-hidden>
-            Describe this screen below
+            Ask your agent to design this screen
           </div>
         )}
-        {visibleElements.map((el) => (
+        {hasTree && (
+          <div
+            className="tree-content"
+            style={{
+              top: showStatusBar ? STATUS_BAR_HEIGHT : 0,
+              bottom: showHomeIndicator ? HOME_INDICATOR_HEIGHT : 0,
+            }}
+          >
+            <TreeView
+              root={screen.root!}
+              nodes={screen.nodes!}
+              platform={activePlatform}
+              orientation={orientation}
+              fidelity={fidelity}
+              frameWidth={screen.width}
+              selectedId={selectedElementId}
+              onSelect={(nodeId) => onSelectElement(screen.id, nodeId)}
+              onContextMenu={(nodeId, x, y) =>
+                onElementContextMenu(screen.id, nodeId, x, y)
+              }
+            />
+          </div>
+        )}
+        {!hasTree && visibleElements.map((el) => (
           <ElementView
             key={el.id}
             element={el}
@@ -288,7 +355,7 @@ export function MobileScreen({
           />
         ))}
         {showHomeIndicator && (
-          <DeviceHomeIndicator platform={device.platform} light={statusLight} />
+          <DeviceHomeIndicator platform={statusPlatform} light={statusLight} />
         )}
         <InspectOverlay
           bodyEl={bodyEl}
