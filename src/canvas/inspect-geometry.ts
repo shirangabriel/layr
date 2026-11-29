@@ -182,6 +182,11 @@ export function readElementRect(node: HTMLElement, body?: HTMLElement | null): R
     if (!body || !parent || !body.contains(parent)) break
     cur = parent
   }
+  // Screen content can scroll (it overflows in landscape / on small devices).
+  for (let a = node.parentElement; a && a !== body; a = a.parentElement) {
+    x -= a.scrollLeft
+    y -= a.scrollTop
+  }
   return { x, y, w: node.offsetWidth, h: node.offsetHeight }
 }
 

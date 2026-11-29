@@ -40,6 +40,7 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
       ['Space + drag', 'Pan'],
       [`${MOD}+ · ${MOD}− · ${MOD}0`, 'Zoom in · out · 100%'],
       [`Hold ${ALT.replace('+', '')}`, 'Inspect spacing'],
+      [isMac ? '⌃G' : 'Ctrl+G', 'Show / hide layout grid'],
       ['?', 'Show / hide shortcuts'],
     ],
   },

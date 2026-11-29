@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Fidelity, ProjectMeta, TargetPlatform } from './types'
+import type { Fidelity, ProjectMeta, ProjectTheme, TargetPlatform } from './types'
 import { normalizeProjectMeta } from './types'
 import type { Scene } from '../scene/types'
+
+/** Partial theme update; `null` resets a field to the design-system default. */
+export type ThemePatch = { [K in keyof ProjectTheme]?: ProjectTheme[K] | null }
 
 interface ProjectsPayload {
   activeId: string
@@ -96,6 +99,35 @@ export function useProjects() {
     [refresh],
   )
 
+  const setTheme = useCallback(
+    async (patch: ThemePatch, projectId?: string) => {
+      const target = projectId ?? activeId
+      // Optimistic: pickers respond immediately; the server echo confirms.
+      setProjects((list) =>
+        list.map((p) => {
+          if (p.id !== target) return p
+          const theme: ProjectTheme = { ...p.theme }
+          for (const [k, v] of Object.entries(patch) as [keyof ProjectTheme, string | null][]) {
+            if (v === null || (k === 'font' && v === 'pack')) delete theme[k]
+            else theme[k] = v
+          }
+          return { ...p, theme }
+        }),
+      )
+      const res = await fetch('/api/projects/theme', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId: target, ...patch }),
+      })
+      if (!res.ok) {
+        await refresh()
+        throw new Error(await res.text())
+      }
+      await refresh()
+    },
+    [activeId, refresh],
+  )
+
   const switchProject = useCallback(
     async (projectId: string) => {
       const res = await fetch('/api/projects/active', {
@@ -186,6 +218,7 @@ export function useProjects() {
     createProject,
     setActivePlatform,
     setFidelity,
+    setTheme,
     switchProject,
     renameProject,
     duplicateProject,

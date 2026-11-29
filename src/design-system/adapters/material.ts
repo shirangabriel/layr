@@ -52,6 +52,16 @@ export const materialAdapter: DesignSystemAdapter = {
           buttonFontSize: 14,
           buttonFontWeight: 500,
           fieldFontSize: 16,
+          // Material 3 type scale: display small, headline medium, title large,
+          // body large, label large, body small.
+          scale: {
+            display: { size: 36, weight: 400, lineHeight: 44 },
+            title: { size: 28, weight: 400, lineHeight: 36 },
+            headline: { size: 22, weight: 400, lineHeight: 28 },
+            body: { size: 16, weight: 400, lineHeight: 24, letterSpacing: 0.5 },
+            label: { size: 14, weight: 500, lineHeight: 20, letterSpacing: 0.1 },
+            caption: { size: 12, weight: 400, lineHeight: 16, letterSpacing: 0.4 },
+          },
         },
         button: {
           height: 40,

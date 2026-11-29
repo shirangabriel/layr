@@ -1899,16 +1899,52 @@ button {
   overflow: hidden;
 }
 
+/* The screen's scroll view: content keeps its natural size; when it's taller than
+   the frame (landscape, small devices) the screen scrolls, like on a phone. */
 .tree-root {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.tree-root::-webkit-scrollbar {
+  display: none;
 }
 
+/* Root fills the screen (so spacers and justify work) and grows past it when needed.
+   The screen is already the scroll view, so a root `scroll` is ignored. */
 .tree-root > .tn {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 1 0 auto !important;
+  min-height: auto !important;
+  overflow: visible !important;
+}
+
+/* "More below" cue for screens whose content scrolls. */
+.tree-overflow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 56px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.08));
+  z-index: 4;
+}
+.tree-overflow span {
+  font: 600 11px/1 system-ui, sans-serif;
+  color: #fff;
+  background: rgba(30, 30, 34, 0.78);
+  padding: 5px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
 }
 
 .tn {
@@ -2214,4 +2250,29 @@ body.is-dragging-node * {
   border: 1px solid var(--chrome-border);
   background: color-mix(in srgb, var(--chrome-text) 6%, transparent);
   white-space: nowrap;
+}
+
+/* Layout grid overlay (⌃G) */
+.layout-grid-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 5;
+}
+.layout-grid-overlay > span {
+  background: rgba(255, 59, 48, 0.08);
+  border-inline: 1px solid rgba(255, 59, 48, 0.18);
+}
+.layout-grid-label {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  font: 500 10px/1 system-ui, sans-serif;
+  font-style: normal;
+  color: rgba(255, 59, 48, 0.7);
+}
+.chrome-btn.is-on {
+  color: var(--chrome-accent, #2f6feb);
 }

@@ -10,6 +10,19 @@ export const TARGET_PLATFORMS: TargetPlatform[] = ['mobile', 'web', 'desktop']
 export type Fidelity = 'wireframe' | 'hifi'
 export const FIDELITIES: Fidelity[] = ['wireframe', 'hifi']
 
+/**
+ * Hi-fi look, saved with the project so agents can set it and every browser
+ * sees the same thing. Missing fields mean "design-system default".
+ */
+export interface ProjectTheme {
+  /** Design system pack id (`material`, `apple`, …). */
+  designSystem?: string
+  /** `#RRGGBB` primary override. */
+  primaryColor?: string
+  /** Google font id from `GOOGLE_FONTS`; missing = the design system's font. */
+  font?: string
+}
+
 export interface ProjectMeta {
   id: string
   name: string
@@ -21,6 +34,7 @@ export interface ProjectMeta {
   activePlatform?: TargetPlatform
   /** Missing → `hifi` (projects created before fidelity existed). */
   fidelity?: Fidelity
+  theme?: ProjectTheme
 }
 
 export interface ActiveProjectState {

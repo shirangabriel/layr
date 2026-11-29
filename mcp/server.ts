@@ -195,6 +195,130 @@ function createServer(): McpServer {
   )
 
   server.registerTool(
+    'layr_get_project',
+    {
+      description:
+        'Get the active project: platforms, activePlatform, fidelity and theme (designSystem, primaryColor, font).',
+    },
+    async () =>
+      safe(async () => {
+        const body = (await layrFetch(config, '/api/projects')) as {
+          activeId: string
+          projects: { id: string }[]
+        }
+        return body.projects.find((p) => p.id === body.activeId) ?? { error: 'No active project' }
+      }),
+  )
+
+  server.registerTool(
+    'layr_set_theme',
+    {
+      description:
+        'Set the active project\'s hi-fi look. Any subset of designSystem, primaryColor, font; null resets a field to the design-system default. Valid values are in layr_get_catalog (designSystems, fonts). Only visible in hi-fi fidelity.',
+      inputSchema: {
+        designSystem: z.string().nullable().optional().describe('e.g. "material", "apple"'),
+        primaryColor: z.string().nullable().optional().describe('#RRGGBB'),
+        font: z.string().nullable().optional().describe('Google font id, e.g. "inter"; null = the system font'),
+      },
+    },
+    async (patch) =>
+      safe(() =>
+        layrFetch(config, '/api/projects/theme', {
+          method: 'POST',
+          body: JSON.stringify(patch),
+        }),
+      ),
+  )
+
+  server.registerTool(
+    'layr_set_platform',
+    {
+      description: 'Switch which platform layout (mobile, web, desktop) the canvas shows and edits.',
+      inputSchema: { platform: z.enum(['mobile', 'web', 'desktop']) },
+    },
+    async ({ platform }) =>
+      safe(() =>
+        layrFetch(config, '/api/projects/platform', {
+          method: 'POST',
+          body: JSON.stringify({ activePlatform: platform }),
+        }),
+      ),
+  )
+
+  server.registerTool(
+    'layr_set_orientation',
+    {
+      description:
+        'Rotate a mobile screen to portrait or landscape. Keeps status bar, home indicator and row spacing right (don\'t set width/height yourself).',
+      inputSchema: {
+        screenId: z.string(),
+        orientation: z.enum(['portrait', 'landscape']),
+      },
+    },
+    async ({ screenId, orientation }) =>
+      safe(() =>
+        layrFetch(config, '/api/scene/mutate', {
+          method: 'POST',
+          body: JSON.stringify({
+            mutations: { op: 'setOrientation', screenId, orientation },
+            agentId: config.agentId,
+          }),
+        }),
+      ),
+  )
+
+  server.registerTool(
+    'layr_set_device',
+    {
+      description:
+        'Change the device preset of one screen, or of every screen on the active page when screenId is omitted. Device ids are in layr_get_catalog (devices) and must match the active platform.',
+      inputSchema: {
+        deviceId: z.string().describe('e.g. "iphone-se", "pixel-7", "web-1440"'),
+        screenId: z.string().optional(),
+      },
+    },
+    async ({ deviceId, screenId }) =>
+      safe(() =>
+        layrFetch(config, '/api/scene/mutate', {
+          method: 'POST',
+          body: JSON.stringify({
+            mutations: { op: 'setDevice', deviceId, ...(screenId ? { screenId } : {}) },
+            agentId: config.agentId,
+          }),
+        }),
+      ),
+  )
+
+  server.registerTool(
+    'layr_get_catalog',
+    {
+      description:
+        'Components with their prop types, layout keys, override keys, spacing tokens, layout grids, icon names, devices, design systems, fonts and lint rules. Read once before building screens.',
+    },
+    async () => safe(() => layrFetch(config, '/api/v1/catalog')),
+  )
+
+  server.registerTool(
+    'layr_lint',
+    {
+      description:
+        'Check screens against the catalog and design rules (prop types, unknown icons, off-scale spacing, several primary buttons, content at the screen edge, full-width web forms, bar placement). Checks every platform and orientation. Fix errors and warnings before telling the user you are done. Mutate responses already include lint for the screens they touched.',
+      inputSchema: {
+        screenIds: z.array(z.string()).optional().describe('Default: every screen'),
+        pageId: z.string().optional().describe('Only screens on this page'),
+      },
+    },
+    async ({ screenIds, pageId }) =>
+      safe(() => {
+        const q = new URLSearchParams()
+        for (const id of screenIds ?? []) q.append('screenId', id)
+        if (pageId) q.set('pageId', pageId)
+        const qs = q.toString()
+        return layrFetch(config, `/api/v1/lint${qs ? `?${qs}` : ''}`)
+      }),
+  )
+
+  server.registerTool(
     'layr_get_selection',
     {
       description: 'Get the canvas selection (what "this" / "it" refers to).',
@@ -319,7 +443,7 @@ function createServer(): McpServer {
     'layr_mutate_scene',
     {
       description:
-        'Apply scene mutation(s) to the active project. Requires controller when a lease is held. Screen content (preferred, scene v2 layout tree): replaceTree {screenId, root (node with inline children)}, addNode {screenId, parentId, node, index?}, updateNode {screenId, nodeId, props}, moveNode {screenId, nodeId, parentId, index?}, removeNode {screenId, nodeId}. Screens/pages: addScreen, updateScreen, removeScreen, addPage, updatePage, removePage, reorderPages, setActivePage, replaceScene. Legacy absolute elements: addElement, updateElement, removeElement. Canvas shows activePageId only; get_scene returns all pages.',
+        'Apply scene mutation(s) to the active project. Requires controller when a lease is held. Screen content (preferred, scene v2 layout tree): replaceTree {screenId, root (node with inline children)}, addNode {screenId, parentId, node, index?}, updateNode {screenId, nodeId, props}, moveNode {screenId, nodeId, parentId, index?}, removeNode {screenId, nodeId}. Frames: setOrientation {screenId, orientation}, setDevice {deviceId, screenId?}. Screens/pages: addScreen, updateScreen, removeScreen, addPage, updatePage, removePage, reorderPages, setActivePage, replaceScene. Legacy absolute elements: addElement, updateElement, removeElement. Canvas shows activePageId only; get_scene returns all pages. The response includes `lint` for the screens touched.',
       inputSchema: {
         mutations: z
           .any()

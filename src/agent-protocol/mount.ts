@@ -137,6 +137,8 @@ export function createAgentProtocolApi(opts: MountAgentProtocolOptions): {
           '/api/v1/controller',
           '/api/v1/comments',
           '/api/v1/events',
+          '/api/v1/catalog',
+          '/api/v1/lint',
         ],
       })
       return

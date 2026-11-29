@@ -12,8 +12,6 @@ import {
   ensureGoogleFontLoaded,
   findGoogleFont,
   googleFontCssStack,
-  loadMockupFontId,
-  saveMockupFontId,
   type MockupFontId,
 } from './fonts'
 import {
@@ -21,13 +19,9 @@ import {
   getDesignSystem,
   listDesignSystems,
 } from './index'
-import {
-  loadDesignSystemId,
-  loadPrimaryColor,
-  saveDesignSystemId,
-  savePrimaryColor,
-} from './storage'
 import type { DesignSystemPack } from './types'
+import type { ProjectTheme } from '../projects/types'
+import type { ThemePatch } from '../projects/useProjects'
 
 bootstrapDesignSystems()
 
@@ -103,39 +97,32 @@ function withPrimary(
  */
 const WIREFRAME_PACK_ID = 'wireframe'
 
-export function DesignSystemProvider({ children }: { children: ReactNode }) {
+/**
+ * The hi-fi look comes from the active project's theme (`project.json`), so
+ * agents can set it and every browser shows the same thing. Changes go back
+ * through `onThemeChange`; only the font preview (arrow-key browsing) is local.
+ */
+export function DesignSystemProvider({
+  theme,
+  onThemeChange,
+  children,
+}: {
+  theme: ProjectTheme | undefined
+  onThemeChange: (patch: ThemePatch) => void
+  children: ReactNode
+}) {
   const packs = useMemo(
     () => listDesignSystems().filter((p) => p.id !== WIREFRAME_PACK_ID),
     [],
   )
   const defaultId = packs[0]?.id ?? 'material'
-  const [id, setId] = useState(() => {
-    const stored = loadDesignSystemId(defaultId)
-    return stored !== WIREFRAME_PACK_ID && getDesignSystem(stored) ? stored : defaultId
-  })
-  const [primaryOverride, setPrimaryOverride] = useState<string | null>(() =>
-    loadPrimaryColor(),
-  )
-  const [fontId, setFontIdState] = useState<MockupFontId>(() => loadMockupFontId())
+  const id =
+    theme?.designSystem && theme.designSystem !== WIREFRAME_PACK_ID && getDesignSystem(theme.designSystem)
+      ? theme.designSystem
+      : defaultId
+  const primaryOverride = theme?.primaryColor ?? null
+  const fontId: MockupFontId = theme?.font ?? 'pack'
   const [previewFontId, setPreviewFontId] = useState<MockupFontId | null>(null)
-
-  // Prefer workspace `.layr/state/design-system.json` when present (agent-writable).
-  useEffect(() => {
-    let cancelled = false
-    void fetch('/api/design-system')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body: { id?: string | null } | null) => {
-        if (cancelled || !body?.id || body.id === WIREFRAME_PACK_ID || !getDesignSystem(body.id)) return
-        setId(body.id)
-        saveDesignSystemId(body.id)
-      })
-      .catch(() => {
-        /* ignore — localStorage fallback remains */
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   const basePack = getDesignSystem(id) ?? packs[0]!
   const pack = useMemo(
@@ -153,48 +140,36 @@ export function DesignSystemProvider({ children }: { children: ReactNode }) {
     resolveFontFamily(pack, activeFontId)
   }, [pack, activeFontId])
 
-  const setFontId = useCallback((next: MockupFontId) => {
-    setFontIdState(next)
-    saveMockupFontId(next)
-    setPreviewFontId(null)
-  }, [])
+  const setFontId = useCallback(
+    (next: MockupFontId) => {
+      setPreviewFontId(null)
+      onThemeChange({ font: next === 'pack' ? null : next })
+    },
+    [onThemeChange],
+  )
 
   const setPrimaryColor = useCallback(
     (hex: string | null) => {
-      if (!hex) {
-        setPrimaryOverride(null)
-        savePrimaryColor(null)
-        return
-      }
-      const next = normalizeHex(hex)
-      const defaultPrimary = normalizeHex(basePack.tokens.color.primary)
-      if (next === defaultPrimary) {
-        setPrimaryOverride(null)
-        savePrimaryColor(null)
-        return
-      }
-      setPrimaryOverride(next)
-      savePrimaryColor(next)
+      const next = hex ? normalizeHex(hex) : null
+      const isDefault = !next || next === normalizeHex(basePack.tokens.color.primary)
+      onThemeChange({ primaryColor: isDefault ? null : next })
     },
-    [basePack],
+    [basePack, onThemeChange],
+  )
+
+  const setDesignSystemId = useCallback(
+    (next: string) => {
+      if (next === WIREFRAME_PACK_ID || !getDesignSystem(next)) return
+      onThemeChange({ designSystem: next })
+    },
+    [onThemeChange],
   )
 
   const value = useMemo<DesignSystemContextValue>(
     () => ({
       pack,
       packs,
-      setDesignSystemId: (next) => {
-        if (next === WIREFRAME_PACK_ID || !getDesignSystem(next)) return
-        setId(next)
-        saveDesignSystemId(next)
-        void fetch('/api/design-system', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: next }),
-        }).catch(() => {
-          /* localStorage already updated */
-        })
-      },
+      setDesignSystemId,
       primaryColor,
       primaryIsDefault,
       setPrimaryColor,
@@ -207,6 +182,7 @@ export function DesignSystemProvider({ children }: { children: ReactNode }) {
     [
       pack,
       packs,
+      setDesignSystemId,
       primaryColor,
       primaryIsDefault,
       setPrimaryColor,

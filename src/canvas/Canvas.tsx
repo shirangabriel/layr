@@ -39,6 +39,8 @@ interface Props {
   platforms?: TargetPlatform[]
   activePlatform?: TargetPlatform
   fidelity?: Fidelity
+  /** Show column grids over screens (⌃G). */
+  layoutGrid?: boolean
   /** "All" view: every page as a titled section on one canvas. */
   allPages?: boolean
   /** Open a page from its section title (All view). */
@@ -95,6 +97,7 @@ export function Canvas({
   platforms = ['mobile'],
   activePlatform = 'mobile',
   fidelity = 'hifi',
+  layoutGrid = false,
   allPages = false,
   onOpenPage,
 }: Props) {
@@ -241,6 +244,17 @@ export function Canvas({
     if (!el) return
 
     const onWheel = (e: WheelEvent) => {
+      // A selected screen whose content overflows scrolls like a phone until it hits an end.
+      if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        const scroller = (e.target as Element | null)?.closest?.('.screen-selected .tree-root')
+        if (scroller) {
+          const down = e.deltaY > 0
+          const canScroll = down
+            ? scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1
+            : scroller.scrollTop > 0
+          if (canScroll) return
+        }
+      }
       e.preventDefault()
       setMenu(null)
 
@@ -622,6 +636,7 @@ export function Canvas({
             platforms={platforms}
             activePlatform={activePlatform}
             fidelity={fidelity}
+            layoutGrid={layoutGrid}
             onSelectScreen={(screenId) => onSelect({ kind: 'screen', screenId })}
             onSelectElement={(screenId, elementId) =>
               onSelect({ kind: 'element', screenId, elementId })

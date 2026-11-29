@@ -9,11 +9,8 @@ import { ElementView } from '../elements/ElementView'
 import { TreeView } from '../elements/tree/TreeView'
 import { useDesignSystem } from '../design-system/DesignSystemContext'
 import type { Fidelity, TargetPlatform } from '../projects/types'
-import {
-  applyDeviceToScreen,
-  applyOrientationToScreen,
-} from '../scene/device-actions'
 import { getDevice } from '../scene/devices'
+import { LayoutGridOverlay } from './LayoutGridOverlay'
 import {
   elementsForOrientation,
   resolveDeviceId,
@@ -46,6 +43,7 @@ interface Props {
   platforms?: TargetPlatform[]
   activePlatform?: TargetPlatform
   fidelity?: Fidelity
+  layoutGrid?: boolean
   onSelectScreen: (screenId: string) => void
   onSelectElement: (screenId: string, elementId: string) => void
   onScreenContextMenu: (
@@ -89,6 +87,7 @@ export function MobileScreen({
   platforms = ['mobile'],
   activePlatform = 'mobile',
   fidelity = 'hifi',
+  layoutGrid = false,
   onSelectScreen,
   onSelectElement,
   onScreenContextMenu,
@@ -142,26 +141,12 @@ export function MobileScreen({
 
   const setOrientation = (next: ScreenOrientation) => {
     if (!isMobilePlatform || next === orientation) return
-    const mutations = applyOrientationToScreen(
-      scene,
-      screen.id,
-      next,
-      activePlatform,
-      platforms,
-    )
-    if (mutations.length > 0) void mutate(mutations)
+    void mutate({ op: 'setOrientation', screenId: screen.id, orientation: next })
   }
 
   const setDevice = (nextDeviceId: string) => {
     if (nextDeviceId === deviceId) return
-    const mutations = applyDeviceToScreen(
-      scene,
-      screen.id,
-      nextDeviceId,
-      activePlatform,
-      platforms,
-    )
-    if (mutations.length > 0) void mutate(mutations)
+    void mutate({ op: 'setDevice', screenId: screen.id, deviceId: nextDeviceId })
   }
 
   const insertBeside = async (side: InsertSide) => {
@@ -342,6 +327,7 @@ export function MobileScreen({
                 onElementContextMenu(screen.id, nodeId, x, y)
               }
             />
+            {layoutGrid && <LayoutGridOverlay width={screen.width} />}
           </div>
         )}
         {!hasTree && visibleElements.map((el) => (

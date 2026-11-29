@@ -4,8 +4,8 @@ import {
   getDevice,
   inferDeviceId,
   targetPlatformOf,
-} from './devices'
-import type { MobileScreen, UIElement } from './types'
+} from './devices.ts'
+import type { MobileScreen, UIElement } from './types.ts'
 
 /**
  * Fallback landscape layout: keep a readable content column centered

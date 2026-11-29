@@ -1,6 +1,6 @@
 # Layr architecture v2 — semantic screens, real design systems
 
-Status: **step 1 implemented** (tree format, ops, Wireframe/token renderer; screens opt in via `root` + `nodes`, legacy `elements` still render) · Scene schema: `version: 2`
+Status: **steps 1–2 implemented** (tree format, ops, sketch + token renderers; frame ops, per-project theme, catalog and lint, layout grids, per-system type scales; legacy `elements` still render) · Scene schema: `version: 2`
 
 ## Goal
 
@@ -21,8 +21,8 @@ not re-implemented. Layr tells you when a newer version is available.
 | Setting | Question | Options | Stored |
 | --- | --- | --- | --- |
 | **Fidelity** | How finished is it? | `wireframe` · `hifi` | `project.json` |
-| **Design system** | What does it look like finished? | Material · Apple · … | per project (step 2) |
-| **Theme** | Which brand? | color, font, mode | per project (step 2) |
+| **Design system** | What does it look like finished? | Material · Apple · … | `project.json` → `theme.designSystem` |
+| **Theme** | Which brand? | color, font (mode: step 3) | `project.json` → `theme.primaryColor`, `theme.font` |
 
 - `wireframe` renders every screen as a **rough sketch** (rough.js strokes seeded per node, the
   Architects Daughter handwriting font, paper and graphite, one blue "marker" accent). It's
@@ -125,17 +125,18 @@ values are allowed only on `Overlay` children (free placement) and `Image` sizes
 
 ### Grid system
 
-Each device preset gets a grid (`src/scene/devices.ts`). Users can change it per project.
+Grids come from the frame width (`src/scene/grid.ts`, served in the catalog as `grids`).
+Margins match the recommended root padding (`lg` on mobile).
 
 | class | columns | margin | gutter |
 | --- | --- | --- | --- |
-| mobile (< 600) | 4 | 24 | 16 |
-| tablet (600–1024) | 8 | 32 | 24 |
-| web / desktop (≥ 1024) | 12 | auto (max 1200 content) | 24 |
+| compact (< 600) | 4 | 24 | 16 |
+| medium (600–1024) | 8 | 32 | 24 |
+| expanded (≥ 1024) | 12 | 32 | 24 |
 
-`Grid` children set `layout.span` (columns). The canvas can toggle a column overlay
-(like Figma's layout grid). Spans are resolved per platform, so `span: 4` on mobile is
-full width, and on web it's a third.
+`Grid` children set `layout.span` (columns); a `Grid` without `columns` uses the frame's
+count, so `span: 4` is full width on mobile and a third on web. ⌃G toggles a column overlay
+on every screen (like Figma's layout grid). Later: per-project grid overrides.
 
 ## Catalog v1
 
@@ -258,19 +259,23 @@ New mutation ops (`POST /api/scene/mutate`, `layr_mutate_scene`):
 | `removeNode` | `screenId`, `nodeId` (removes subtree) |
 | `replaceTree` | `screenId`, `root`, `nodes` (bulk create, e.g. a whole wireframe) |
 
-Screen / page ops are unchanged.
+Frame ops: `setOrientation` (`screenId`, `orientation`) and `setDevice` (`deviceId`,
+`screenId?`; omitted = the whole active page). They reuse the canvas's own frame logic, so
+chrome, safe areas and row spacing stay right. Screen / page ops are otherwise unchanged.
 
-New read endpoints (and MCP tools):
+Read endpoints (and MCP tools), built in step 2:
 
-- `GET /api/v1/catalog`: the components, props schemas and variants available
-  **in the active design system** (core and extensions). This is how the agent knows
-  what it can use without reading Layr's source.
-- `GET /api/v1/lint?screenId=…`: violations such as `unknown component`,
-  `invalid variant`, `two primary buttons`, `text line > 600px on web`,
-  `CTA below safe area`. Agents fix them in a loop. These replace most of the prose
-  rules in `AGENTS.md`.
+- `GET /api/v1/catalog` (`layr_get_catalog`): components with machine-readable prop types
+  (`PROPS` in `src/scene/tree/types.ts`; arrays are enums), layout and override keys, spacing,
+  grids, icons, devices, design systems, fonts, lint rules. Extensions per design system: later.
+- `GET /api/v1/lint` (`layr_lint`; `src/scene/tree/lint.ts`): checks each screen in every
+  variant it renders in, after overrides. Rules: prop types and enums, off-scale spacing (with the
+  nearest token), unknown props and icons, bad override keys, layout keys in the wrong parent,
+  missing labels, empty containers, several primary buttons, TopBar/TabBar placement, content
+  under 16px from the edge, full-width forms on web. Mutate responses include lint for the
+  screens they touched, so agents fix as they go.
 - `GET /api/v1/screens/:id/snapshot.png`: a rendered image, so the agent can look
-  at what it made.
+  at what it made. Not built yet.
 
 Layr's MCP `instructions` (sent on connect) shrink to: the workflow, the catalog
 endpoint and the lint loop.
@@ -302,38 +307,86 @@ Each step is verified against `examples/sample-app` (Tally).
    `Stack`/`Grid`, the core catalog in Wireframe style, measured selection.
    *Done when:* an agent wireframes the Tally onboarding flow with `replaceTree`,
    with no coordinates in the JSON.
-2. **Grid system + catalog/lint endpoints.** Device grids, column overlay, `/catalog`,
-   `/lint`, MCP tools.
+2. **Grid system + catalog/lint endpoints.** ✅ Device grids, column overlay, `/catalog`,
+   `/lint`, MCP tools; plus frame ops, per-project theme and per-system type scales (the step 1
+   findings).
    *Done when:* the same Tally screens render correctly on mobile portrait, mobile
    landscape and web via overrides only.
 3. **Material Web adapter + theming.** Seed color, font, light/dark through the
    library's theming.
    *Done when:* the dropdown flips Tally between Wireframe and Material with no JSON
    change.
-4. **Version pin + update check + preview.**
-5. **Second real system (Fluent or shadcn)** to prove the adapter interface. Decide on Apple.
-6. **v1 migration**, then remove the v1 renderer.
-7. **Export**: A2UI JSON first (a near 1:1 mapping), then React and SwiftUI code.
+4. **Figma import.** `layr import figma <url>` and an MCP tool: deterministic converter plus
+   an import report the agent works through (see [Importing from Figma](#importing-from-figma)).
+   *Done when:* a Tally-sized Figma file built with auto layout and the Material 3 kit imports
+   with every screen passing `/lint`, and the report lists only genuinely ambiguous nodes.
+5. **Version pin + update check + preview.**
+6. **Second real system (Fluent or shadcn)** to prove the adapter interface. Decide on Apple.
+7. **v1 migration**, then remove the v1 renderer.
+8. **Export**: A2UI JSON first (a near 1:1 mapping), then React and SwiftUI code.
 
 ## Findings from step 1 (Tally test)
 
 The same tree rendered in Wireframe, Apple and Material, on mobile portrait, mobile landscape
-and web, with zero coordinates. Gaps to close in step 2:
+and web, with zero coordinates. Gaps found, and how step 2 closed them:
 
-- **No agent op for orientation / device.** The canvas uses `applyOrientationToScreen`
-  client-side, while a raw `updateScreen` leaves chrome and spacing wrong. Add
-  `setOrientation` and `setDevice` mutation ops.
-- **Theme isn't project-level.** The design system is server-wide (`/api/design-system`), and
-  primary color and font are browser `localStorage` only, so agents can't set them and other
-  browsers don't see them. Move all three into `project.json`.
-- **Text roles use one size scale for every system.** Adapters should own the type scale.
+- **No agent op for orientation / device.** Fixed: `setOrientation` / `setDevice` ops and MCP
+  tools, sharing the canvas's frame logic (the canvas now uses the ops too).
+- **Theme wasn't project-level.** Fixed: design system, primary color and font live in
+  `project.json` (`theme`), set with `POST /api/projects/theme` / `layr_set_theme`. The old
+  workspace file and browser `localStorage` values are migrated once.
+- **Text roles used one size scale for every system.** Fixed: adapters own a type scale
+  (`typography.scale`): Material 3 roles (title = headline medium 28/36 regular) and iOS
+  Dynamic Type (title = title 1 28/34, emphasized). Wireframe keeps Layr's neutral scale.
 - **Platform switch re-spaced rows** (fixed in step 1). Vertical spacing between rows can still
   overlap when frame heights change.
+- **Content collapsed or clipped when it didn't fit** (found in step 2, landscape). Growing nodes
+  could shrink to zero and centered content overflowed above the frame. Now content keeps its
+  natural size, the screen is the scroll view (`safe` alignment, root ignores `scroll`), the
+  canvas shows "↓ N px more", and a selected screen scrolls with the wheel.
+- **Overrides could change a node's component** (found in step 2). `resolveNode` now ignores
+  `id`, `component` and `children` in overrides, and lint reports them.
+
+## Importing from Figma
+
+Bring an existing Figma design into Layr once, then keep working in Layr. **One-way import, no
+sync:** keeping two sources of truth in step is costly and would pull Layr toward cloning Figma.
+
+Figma stores frames, vectors and absolute positions with styling baked in. Layr stores *what* is
+on a screen. The import translates intent and drops styling:
+
+| Figma | Layr | Quality |
+|---|---|---|
+| Pages | Pages | Exact |
+| Top-level frames | Screens; frame size picks the device (390×844 → `iphone-14`, 1440 → `web-1440`) | Exact |
+| Auto layout (direction, spacing, padding, alignment, fill) | `Stack` with `gap`/`padding` snapped to tokens, `align`/`justify`, `layout.grow` | Very good |
+| Instances from the Material 3 / iOS kits | Matching catalog component; variant from component properties | Very good |
+| Text | `Text`; role inferred from size and weight (same thresholds as v1 migration) | Good |
+| Image fills, icons | `Image`, or `Icon` when the name matches a glyph | OK |
+| Frames without auto layout, loose groups, illustrations | Guessed grouping or `Image` placeholder | Weak |
+| Exact colors and fonts | Dropped; the dominant primary and font seed the project theme | Lossy by design |
+
+**Pipeline**
+
+1. **Fetch.** Figma REST API (`GET /v1/files/:key`, `/nodes` for a single frame) with the
+   user's own token from `FIGMA_TOKEN`. Never written to `.layr/`.
+2. **Convert.** Deterministic mapping per the table, producing one `replaceTree` per screen.
+   Imported screens keep a `source: { figma: { fileKey, nodeId } }` reference for traceability.
+3. **Report.** Every node that could not be classified, with its Figma node id and a guess.
+4. **Agent cleanup.** The agent reads the report and fixes those nodes with tree ops
+   ("these four rectangles and a label are a `Card` with a `ListItem`"). Judgment goes to the
+   agent; mechanical mapping stays in code.
+5. **Continue at either fidelity.** The tree is fidelity-agnostic, so an imported hi-fi file can
+   be viewed as a sketch and back.
+
+**Spike first.** Before building the converter, an agent connected to both Figma's own MCP
+server and Layr's can do "read this frame → `replaceTree`" with instructions alone. That tells
+us which mappings hold up in real files.
 
 ## Decisions
 
 - **Apple: Layr-owned adapter.** There is no official web library, and community kits are a
-  fidelity and maintenance risk. Real Apple fidelity comes from SwiftUI export (step 7).
+  fidelity and maintenance risk. Real Apple fidelity comes from SwiftUI export (step 8).
   SF Pro can't be bundled: use the system font on macOS and Inter as the fallback.
 - **Library versions: local cache.** `~/.layr/ds/<npm>@<version>/`, populated on demand,
   integrity-checked. Not built until stage 2. Stage 1 bundles one tested version.

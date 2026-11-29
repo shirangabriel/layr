@@ -9,7 +9,10 @@ import {
   syncScreenLayoutsFromProjection,
   updateElementAcrossPlatforms,
 } from './platform-layout.ts'
-import type { MobileScreen, Scene, ScenePage, UIElement } from './types.ts'
+import type { MobileScreen, Scene, ScenePage, ScreenOrientation, UIElement } from './types.ts'
+import { screensOnActivePage } from './types.ts'
+import { applyDeviceToScreen, applyOrientationToScreen } from './device-actions.ts'
+import { DEVICE_PRESETS, getDevice, targetPlatformOf } from './devices.ts'
 import { addNode, moveNode, removeNode, replaceTree, updateNode, validateTree } from './tree/ops.ts'
 import type { NodeMap, TreeNode } from './tree/types.ts'
 import { DEFAULT_PAGE_ID } from './types.ts'
@@ -72,6 +75,10 @@ export type SceneMutation =
   | { op: 'moveNode'; screenId: string; nodeId: string; parentId: string; index?: number }
   | { op: 'removeNode'; screenId: string; nodeId: string }
   | { op: 'reorderPages'; pageIds: string[] }
+  // —— Frame: orientation + device (keeps chrome, safe areas and row spacing right) ——
+  | { op: 'setOrientation'; screenId: string; orientation: ScreenOrientation }
+  /** Omit `screenId` to resize every screen on the active page. */
+  | { op: 'setDevice'; deviceId: string; screenId?: string }
   | { op: 'setActivePage'; pageId: string }
 
 function slotKey(slot?: ElementSlot): ElementSlot {
@@ -371,6 +378,47 @@ export function applyMutation(
         pages.push(page)
       }
       return { ...base, pages }
+    }
+
+    case 'setOrientation': {
+      const { platform, platforms } = resolvePlatforms({}, ctx)
+      if (mutation.orientation !== 'portrait' && mutation.orientation !== 'landscape') {
+        throw new Error('orientation must be "portrait" or "landscape"')
+      }
+      if (platform !== 'mobile') {
+        throw new Error(`setOrientation applies to mobile screens; the active platform is ${platform}`)
+      }
+      if (!base.screens.some((s) => s.id === mutation.screenId)) {
+        throw new Error(`Screen not found: ${mutation.screenId}`)
+      }
+      const follow = applyOrientationToScreen(base, mutation.screenId, mutation.orientation, platform, platforms)
+      return applyMutations(base, follow, ctx)
+    }
+
+    case 'setDevice': {
+      const { platform, platforms } = resolvePlatforms({}, ctx)
+      if (!DEVICE_PRESETS.some((d) => d.id === mutation.deviceId)) {
+        throw new Error(
+          `Unknown deviceId: ${mutation.deviceId}. Known: ${DEVICE_PRESETS.map((d) => d.id).join(', ')}`,
+        )
+      }
+      const target = targetPlatformOf(getDevice(mutation.deviceId))
+      if (target !== platform) {
+        throw new Error(
+          `${mutation.deviceId} is a ${target} device; the active platform is ${platform} (switch with POST /api/projects/platform)`,
+        )
+      }
+      if (mutation.screenId) {
+        if (!base.screens.some((s) => s.id === mutation.screenId)) {
+          throw new Error(`Screen not found: ${mutation.screenId}`)
+        }
+        return applyMutations(base, applyDeviceToScreen(base, mutation.screenId, mutation.deviceId, platform, platforms), ctx)
+      }
+      // Whole page: resize one screen at a time so each reflow sees the previous one.
+      return screensOnActivePage(base).reduce(
+        (acc, s) => applyMutations(acc, applyDeviceToScreen(acc, s.id, mutation.deviceId, platform, platforms), ctx),
+        base,
+      )
     }
 
     case 'setActivePage': {
