@@ -116,7 +116,7 @@ export type NodeMap = Record<string, TreeNode>
 /** Human/agent-readable catalog: props per component (served to agents). */
 export const CATALOG: Record<ComponentName, { group: string; props: string; container?: boolean }> = {
   Stack: { group: 'layout', container: true, props: "direction: 'column'|'row' (column), gap: Space, padding: Space|[v,h], align: Align (column→stretch), justify: 'start'|'center'|'end'|'between', wrap, scroll, surface: 'default'|'muted'|'primary'" },
-  Grid: { group: 'layout', container: true, props: 'columns?: number (device grid: mobile 4, tablet 8, web 12), gap: Space; children set layout.span' },
+  Grid: { group: 'layout', container: true, props: 'columns: items per row (default: device grid, mobile 4 / tablet 8 / web 12), gap: Space. Equal-width items: set columns (override it per layout, e.g. mobile:landscape 6) and leave span off. layout.span only for uneven items (a feature card 2 wide)' },
   Card: { group: 'layout', container: true, props: "gap: Space (sm), padding: Space (md), direction, surface" },
   List: { group: 'layout', container: true, props: 'dividers: boolean (true); children usually ListItem' },
   Divider: { group: 'layout', props: '' },

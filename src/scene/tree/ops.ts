@@ -103,6 +103,22 @@ export function addNode<T extends TreeHost>(screen: T, parentId: string, node: T
  * Shallow-merge props. `layout` merges one level; `overrides` merges per key
  * (and per key's `layout`). A prop set to `null` is removed.
  */
+/** Shallow merge where `null` removes a key (and `undefined` is ignored). */
+function patch(base: Record<string, unknown> | object | undefined, changes: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...(base ?? {}) }
+  for (const [k, v] of Object.entries(changes)) {
+    if (v === null) delete out[k]
+    else if (v !== undefined) out[k] = v
+  }
+  return out
+}
+
+/** Set `obj[key]`, or remove it when the value is missing or an empty object. */
+function setOrDrop(obj: Record<string, unknown>, key: string, value: Record<string, unknown> | undefined) {
+  if (value && Object.keys(value).length) obj[key] = value
+  else delete obj[key]
+}
+
 export function updateNode<T extends TreeHost>(
   screen: T,
   nodeId: string,
@@ -117,7 +133,7 @@ export function updateNode<T extends TreeHost>(
     if (v === null) {
       delete next[k]
     } else if (k === 'layout') {
-      next.layout = { ...(node.layout ?? {}), ...(v as object) }
+      setOrDrop(next, 'layout', patch(node.layout, v as Record<string, unknown>))
     } else if (k === 'overrides') {
       const merged = { ...(node.overrides ?? {}) } as Record<string, Record<string, unknown>>
       for (const [ok, ov] of Object.entries(v as Record<string, Record<string, unknown> | null>)) {
@@ -126,13 +142,16 @@ export function updateNode<T extends TreeHost>(
           continue
         }
         const prev = merged[ok] ?? {}
-        merged[ok] = {
-          ...prev,
-          ...ov,
-          ...(ov.layout ? { layout: { ...((prev.layout as object) ?? {}), ...(ov.layout as object) } } : {}),
+        const layer = patch(prev, { ...ov, layout: undefined })
+        if (ov.layout !== undefined) {
+          setOrDrop(layer, 'layout', ov.layout === null ? undefined : patch(prev.layout as Record<string, unknown>, ov.layout as Record<string, unknown>))
+        } else if (prev.layout) {
+          layer.layout = prev.layout
         }
+        if (layer && Object.keys(layer).length) merged[ok] = layer
+        else delete merged[ok]
       }
-      next.overrides = merged as TreeNode['overrides']
+      setOrDrop(next, 'overrides', merged)
     } else {
       next[k] = v
     }

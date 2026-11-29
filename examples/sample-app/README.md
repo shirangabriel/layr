@@ -66,6 +66,7 @@ that breaks next to the step.
 - [ ] ⌘D duplicates, ⌫ deletes (Undo toast), ⌥↑/⌥↓ moves within its parent
 - [ ] Double-click a title or button to edit its text; Esc cancels
 - [ ] ⇧↵ selects the parent container, ↵ selects its first child
+- [ ] Properties panel: select the habit grid, set gap for **All layouts**; rotate to landscape, switch to **Mobile landscape only** and set columns 6 → portrait keeps 2; ● resets; ⌘Z undoes
 
 **Platforms & orientation**
 - [ ] Switch to web → "redesign Sign in for web as a split brand/form layout"

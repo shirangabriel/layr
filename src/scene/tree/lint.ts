@@ -49,6 +49,7 @@ export const LINT_RULES: Record<string, { severity: LintSeverity; description: s
   'multiple-primary': { severity: 'warning', description: 'More than one primary Button visible: keep one clear primary action.' },
   'bar-placement': { severity: 'warning', description: 'TopBar should be the first child of the root, TabBar the last; one of each.' },
   'edge-inset': { severity: 'warning', description: 'Content closer than 16px to the screen edge.' },
+  'uniform-span': { severity: 'warning', description: 'Every Grid child has the same span: set Grid.columns instead, so one override changes items per row.' },
   'wide-form': { severity: 'warning', description: 'Form fields spanning the full web/desktop width; cap the column with layout.maxWidth.' },
   'legacy-screen': { severity: 'info', description: 'Screen uses legacy absolute elements instead of a layout tree.' },
 }
@@ -211,6 +212,12 @@ function lintVariant(screenId: string, root: string, nodes: NodeMap, v: Variant)
       add(id, 'layout-misuse', `layout.span ${layout.span} is more than the Grid's ${parent.columns} columns`)
     }
 
+    if (n.component === 'Grid' && (n.children?.length ?? 0) >= 2) {
+      const spans = n.children!.filter((c) => nodes[c]).map((c) => resolved(c).layout?.span ?? 1)
+      if (spans[0]! > 1 && spans.every((x) => x === spans[0])) {
+        add(id, 'uniform-span', `All ${spans.length} items have the same span; set Grid.columns to items per row and remove the spans, so one override changes it per layout`)
+      }
+    }
     if (n.component === 'Button' && !n.label) add(id, 'missing-label', 'Button has no label')
     if (n.component === 'IconButton' && !n.label) add(id, 'missing-label', 'IconButton has no label (its accessible name)')
     if (n.component === 'Text' && (n.text == null || n.text === '')) add(id, 'missing-label', 'Text is empty')
