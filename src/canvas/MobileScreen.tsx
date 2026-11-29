@@ -181,6 +181,7 @@ export function MobileScreen({
     <div
       className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'} ${isEmpty ? 'is-empty' : ''} ${inspectMode ? 'is-inspecting' : ''} ${fidelity === 'wireframe' ? 'is-sketch' : ''}`}
       data-design-system={pack.id}
+      data-screen-id={screen.id}
       data-device={deviceId}
       style={{
         left: screen.x,

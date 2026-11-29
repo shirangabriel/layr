@@ -61,6 +61,12 @@ that breaks next to the step.
 - [ ] Select a screen → "tighten the spacing to the 8pt rhythm"
 - [ ] Leave a comment pin on Today → "fix the open comments" → comment gets resolved
 
+**Direct manipulation (layout-tree screens)**
+- [ ] Drag a habit card to a new slot in the grid; drag one out into the header stack
+- [ ] ⌘D duplicates, ⌫ deletes (Undo toast), ⌥↑/⌥↓ moves within its parent
+- [ ] Double-click a title or button to edit its text; Esc cancels
+- [ ] ⇧↵ selects the parent container, ↵ selects its first child
+
 **Platforms & orientation**
 - [ ] Switch to web → "redesign Sign in for web as a split brand/form layout"
 - [ ] Adding an element on mobile also appears on web (same id); moving it doesn't

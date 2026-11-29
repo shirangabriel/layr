@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Canvas } from './canvas/Canvas'
 import { useAgentProtocol } from './agent-protocol/useAgentProtocol'
 import { ControllerChip } from './ControllerChip'
@@ -21,6 +21,8 @@ import {
 } from './scene/device-actions'
 import { defaultDeviceId } from './scene/devices'
 import { useScene } from './scene/useScene'
+import { useHistory } from './scene/useHistory'
+import { ShortcutsPanel } from './ShortcutsPanel'
 import { EMPTY_SCENE, type Selection } from './scene/types'
 import { syncSelection } from './selectionSync'
 import {
@@ -50,7 +52,12 @@ function AppShell() {
     duplicateProject,
     deleteProject,
   } = useProjects()
-  const { scene, loading, error, mutate, replaceScene } = useScene(activeId)
+  const { scene, loading, error, mutate: rawMutate, replaceScene } = useScene(activeId)
+  // Every canvas edit goes through history so it can be undone (⌘Z) / redone (⇧⌘Z).
+  const history = useHistory(scene, rawMutate, activeId)
+  const mutate = history.mutate
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [historyNote, setHistoryNote] = useState<string | null>(null)
   const {
     pack,
     packs,
@@ -97,6 +104,58 @@ function AppShell() {
   useEffect(() => {
     localStorage.setItem('layr-ds-bar-open', String(dsBarOpen))
   }, [dsBarOpen])
+
+  const runHistory = async (dir: 'undo' | 'redo') => {
+    try {
+      const label = await (dir === 'undo' ? history.undo() : history.redo())
+      if (!label) return
+      setHistoryNote(`${dir === 'undo' ? 'Undid' : 'Redid'}: ${label}`)
+      window.setTimeout(() => setHistoryNote((n) => (n?.endsWith(label) ? null : n)), 1600)
+    } catch (err) {
+      setHistoryNote(err instanceof Error ? err.message : 'Undo failed')
+    }
+  }
+  const runHistoryRef = useRef(runHistory)
+  useEffect(() => {
+    runHistoryRef.current = runHistory
+  })
+
+  // Global shortcuts: undo / redo / shortcut help. Text fields keep their own undo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      const mod = e.metaKey || e.ctrlKey
+      const k = e.key.toLowerCase()
+      if (mod && k === 'z') {
+        e.preventDefault()
+        void runHistoryRef.current(e.shiftKey ? 'redo' : 'undo')
+      } else if (mod && k === 'y') {
+        e.preventDefault()
+        void runHistoryRef.current('redo')
+      } else if (e.key === '?' || (e.shiftKey && e.code === 'Slash')) {
+        e.preventDefault()
+        setShortcutsOpen((o) => !o)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // Undo/redo (or an agent) can remove what's selected: fall back gracefully.
+  useEffect(() => {
+    if (!selection) return
+    const screen = scene.screens.find((s) => s.id === selection.screenId)
+    const stillThere =
+      screen &&
+      (selection.kind === 'screen' ||
+        !!screen.nodes?.[selection.elementId] ||
+        screen.elements.some((el) => el.id === selection.elementId))
+    if (stillThere) return
+    const next: Selection = screen ? { kind: 'screen', screenId: screen.id } : null
+    setSelection(next)
+    syncSelection(next)
+  }, [scene, selection])
 
   const packFontLabel =
     findGoogleFont(pack.tokens.googleFontId ?? '')?.family ??
@@ -201,6 +260,7 @@ function AppShell() {
         onClose={() => setSidebarOpen(false)}
       />
 
+      {shortcutsOpen && <ShortcutsPanel onClose={() => setShortcutsOpen(false)} />}
       <NewProjectModal
         open={newProjectOpen}
         onClose={() => setNewProjectOpen(false)}
@@ -303,6 +363,38 @@ function AppShell() {
             }}
           />
           <footer className="chrome-bottom">
+            <div className="chrome-history" role="group" aria-label="History">
+              <button
+                type="button"
+                className="chrome-btn"
+                disabled={!history.canUndo}
+                title={history.canUndo ? `Undo ${history.undoLabel} (⌘Z)` : 'Nothing to undo'}
+                aria-label="Undo"
+                onClick={() => void runHistory('undo')}
+              >
+                ↶
+              </button>
+              <button
+                type="button"
+                className="chrome-btn"
+                disabled={!history.canRedo}
+                title={history.canRedo ? `Redo ${history.redoLabel} (⇧⌘Z)` : 'Nothing to redo'}
+                aria-label="Redo"
+                onClick={() => void runHistory('redo')}
+              >
+                ↷
+              </button>
+              <button
+                type="button"
+                className="chrome-btn"
+                title="Keyboard shortcuts (?)"
+                aria-label="Keyboard shortcuts"
+                onClick={() => setShortcutsOpen((o) => !o)}
+              >
+                ⌘
+              </button>
+              {historyNote && <span className="chrome-history-note">{historyNote}</span>}
+            </div>
             <div className="chrome-zoom">
               <button
                 type="button"
