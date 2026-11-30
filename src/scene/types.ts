@@ -1,4 +1,5 @@
 import type { TargetPlatform } from '../projects/types.ts'
+import type { ComponentDef } from './tree/components.ts'
 import type { NodeMap } from './tree/types.ts'
 
 export type ElementType =
@@ -197,6 +198,8 @@ export interface Scene {
   screens: MobileScreen[]
   /** User journeys (flows) through the screens. */
   journeys?: Journey[]
+  /** Project components (reusable trees with props, variants, slots); placed with `Instance` nodes. */
+  components?: ComponentDef[]
 }
 
 export const EMPTY_SCENE: Scene = {

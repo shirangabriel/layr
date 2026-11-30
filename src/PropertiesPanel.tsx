@@ -123,7 +123,32 @@ export function PropertiesPanel({
     )
   }
 
-  const propEntries = Object.entries(PROPS[node.component] ?? {})
+  // Instance: props / variant are records edited per key below; `of` picks the component.
+  const propEntries = Object.entries(PROPS[node.component] ?? {}).filter(([, t]) => t !== 'record' && !(node.component === 'Instance'))
+  const def = node.component === 'Instance' ? scene.components?.find((c) => c.name === node.of) : undefined
+
+  /** Write one key of an Instance's `props` / `variant` record (in the chosen scope). */
+  const writeNested = (key: 'props' | 'variant', sub: string, value: unknown) => {
+    const v = value === '' || value === undefined ? null : value
+    const base = (scope === 'all' ? node[key] : (node.overrides?.[writeKey] as Record<string, unknown> | undefined)?.[key]) as Record<string, unknown> | undefined
+    const next: Record<string, unknown> = { ...(base ?? {}) }
+    if (v === null) delete next[sub]
+    else next[sub] = v
+    const val = Object.keys(next).length ? next : null
+    update(scope === 'all' ? { [key]: val } : { overrides: { [writeKey]: { [key]: val } } })
+  }
+  const nestedRow = (key: 'props' | 'variant', sub: string, type: PropType, fallback: unknown): ReactNode => {
+    const value = ((resolved[key] ?? {}) as Record<string, unknown>)[sub] ?? fallback
+    return (
+      <div className="props-row" key={`${key}.${sub}`}>
+        <label title={`${key}.${sub}`}>{sub}</label>
+        <div className="props-field">
+          <Field key={`${nodeId}|${key}.${sub}|${scope}|${JSON.stringify(value)}`} type={type} value={value} onChange={(v) => writeNested(key, sub, v)} />
+        </div>
+        <span className="props-reset-spacer" />
+      </div>
+    )
+  }
   const layoutFields = (Object.keys(LAYOUT_TYPES) as LayoutField[]).filter(
     (f) => f !== 'span' || parent?.component === 'Grid',
   )
@@ -215,6 +240,34 @@ export function PropertiesPanel({
           )}
         </div>
       </section>
+      {node.component === 'Instance' && (
+        <section>
+          <h3>Component</h3>
+          <div className="props-row">
+            <label title="of">of</label>
+            <div className="props-field">
+              <select value={String(node.of ?? '')} onChange={(e) => update({ of: e.target.value || null })}>
+                <option value="">—</option>
+                {(scene.components ?? []).map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {def ? (
+              <button type="button" className="props-go" title="Detach: turn this instance into plain nodes" onClick={() => void mutate({ op: 'detachInstance', screenId: screen.id, nodeId })}>
+                ⤓
+              </button>
+            ) : (
+              <span className="props-reset-spacer" />
+            )}
+          </div>
+          {def && Object.entries(def.variants ?? {}).map(([axis, v]) => nestedRow('variant', axis, v.options, v.default ?? v.options[0]))}
+          {def && Object.entries(def.props ?? {}).map(([k, pd]) => nestedRow('props', k, pd.type, pd.default))}
+          {def?.description && <p className="props-hint">{def.description}</p>}
+        </section>
+      )}
       {propEntries.length > 0 && (
         <section>
           <h3>Props</h3>

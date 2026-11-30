@@ -211,6 +211,20 @@ tap actions, dominant primary color + font → project theme. Exact colors and f
 3. Fix lint errors and warnings, add landscape / web overrides if the project targets them, and
    add a journey for the main flow.
 
+## Project components
+
+Build repeated UI once as a **project component** (`JobCard`, `StatusChip`, `OtpInput`), then place
+`Instance` nodes. Editing the component updates every instance, so prefer this over copying a subtree.
+
+- `defineComponent { component: { name, description?, props?, variants?, root } }`: `root` is a node with
+  inline children, as in `replaceTree`. Nodes read props with `{ "$prop": "title" }`.
+- Variants: `{ status: { options: [...], patches: { paused: { "<nodeId>": { tone: "paused" } } } } }`;
+  `hidden: true` in a patch removes a node for that option.
+- Slots: a `Slot` node (`name`, default `content`) in the tree; instance children fill it (`slot` picks one).
+- Place: `{ "component": "Instance", "of": "JobCard", "props": { "title": "Fix boiler" }, "variant": { "status": "paused" } }`.
+- Edit with `updateComponent { name, props }`, remove with `removeComponent { name, detach? }`, or
+  `detachInstance { screenId, nodeId }` for a one-off. The catalog lists `projectComponents`.
+
 ## Icons
 
 Use glyph names from the catalog (`ICON_NAMES` in `src/icons/glyphs.ts`); prefer them over emoji.
@@ -237,6 +251,7 @@ Spacing comes from the `gap` / `padding` tokens, so it's on the 8pt rhythm by co
 - `setOrientation` `{ screenId, orientation }` / `setDevice` `{ deviceId, screenId? }`
 - `addJourney` / `updateJourney` / `removeJourney` (node tap actions go through `updateNode`)
 - `replaceTree` / `addNode` / `updateNode` / `moveNode` / `removeNode` (layout tree)
+- `defineComponent` / `updateComponent` / `removeComponent` / `detachInstance` (project components)
 - `replaceScene`
 
 `removePage` deletes that page’s screens and refuses to remove the last page.

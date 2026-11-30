@@ -320,6 +320,7 @@ export function MobileScreen({
             <TreeView
               root={screen.root!}
               nodes={screen.nodes!}
+              components={scene.components}
               platform={activePlatform}
               orientation={orientation}
               fidelity={fidelity}

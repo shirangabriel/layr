@@ -156,6 +156,38 @@ active page; the device must belong to the active platform. Neighbouring screens
 live in `scene.journeys` (`{ id, name, description?, steps }`); ids are slugged from the name.
 Removing a screen removes it from journeys. Lint: `broken-link`, `self-link`, `journey-gap`.
 
+### Project components
+
+Reusable trees built from catalog primitives, stored in `scene.components` and shared by every page.
+
+```json
+{ "op": "defineComponent", "component": {
+  "name": "JobCard",
+  "props": { "title": { "type": "string", "default": "Job" } },
+  "variants": { "status": { "options": ["accepted", "paused"],
+    "patches": { "paused": { "chip": { "text": "Paused", "tone": "paused" } } } } },
+  "root": { "id": "root", "component": "Card", "children": [
+    { "id": "title", "component": "Text", "role": "headline", "text": { "$prop": "title" } },
+    { "id": "chip", "component": "Badge", "text": "Accepted" },
+    { "id": "body", "component": "Slot" } ] } } }
+{ "op": "addNode", "screenId": "home", "parentId": "home/list", "node":
+  { "id": "home/job1", "component": "Instance", "of": "JobCard", "props": { "title": "Fix boiler" }, "variant": { "status": "paused" } } }
+{ "op": "updateComponent", "name": "JobCard", "props": { "variants": { … } } }
+{ "op": "removeComponent", "name": "JobCard", "detach": true }
+{ "op": "detachInstance", "screenId": "home", "nodeId": "home/job1" }
+```
+
+- A node in the component reads a prop with `{ "$prop": "<name>" }` as a value. Prop types are the catalog's prop types.
+- `patches[option][nodeId]` are partial props for that option; `hidden: true` drops a node.
+- A `Slot` (`name`, default `content`) is where the instance's children go; a child picks a slot with `slot`.
+- Instances are drawn and linted as their component's tree, so `updateComponent` changes them all.
+  Instance overrides (`web`, `mobile:landscape`) may change `props` / `variant` per layout.
+- `removeComponent` refuses while instances exist unless `detach: true`. A rename retargets instances.
+- Lint: `unknown-instance`, `instance-prop`, `slot-misuse`; issues inside an instance are reported on the
+  instance node as `Component›node: …`. The catalog lists `projectComponents` (props, variants, slots).
+
+Any node may set `hidden: true` (also in an override or a variant patch) to leave it out.
+
 ### Lint in mutate responses
 
 `POST /api/scene/mutate` responds with `lint` (same shape as `GET /api/v1/lint`) for the screens

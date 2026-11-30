@@ -448,6 +448,15 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
         { display: 'flex', justifyContent: 'center', gap: 8, padding: '8px 0' },
       )
     }
+
+    case 'Instance':
+    case 'Slot':
+      return frame(
+        <span style={{ fontFamily: ctx.font, fontSize: 12 }}>
+          {n.component === 'Instance' ? `Missing component “${str(p.of, '?')}”` : `Slot: ${str(p.name, 'content')}`}
+        </span>,
+        { padding: 12, border: `1px dashed ${n.component === 'Instance' ? t.color.error : t.color.outline}`, color: n.component === 'Instance' ? t.color.error : t.color.onSurfaceVariant, borderRadius: 8 },
+      )
   }
   return frame(<span style={{ fontSize: 12, color: t.color.onSurfaceVariant }}>Unknown: {String(n.component)}</span>, { padding: 8, border: `1px dashed ${t.color.outline}` })
 }

@@ -22,7 +22,8 @@ import { GOOGLE_FONTS } from './src/design-system/font-list.js'
 import { parseCustomTokens } from './src/design-system/custom-tokens.js'
 import { adaptCustomTokens } from './src/design-system/adapters/custom.js'
 import { CATALOG, COMPONENTS, CONTAINERS, PROPS, SPACE } from './src/scene/tree/types.js'
-import { lintScene } from './src/scene/tree/lint.js'
+import { lintScene, type LintContext } from './src/scene/tree/lint.js'
+import { slotsOf } from './src/scene/tree/components.js'
 import { DEVICE_PRESETS, targetPlatformOf } from './src/scene/devices.js'
 import { ICON_NAMES } from './src/icons/glyphs.js'
 import { LINT_RULES } from './src/scene/tree/lint.js'
@@ -161,7 +162,7 @@ function seedSceneForPlatforms(platforms: TargetPlatform[]): Scene {
 const designSystemIds = () => DESIGN_SYSTEM_IDS
 
 /** Everything an agent needs to build valid screens (`GET /api/v1/catalog`). */
-function buildCatalog() {
+function buildCatalog(scene?: Scene) {
   return {
     components: COMPONENTS.map((name) => ({
       name,
@@ -184,7 +185,7 @@ function buildCatalog() {
       aspect: "ratio such as '16:9'",
       enum: 'an array lists the allowed values',
     },
-    nodeKeys: ['id', 'component', 'children', 'layout', 'overrides'],
+    nodeKeys: ['id', 'component', 'children', 'layout', 'action', 'overrides', 'hidden', 'slot'],
     layout: {
       grow: 'boolean: take the remaining space along the parent Stack',
       align: "'start'|'center'|'end'|'stretch': cross-axis alignment",
@@ -229,6 +230,21 @@ function buildCatalog() {
       width: d.width,
       height: d.height,
     })),
+    projectComponents: (scene?.components ?? []).map((c) => ({
+      name: c.name,
+      description: c.description,
+      props: c.props ?? {},
+      variants: Object.fromEntries(Object.entries(c.variants ?? {}).map(([axis, v]) => [axis, { options: v.options, default: v.default ?? v.options[0] }])),
+      slots: slotsOf(c),
+    })),
+    componentsHowTo: {
+      define: 'defineComponent { component: { name: "JobCard", description?, props?: { title: { type: "string", default: "Job" } }, variants?: { status: { options: ["accepted","paused"], default?, patches?: { paused: { "<nodeId>": { tone: "paused" } } } } }, root: <node with inline children> } }',
+      bind: 'A node in the component reads a prop with { "$prop": "title" } as a prop value (e.g. "text": { "$prop": "title" }).',
+      slots: "Put a Slot node (name, default 'content') where an instance's children go; children pick a slot with `slot`.",
+      place: '{ "id": "home/job1", "component": "Instance", "of": "JobCard", "props": { "title": "Fix boiler" }, "variant": { "status": "paused" } }',
+      ops: 'updateComponent { name, props: { description?, props?, variants?, root?, name? } } (instances update everywhere), removeComponent { name, detach? }, detachInstance { screenId, nodeId }',
+      hidden: 'Any node may set hidden: true (in a variant patch, an override, or a screen state) to drop it.',
+    },
     lintRules: LINT_RULES,
   }
 }
@@ -361,13 +377,13 @@ export function selectionSyncPlugin(): Plugin {
     return projectScenePath(ws, activeId)
   }
 
-  /** Custom roles usable as `tone`: the active project's tokens.json color.custom, when its theme is custom. */
-  const customTonesForActive = (): string[] => {
+  /** What lint needs from the active project besides the scene (custom tones: tokens.json color.custom when the theme is custom). */
+  const lintContextForActive = (): LintContext => {
     const { activeId } = readActive()
     const meta = activeId ? readProjectMeta(ws, activeId) : null
-    if (!activeId || meta?.theme?.designSystem !== 'custom') return []
+    if (!activeId || meta?.theme?.designSystem !== 'custom') return {}
     const tokens = readJson<{ color?: { custom?: Record<string, unknown> } } | null>(projectTokensPath(ws, activeId), null)
-    return Object.keys(tokens?.color?.custom ?? {})
+    return { customTones: Object.keys(tokens?.color?.custom ?? {}) }
   }
 
   const mutationContextForActive = () => {
@@ -469,7 +485,13 @@ export function selectionSyncPlugin(): Plugin {
         const [pathOnly, query = ''] = (req.url ?? '').split('?')
         if (pathOnly === '/api/v1/catalog' && req.method === 'GET') {
           res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify(buildCatalog()))
+          let scene: Scene | undefined
+          try {
+            scene = readScene()
+          } catch {
+            // no active project: static catalog only
+          }
+          res.end(JSON.stringify(buildCatalog(scene)))
           return
         }
         if (handleRenderRoute(req, res, pathOnly, query, readScene, () => mutationContextForActive().platforms)) return
@@ -482,7 +504,7 @@ export function selectionSyncPlugin(): Plugin {
             if (unknown.length) throw new Error(`Screen not found: ${unknown.join(', ')}`)
             const pageId = params.get('pageId')
             const scoped = pageId ? scene.screens.filter((s) => s.pageId === pageId).map((s) => s.id) : undefined
-            const report = lintScene(scene, mutationContextForActive().platforms, ids.length ? ids : scoped, customTonesForActive())
+            const report = lintScene(scene, mutationContextForActive().platforms, ids.length ? ids : scoped, lintContextForActive())
             res.setHeader('Content-Type', 'application/json')
             res.end(JSON.stringify(report))
           } catch (err) {
@@ -824,7 +846,7 @@ export function selectionSyncPlugin(): Plugin {
               }
               writeJson(path.join(projectDir(ws, projectId), 'figma-import.json'), report)
               bumpProjects()
-              const lint = lintScene(readScene(), mutationContextForActive().platforms, report.screens.map((s) => s.id!), customTonesForActive())
+              const lint = lintScene(readScene(), mutationContextForActive().platforms, report.screens.map((s) => s.id!), lintContextForActive())
               res.setHeader('Content-Type', 'application/json')
               res.end(JSON.stringify({ ok: true, ...report, issues: report.issues.slice(0, 200), lint: lint.summary }))
             })
@@ -1129,12 +1151,17 @@ export function selectionSyncPlugin(): Plugin {
                           ? (nextScene.journeys?.find((j) =>
                               m.op === 'addJourney' ? j.name === m.journey.name.trim() : j.id === m.journeyId,
                             )?.steps ?? [])
-                          : [],
+                          : m.op === 'defineComponent' || m.op === 'updateComponent'
+                            ? // Screens with instances of the component (they changed too).
+                              nextScene.screens
+                                .filter((s) => Object.values(s.nodes ?? {}).some((n) => n.component === 'Instance' && (n.of === (m.op === 'defineComponent' ? m.component.name : (m.props.name ?? m.name)))))
+                                .map((s) => s.id)
+                            : [],
                   ),
                 ),
               ].filter((id) => nextScene.screens.some((s) => s.id === id))
               const lint = touched.length
-                ? lintScene(nextScene, mutationContextForActive().platforms, touched, customTonesForActive())
+                ? lintScene(nextScene, mutationContextForActive().platforms, touched, lintContextForActive())
                 : undefined
               res.setHeader('Content-Type', 'application/json')
               res.end(

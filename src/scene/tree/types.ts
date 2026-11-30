@@ -81,6 +81,9 @@ export const COMPONENTS = [
   'ProgressBar',
   'ProgressRing',
   'Pagination',
+  // project components (see components.ts)
+  'Instance',
+  'Slot',
 ] as const
 export type ComponentName = (typeof COMPONENTS)[number]
 
@@ -91,6 +94,7 @@ export const CONTAINERS: ReadonlySet<ComponentName> = new Set([
   'Card',
   'List',
   'Overlay',
+  'Instance',
 ])
 
 export type TextRole = 'display' | 'title' | 'headline' | 'body' | 'label' | 'caption'
@@ -122,6 +126,10 @@ export interface TreeNode {
   children?: string[]
   layout?: NodeLayout
   action?: NodeAction
+  /** Not rendered (handy in overrides, variant patches and screen states). */
+  hidden?: boolean
+  /** Child of an Instance: which slot of the component it fills (default 'content'). */
+  slot?: string
   overrides?: Partial<Record<OverrideKey, Partial<Omit<TreeNode, 'id' | 'component' | 'children' | 'action' | 'overrides'>>>>
   [prop: string]: unknown
 }
@@ -159,6 +167,8 @@ export const CATALOG: Record<ComponentName, { group: string; props: string; cont
   ProgressBar: { group: 'feedback', props: 'value: 0–1, label?' },
   ProgressRing: { group: 'feedback', props: "value: 0–1, label?, size: 'sm'|'md'|'lg'" },
   Pagination: { group: 'feedback', props: 'steps, current (1-based)' },
+  Instance: { group: 'project', container: true, props: "of: project component name, props: { <prop>: value }, variant: { <axis>: option }. Children fill the component's slots (child `slot`: slot name, default 'content'). See projectComponents in the catalog" },
+  Slot: { group: 'project', props: "name (default 'content'). Only inside a project component's tree: where an instance's children go" },
 }
 
 /**
@@ -181,6 +191,7 @@ export type PropType =
   | 'index'
   | 'aspect'
   | 'tone'
+  | 'record'
   | readonly string[]
 
 const ALIGNS = ['start', 'center', 'end', 'stretch'] as const
@@ -228,10 +239,12 @@ export const PROPS: Record<ComponentName, Record<string, PropType>> = {
   ProgressBar: { value: 'unit', label: 'string' },
   ProgressRing: { value: 'unit', label: 'string', size: SIZES },
   Pagination: { steps: 'number', current: 'number' },
+  Instance: { of: 'string', props: 'record', variant: 'record' },
+  Slot: { name: 'string' },
 }
 
 /** Keys every node may carry besides its component props. */
-export const NODE_KEYS = ['id', 'component', 'children', 'layout', 'action', 'overrides'] as const
+export const NODE_KEYS = ['id', 'component', 'children', 'layout', 'action', 'overrides', 'hidden', 'slot'] as const
 
 export function isComponent(name: unknown): name is ComponentName {
   return typeof name === 'string' && (COMPONENTS as readonly string[]).includes(name)

@@ -15,6 +15,7 @@ import { applyDeviceToScreen, applyOrientationToScreen } from './device-actions.
 import { DEVICE_PRESETS, getDevice, targetPlatformOf } from './devices.ts'
 import { addNode, moveNode, removeNode, replaceTree, updateNode, validateTree } from './tree/ops.ts'
 import type { NodeMap, TreeNode } from './tree/types.ts'
+import { detachInstance, validateComponentDef, type ComponentDef } from './tree/components.ts'
 import { DEFAULT_PAGE_ID } from './types.ts'
 
 /** Which element list to mutate. Defaults to portrait `elements`. */
@@ -84,6 +85,15 @@ export type SceneMutation =
   | { op: 'updateJourney'; journeyId: string; props: Partial<Omit<Journey, 'id'>> }
   | { op: 'removeJourney'; journeyId: string }
   | { op: 'setActivePage'; pageId: string }
+  // —— Project components (reusable trees; screens place them with Instance nodes) ——
+  | { op: 'defineComponent'; component: Omit<ComponentDef, 'root' | 'nodes'> & { root: string | TreeNode; nodes?: NodeMap | TreeNode[] } }
+  | { op: 'updateComponent'; name: string; props: Partial<Omit<ComponentDef, 'root' | 'nodes'>> & { root?: string | TreeNode; nodes?: NodeMap | TreeNode[] } }
+  | { op: 'removeComponent'; name: string; detach?: boolean }
+  | { op: 'detachInstance'; screenId: string; nodeId: string }
+
+function fail(msg: string): never {
+  throw new Error(msg)
+}
 
 function slotKey(slot?: ElementSlot): ElementSlot {
   return slot === 'landscapeElements' ? 'landscapeElements' : 'elements'
@@ -108,6 +118,12 @@ function assertScene(scene: Scene): Scene {
   }
   for (const s of normalized.screens) {
     if (s.root || s.nodes) validateTree(s.id, s.root ?? '', s.nodes ?? {})
+  }
+  const names = new Set<string>()
+  for (const c of normalized.components ?? []) {
+    if (names.has(c?.name)) throw new Error(`Duplicate component: ${c.name}`)
+    names.add(c?.name)
+    validateComponentDef(c, normalized.components ?? [])
   }
   const journeyIds = new Set<string>()
   for (const j of normalized.journeys ?? []) {
@@ -216,6 +232,29 @@ function uniquePageId(scene: Scene, preferred?: string): string {
     id = `page-${n}`
   }
   return id
+}
+
+/** A component definition with its tree flattened (inline children allowed, as in replaceTree). */
+function buildComponent(input: Record<string, unknown>, all: ComponentDef[]): ComponentDef {
+  const { root, nodes, ...rest } = input as { root?: string | TreeNode; nodes?: NodeMap | TreeNode[] } & Record<string, unknown>
+  if (root === undefined) throw new Error('component root required (a node, with inline children)')
+  const tree = replaceTree({ id: String(rest.name ?? 'component'), root: undefined as string | undefined, nodes: undefined as NodeMap | undefined }, root, nodes)
+  const def = { ...rest, root: tree.root!, nodes: tree.nodes! } as ComponentDef
+  for (const k of Object.keys(def) as (keyof ComponentDef)[]) if (def[k] === undefined || def[k] === null) delete def[k]
+  validateComponentDef(def, all)
+  return def
+}
+
+/** Instance nodes of component `name`: in screens and in other components. */
+function instancesOf(scene: Scene, name: string): string[] {
+  const out: string[] = []
+  for (const s of scene.screens) {
+    for (const n of Object.values(s.nodes ?? {})) if (n.component === 'Instance' && n.of === name) out.push(`${s.id}:${n.id}`)
+  }
+  for (const c of scene.components ?? []) {
+    for (const n of Object.values(c.nodes)) if (n.component === 'Instance' && n.of === name) out.push(`${c.name}:${n.id}`)
+  }
+  return out
 }
 
 export function applyMutation(
@@ -396,6 +435,57 @@ export function applyMutation(
       )
     case 'removeNode':
       return onScreen(base, mutation.screenId, (s) => removeNode(s, mutation.nodeId))
+
+    case 'defineComponent': {
+      const list = base.components ?? []
+      const name = (mutation.component as { name?: unknown })?.name
+      if (list.some((c) => c.name === name)) throw new Error(`Component already exists: ${String(name)} (use updateComponent)`)
+      const def = buildComponent(mutation.component as Record<string, unknown>, list)
+      return { ...base, components: [...list, def] }
+    }
+    case 'updateComponent': {
+      const list = base.components ?? []
+      const prev = list.find((c) => c.name === mutation.name) ?? fail(`Component not found: ${mutation.name}`)
+      const p = mutation.props ?? {}
+      // A new root replaces the whole tree (its nodes come inline or in props.nodes).
+      const tree = p.root !== undefined ? { root: p.root, nodes: p.nodes } : { root: prev.root, nodes: prev.nodes }
+      const merged: Record<string, unknown> = { ...prev, ...p, ...tree }
+      for (const [k, v] of Object.entries(p)) if (v === null) delete merged[k]
+      const def = buildComponent(merged, list.filter((c) => c !== prev))
+      const renamed = def.name !== prev.name
+      if (renamed && list.some((c) => c.name === def.name)) throw new Error(`Component already exists: ${def.name}`)
+      const retarget = (nodes: NodeMap | undefined) =>
+        nodes && renamed
+          ? Object.fromEntries(Object.entries(nodes).map(([id, n]) => [id, n.component === 'Instance' && n.of === prev.name ? { ...n, of: def.name } : n]))
+          : nodes
+      return {
+        ...base,
+        components: list.map((c) => (c === prev ? def : { ...c, nodes: retarget(c.nodes)! })),
+        screens: renamed ? base.screens.map((s) => (s.nodes ? { ...s, nodes: retarget(s.nodes) } : s)) : base.screens,
+      }
+    }
+    case 'removeComponent': {
+      const list = base.components ?? []
+      if (!list.some((c) => c.name === mutation.name)) throw new Error(`Component not found: ${mutation.name}`)
+      const used = instancesOf(base, mutation.name)
+      if (used.length && !mutation.detach) {
+        throw new Error(`${mutation.name} has ${used.length} instance(s) (${used.slice(0, 5).join(', ')}); pass detach: true to turn them into plain nodes first`)
+      }
+      let next: Scene = base
+      for (const s of base.screens) {
+        for (const n of Object.values(s.nodes ?? {})) {
+          if (n.component === 'Instance' && n.of === mutation.name) {
+            next = applyMutation(next, { op: 'detachInstance', screenId: s.id, nodeId: n.id }, ctx)
+          }
+        }
+      }
+      return { ...next, components: (next.components ?? []).filter((c) => c.name !== mutation.name) }
+    }
+    case 'detachInstance':
+      return onScreen(base, mutation.screenId, (s) => {
+        if (!s.root || !s.nodes) throw new Error(`Screen ${s.id} has no layout tree`)
+        return { ...s, nodes: detachInstance(s.root, s.nodes, mutation.nodeId, base.components ?? []) }
+      })
 
     case 'addPage': {
       const id = uniquePageId(base, mutation.page.id)
