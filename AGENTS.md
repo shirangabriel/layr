@@ -272,6 +272,16 @@ Material 48dp, which pads controls drawn at 32px or more), `small-text` (body un
 Fix contrast in the tokens (a darker custom role, a different primary) rather than per screen, since the
 app will use the same colours.
 
+## Export for review and handover
+
+- **Review**: `layr_export_review { journeyId | pageId | screenIds, outFile }` (`GET /api/v1/export/review.html`)
+  writes one self-contained HTML file: every screen as an image, tap actions as clickable hotspots, and a
+  print stylesheet (Print → Save as PDF gives one screen per page). Needs the canvas open.
+- **Tokens**: `layr_export_tokens { format: "css" | "compose", package?, outDir? }`
+  (`GET /api/v1/export/tokens`): CSS custom properties, or a Jetpack Compose theme (`Color.kt` with a
+  Material 3 `lightColorScheme` plus `ExtendedColors` for status and custom roles, `Type.kt`, `Shape.kt`,
+  `Theme.kt`). Same resolved theme as the canvas.
+
 ## Visual craft
 
 - One clear primary CTA; secondary quieter

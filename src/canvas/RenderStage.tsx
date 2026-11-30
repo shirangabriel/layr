@@ -10,7 +10,7 @@ import type { Fidelity, TargetPlatform } from '../projects/types'
 import { frameForDevice } from '../scene/devices'
 import { projectScreen } from '../scene/platform-layout'
 import type { MobileScreen as MobileScreenData, Scene } from '../scene/types'
-import { answerRender } from './captureScreens'
+import { answerRender, answerReview } from './captureScreens'
 import { MobileScreen } from './MobileScreen'
 
 type Layout = NonNullable<RenderRequest['layout']>
@@ -27,7 +27,7 @@ const noop = () => {}
 
 /** Whether a request needs the stage (the canvas alone can't draw it). */
 export const needsStage = (req: RenderRequest) =>
-  Boolean(req.layout) || Boolean(req.items?.some((i) => i.state !== 'default'))
+  req.mode === 'review' || Boolean(req.layout) || Boolean(req.items?.some((i) => i.state !== 'default'))
 
 export function RenderStage({
   job,
@@ -52,7 +52,9 @@ export function RenderStage({
       requestAnimationFrame(() => {
         if (!live || !ref.current) return
         const els = [...ref.current.querySelectorAll<HTMLElement>(':scope > .render-stage-slot > .mobile-screen')]
-        void answerRender(scene, job, els).finally(onDone)
+        if (job.mode === 'review') {
+          void answerReview(scene, job, els.map((el) => ({ el, screenId: el.dataset.screenId! }))).finally(onDone)
+        } else void answerRender(scene, job, els).finally(onDone)
       }),
     )
     return () => {

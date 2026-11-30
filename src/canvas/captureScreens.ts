@@ -106,3 +106,58 @@ export async function answerRender(
     }).catch(() => {})
   }
 }
+
+const blobToDataUrl = (b: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result))
+    r.onerror = () => reject(r.error)
+    r.readAsDataURL(b)
+  })
+
+/**
+ * Review export reply: each screen as its own PNG plus the boxes of nodes with tap actions
+ * (CSS px within the screen). `els` must be unscaled (the render stage), not the zoomed canvas.
+ */
+export async function answerReview(
+  scene: Scene,
+  req: { requestId: string; scale: number },
+  els: { el: HTMLElement; screenId: string }[],
+) {
+  const url = `/api/v1/render/${encodeURIComponent(req.requestId)}`
+  try {
+    const screens = []
+    for (const { el, screenId } of els) {
+      const box = el.getBoundingClientRect()
+      const hotspots = [...el.querySelectorAll<HTMLElement>('[data-nav], [data-back]')]
+        .filter((n) => !n.closest('.screen-states-bar, .screen-states-strip'))
+        .map((n) => {
+          const r = n.getBoundingClientRect()
+          return {
+            x: Math.round(r.left - box.left),
+            y: Math.round(r.top - box.top),
+            w: Math.round(r.width),
+            h: Math.round(r.height),
+            ...(n.dataset.nav ? { to: n.dataset.nav } : { back: true }),
+          }
+        })
+        // Clip to the frame: content below the fold isn't in the image.
+        .map((h) => {
+          const top = Math.max(0, h.y)
+          const bottom = Math.min(Math.round(box.height), h.y + h.h)
+          return { ...h, y: top, h: bottom - top }
+        })
+        .filter((h) => h.w > 0 && h.h > 0)
+      const png = await blobToDataUrl(await captureElements([el], req.scale))
+      const screen = scene.screens.find((s) => s.id === screenId)
+      screens.push({ id: screenId, name: screen?.name ?? screenId, width: Math.round(box.width), height: Math.round(box.height), png, hotspots })
+    }
+    await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ screens }) })
+  } catch (err) {
+    await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ error: err instanceof Error ? err.message : String(err) }),
+    }).catch(() => {})
+  }
+}

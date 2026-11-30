@@ -4,8 +4,11 @@ import type { ServerResponse } from 'node:http'
 import type { Scene } from '../scene/types.js'
 import type { TargetPlatform } from '../projects/types.js'
 import { publishEvent, sseClientCount } from './sse.js'
+import { buildReviewHtml, type ReviewScreen } from './review-html.js'
 
 const TIMEOUT_MS = 15_000
+/** A review export captures every screen of a page or journey one by one. */
+const REVIEW_TIMEOUT_MS = 90_000
 
 type Pending = {
   res: ServerResponse
@@ -13,6 +16,8 @@ type Pending = {
   /** SSE clients when asked: every open canvas tab answers, so errors wait for the rest. */
   expected: number
   errors: string[]
+  /** Review export: the canvas replies with JSON screens; the server answers with HTML. */
+  review?: { project: string; title: string; description?: string }
 }
 
 const pending = new Map<string, Pending>()
@@ -45,8 +50,13 @@ function resolveScreens(
   const single = pathOnly.match(/^\/api\/v1\/screens\/([^/]+)\/render\.png$/)
   const journeyId = params.get('journey')
   const listed = params.get('screens')
+  const pageId = params.get('pageId')
   let ids: string[]
   if (single) ids = [decodeURIComponent(single[1]!)]
+  else if (pageId && !listed && !journeyId) {
+    if (!scene.pages.some((p) => p.id === pageId)) throw httpError(`Page not found: ${pageId}`, 404)
+    ids = scene.screens.filter((s) => s.pageId === pageId).map((s) => s.id)
+  }
   else if (journeyId) {
     const journey = scene.journeys?.find((j) => j.id === journeyId)
     if (!journey) throw httpError(`Journey not found: ${journeyId}`, 404)
@@ -112,8 +122,11 @@ export function handleRenderRoute(
   query: string,
   readScene: () => Scene,
   platforms: () => TargetPlatform[],
+  project: () => string = () => 'Layr',
 ): boolean {
+  const isReview = pathOnly === '/api/v1/export/review.html'
   const isRender =
+    isReview ||
     pathOnly === '/api/v1/render.png' ||
     /^\/api\/v1\/screens\/[^/]+\/render\.png$/.test(pathOnly)
   if (req.method === 'GET' && isRender) {
@@ -121,7 +134,19 @@ export function handleRenderRoute(
       const params = new URLSearchParams(query)
       const screenIds = resolveScreens(readScene(), pathOnly, params)
       const layout = parseLayout(params.get('layout'), platforms())
-      const items = resolveStates(readScene(), screenIds, params.get('state'))
+      const items = isReview
+        ? screenIds.map((screenId) => ({ screenId, state: params.get('state') ?? 'default' }))
+        : resolveStates(readScene(), screenIds, params.get('state'))
+      const scene = readScene()
+      const journey = scene.journeys?.find((j) => j.id === params.get('journey'))
+      const page = scene.pages.find((p) => p.id === (params.get('pageId') ?? scene.activePageId))
+      const review = isReview
+        ? {
+            project: project(),
+            title: journey ? journey.name : params.get('screens') ? 'Screens' : (page?.name ?? 'Screens'),
+            description: journey?.description,
+          }
+        : undefined
       const scale = Math.min(3, Math.max(1, Math.round(Number(params.get('scale')) || 2)))
       if (sseClientCount() === 0) {
         sendJson(res, 503, { error: 'Open the Layr canvas in a browser to render' })
@@ -133,15 +158,15 @@ export function handleRenderRoute(
         pending.delete(requestId)
         if (entry?.errors.length) sendRenderError(res, entry.errors[0]!)
         else sendJson(res, 504, { error: 'Timed out waiting for the canvas to render' })
-      }, TIMEOUT_MS)
-      pending.set(requestId, { res, timer, expected: sseClientCount(), errors: [] })
+      }, isReview ? REVIEW_TIMEOUT_MS : TIMEOUT_MS)
+      pending.set(requestId, { res, timer, expected: sseClientCount(), errors: [], review })
       res.on('close', () => {
         if (pending.delete(requestId)) clearTimeout(timer)
       })
       publishEvent({
         type: 'render',
         at: new Date().toISOString(),
-        data: { requestId, screenIds, scale, layout, items },
+        data: { requestId, screenIds, scale, layout, items, mode: isReview ? 'review' : 'png' },
       })
     } catch (err) {
       const status = (err as { status?: number }).status ?? 400
@@ -174,7 +199,16 @@ export function handleRenderRoute(
           entry.res.setHeader('Content-Type', 'image/png')
           entry.res.end(body)
         } else if (pending.get(requestId) === entry) {
-          const { error } = JSON.parse(body.toString('utf8') || '{}') as { error?: string }
+          const { error, screens } = JSON.parse(body.toString('utf8') || '{}') as { error?: string; screens?: ReviewScreen[] }
+          if (entry.review && Array.isArray(screens)) {
+            pending.delete(requestId)
+            clearTimeout(entry.timer)
+            entry.res.statusCode = 200
+            entry.res.setHeader('Content-Type', 'text/html; charset=utf-8')
+            entry.res.end(buildReviewHtml({ ...entry.review, screens }))
+            sendJson(res, 200, { ok: true })
+            return
+          }
           entry.errors.push(error ?? 'Render failed')
           if (entry.errors.length >= entry.expected) {
             pending.delete(requestId)

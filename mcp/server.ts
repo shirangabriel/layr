@@ -412,6 +412,69 @@ function createServer(): McpServer {
   )
 
   server.registerTool(
+    'layr_export_tokens',
+    {
+      description:
+        'Export the active project\'s design tokens for handover, from the same resolved theme the canvas renders: "css" (custom properties) or "compose" (Jetpack Compose Color.kt, Type.kt, Shape.kt, Theme.kt). Pass outDir to write the files (relative to the working directory); otherwise their contents are returned.',
+      inputSchema: {
+        format: z.enum(['css', 'compose']),
+        package: z.string().optional().describe('Kotlin package for compose (default com.example.ui.theme)'),
+        outDir: z.string().optional(),
+      },
+    },
+    async ({ format, package: pkg, outDir }) => {
+      try {
+        const q = new URLSearchParams({ format })
+        if (pkg) q.set('package', pkg)
+        const r = await layrFetch<{ files: Record<string, string> }>(config, `/api/v1/export/tokens?${q}`)
+        if (!outDir) return textResult(r)
+        const dir = path.resolve(outDir)
+        fs.mkdirSync(dir, { recursive: true })
+        const written = Object.entries(r.files).map(([name, text]) => {
+          const file = path.join(dir, name)
+          fs.writeFileSync(file, text)
+          return file
+        })
+        return textResult({ ok: true, written })
+      } catch (err) {
+        return textResult({ error: err instanceof Error ? err.message : String(err) }, true)
+      }
+    },
+  )
+
+  server.registerTool(
+    'layr_export_review',
+    {
+      description:
+        'Static HTML review export for stakeholders: every screen of a journey, a page or a list, with tap actions as clickable hotspots and a print stylesheet (Print → Save as PDF: one screen per page). Self-contained file. Needs the canvas open in a browser.',
+      inputSchema: {
+        journeyId: z.string().optional(),
+        pageId: z.string().optional().describe('Default: the active page'),
+        screenIds: z.array(z.string()).optional(),
+        state: z.string().optional().describe('Screen state to export (default: each screen as designed)'),
+        scale: z.number().int().min(1).max(3).optional().describe('Pixel ratio (default 2)'),
+        outFile: z.string().describe('Where to write the .html (relative to the working directory)'),
+      },
+    },
+    async ({ journeyId, pageId, screenIds, state, scale, outFile }) => {
+      try {
+        const q = new URLSearchParams({ scale: String(scale ?? 2) })
+        if (journeyId) q.set('journey', journeyId)
+        else if (screenIds?.length) q.set('screens', screenIds.join(','))
+        else if (pageId) q.set('pageId', pageId)
+        if (state) q.set('state', state)
+        const html = await layrFetchBuffer(config, `/api/v1/export/review.html?${q}`)
+        const file = path.resolve(outFile)
+        fs.mkdirSync(path.dirname(file), { recursive: true })
+        fs.writeFileSync(file, html)
+        return textResult({ ok: true, file, bytes: html.length })
+      } catch (err) {
+        return textResult({ error: err instanceof Error ? err.message : String(err) }, true)
+      }
+    },
+  )
+
+  server.registerTool(
     'layr_import_figma',
     {
       description:

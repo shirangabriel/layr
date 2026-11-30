@@ -26,6 +26,7 @@ import { lintScene, type LintContext } from './src/scene/tree/lint.js'
 import { slotsOf } from './src/scene/tree/components.js'
 import { COLOR_KEYS } from './src/design-system/custom-tokens.js'
 import { resolvePack } from './src/design-system/resolve-pack.js'
+import { tokensToCompose, tokensToCss } from './src/design-system/export-tokens.js'
 import { DEVICE_PRESETS, targetPlatformOf } from './src/scene/devices.js'
 import { ICON_NAMES } from './src/icons/glyphs.js'
 import { LINT_RULES } from './src/scene/tree/lint.js'
@@ -506,7 +507,46 @@ export function selectionSyncPlugin(): Plugin {
           res.end(JSON.stringify(buildCatalog(scene)))
           return
         }
-        if (handleRenderRoute(req, res, pathOnly, query, readScene, () => mutationContextForActive().platforms)) return
+        if (
+          handleRenderRoute(req, res, pathOnly, query, readScene, () => mutationContextForActive().platforms, () => {
+            const { activeId } = readActive()
+            return (activeId && readProjectMeta(ws, activeId)?.name) || 'Layr'
+          })
+        )
+          return
+        if (pathOnly === '/api/v1/export/tokens' && req.method === 'GET') {
+          try {
+            const params = new URLSearchParams(query)
+            const format = params.get('format') ?? 'css'
+            const { activeId } = readActive()
+            if (!activeId) throw new Error('No active project')
+            const meta = readProjectMeta(ws, activeId)
+            const file = meta?.theme?.designSystem === 'custom' ? readJson<unknown>(projectTokensPath(ws, activeId), null) : null
+            const pack = resolvePack(meta?.theme, file)
+            // The project's font choice wins over the design system's, as on the canvas.
+            const font = meta?.theme?.font ? GOOGLE_FONTS.find((f) => f.id === meta.theme!.font) : undefined
+            if (font) pack.tokens = { ...pack.tokens, fontFamily: `'${font.family}', system-ui, sans-serif` }
+            let files: Record<string, string>
+            if (format === 'css') files = { 'tokens.css': tokensToCss(pack, { prefix: params.get('prefix') ?? undefined }) }
+            else if (format === 'compose') {
+              const pkg = params.get('package') ?? undefined
+              if (pkg && !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/.test(pkg)) throw new Error('package must be a Kotlin package name, e.g. com.example.ui.theme')
+              files = tokensToCompose(pack, { packageName: pkg, themeName: params.get('theme') ?? meta?.name })
+            } else throw new Error('format must be "css" or "compose"')
+            if (params.get('raw') === '1' && format === 'css') {
+              res.setHeader('Content-Type', 'text/css; charset=utf-8')
+              res.end(files['tokens.css'])
+              return
+            }
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ format, designSystem: pack.id, files }))
+          } catch (err) {
+            res.statusCode = 400
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }))
+          }
+          return
+        }
         if (pathOnly === '/api/v1/lint' && req.method === 'GET') {
           try {
             const params = new URLSearchParams(query)

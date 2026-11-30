@@ -92,6 +92,8 @@ export function TreeView({
         key={id}
         data-el-id={owner[id] ? undefined : id}
         data-in-instance={owner[id]}
+        data-nav={n.action?.type === 'navigate' ? n.action.to : undefined}
+        data-back={n.action?.type === 'back' ? '' : undefined}
         data-component={n.component}
         className={`tn tn-${n.component} ${extraClass} ${selectedId === id ? 'tn-selected' : ''}`}
         style={{ ...style, ...nodeStyle(n.style, ctx), ...interactionStyle(n, ctx, FIELD_LIKE.has(n.component)), ...placement(n.layout, parent, ctx) }}

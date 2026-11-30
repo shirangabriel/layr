@@ -244,6 +244,25 @@ It never changes the user's page, platform, zoom or selection.
 | 503 | no canvas open in a browser |
 | 504 | the canvas did not answer within 15s |
 
+## Export
+
+```http
+GET /api/v1/export/review.html[?journey=<id> | ?pageId=<id> | ?screens=a,b][&state=…][&scale=1..3]
+GET /api/v1/export/tokens?format=css|compose[&package=com.example.ui.theme][&prefix=layr][&raw=1]
+```
+
+The review export goes through the canvas like a render (SSE `render` event with `mode: "review"`; the tab
+replies with JSON `{ screens: [{ id, name, width, height, png, hotspots }] }`) and returns one
+self-contained HTML file: screens as images, nodes with tap actions as hotspots (navigate jumps to the
+target if it's in the export, back goes back), a "Show tap targets" toggle and a print stylesheet
+(one screen per page, for Save as PDF). Default: the active page. Timeout 90s.
+
+The token export returns `{ format, designSystem, files: { name: text } }` (`raw=1` with css returns the
+stylesheet itself): `tokens.css`, or `Color.kt`, `Type.kt`, `Shape.kt`, `Theme.kt` for Compose. Layr roles
+map to Material 3 slots (display → displaySmall, title → headlineMedium, headline → titleLarge, body →
+bodyLarge, label → labelLarge, caption → bodySmall); success, warning and custom roles go in
+`ExtendedColors` (`MaterialTheme.extendedColors`).
+
 ## Catalog and lint
 
 ```http
