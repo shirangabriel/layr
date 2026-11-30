@@ -85,6 +85,7 @@ npm run mcp
 | `layr_get_project` | active project from `GET /api/projects` |
 | `layr_set_fidelity` | `POST /api/projects/fidelity` |
 | `layr_set_theme` | `POST /api/projects/theme` |
+| `layr_set_review_view` | `POST /api/projects/review`: how the canvas opens for reviewers (`showStates`, `fullLength`; default on) |
 | `layr_get_tokens` | `GET /api/projects/tokens` |
 | `layr_set_tokens` | `POST /api/projects/tokens` |
 | `layr_set_platform` | `POST /api/projects/platform` |

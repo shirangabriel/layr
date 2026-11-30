@@ -18,7 +18,7 @@ import { PagesBar } from './PagesBar'
 import { ProjectsSidebar } from './ProjectsSidebar'
 import { useProjects, type ThemePatch } from './projects/useProjects'
 import { takeLegacyTheme } from './design-system/storage'
-import type { TargetPlatform } from './projects/types'
+import { reviewDefaults, type ProjectReviewView, type TargetPlatform } from './projects/types'
 import { SettingsMenu } from './SettingsMenu'
 import {
   applyDeviceToAllScreens,
@@ -41,6 +41,18 @@ import {
   type ThemeMode,
 } from './theme'
 
+/** This browser's review-view toggles for one project; `base` = the project default it overrode. */
+type ReviewOverride = Partial<Record<keyof ProjectReviewView, { base: boolean; on: boolean }>>
+
+function readReviewOverride(key: string): ReviewOverride {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) ?? '{}') as unknown
+    return v && typeof v === 'object' ? (v as ReviewOverride) : {}
+  } catch {
+    return {}
+  }
+}
+
 function selectionLabel(selection: Selection): string {
   if (!selection) return 'Nothing selected'
   if (selection.kind === 'screen') return `screen · ${selection.screenId}`
@@ -56,6 +68,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
     createProject,
     setActivePlatform,
     setFidelity,
+    setReviewView,
     switchProject,
     renameProject,
     duplicateProject,
@@ -83,14 +96,37 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
   useEffect(() => {
     localStorage.setItem('layr-layout-grid', String(layoutGrid))
   }, [layoutGrid])
-  // Review views (view-only, remembered per browser): screens at full content length (⇧L),
-  // every screen state inline to the right of its screen (⇧S).
-  const [fullLength, setFullLength] = useState(() => localStorage.getItem('layr-full-length') === 'true')
-  const [showStates, setShowStates] = useState(() => localStorage.getItem('layr-show-states') === 'true')
+  // Review views: every screen state inline beside its screen (⇧S) and screens at full content
+  // length (⇧L). The project decides how the canvas opens (on unless set otherwise); this
+  // browser's own toggle wins for that project until the project default changes.
+  const projectReview = reviewDefaults(activeProject?.review)
+  const reviewKey = `layr-review:${activeId}`
+  const [reviewByKey, setReviewByKey] = useState<Record<string, ReviewOverride>>({})
+  const reviewOverride = reviewByKey[reviewKey] ?? readReviewOverride(reviewKey)
+  const reviewView = (key: keyof ProjectReviewView) => {
+    const o = reviewOverride[key]
+    return o && o.base === projectReview[key] ? o.on : projectReview[key]
+  }
+  const showStates = reviewView('showStates')
+  const fullLength = reviewView('fullLength')
+  const toggleReview = (key: keyof ProjectReviewView) => {
+    const next: ReviewOverride = { ...reviewOverride, [key]: { base: projectReview[key], on: !reviewView(key) } }
+    localStorage.setItem(reviewKey, JSON.stringify(next))
+    setReviewByKey((m) => ({ ...m, [reviewKey]: next }))
+  }
+  const toggleReviewRef = useRef(toggleReview)
   useEffect(() => {
-    localStorage.setItem('layr-full-length', String(fullLength))
-    localStorage.setItem('layr-show-states', String(showStates))
-  }, [fullLength, showStates])
+    toggleReviewRef.current = toggleReview
+  })
+  /** Make this browser's view the project's default (and drop the override). */
+  const saveReviewDefaults = (review: ProjectReviewView) => {
+    void setReviewView(review)
+      .then(() => {
+        localStorage.removeItem(reviewKey)
+        setReviewByKey((m) => ({ ...m, [reviewKey]: {} }))
+      })
+      .catch((err: unknown) => console.error('[layr] review view', err))
+  }
   const [historyNote, setHistoryNote] = useState<string | null>(null)
   const {
     pack,
@@ -227,8 +263,8 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
   // "All" pages view is a per-project canvas view preference (not scene data).
   const allPagesKey = `layr-all-pages:${activeId}`
   const [allPagesByKey, setAllPagesByKey] = useState<Record<string, boolean>>({})
-  const allPages =
-    (allPagesByKey[allPagesKey] ?? localStorage.getItem(allPagesKey) === 'true') && scene.pages.length > 1
+  // Always offered, even with one page, so the tabs don't change when pages are added or removed.
+  const allPages = allPagesByKey[allPagesKey] ?? localStorage.getItem(allPagesKey) === 'true'
   const [allFlat, setAllFlat] = useState(() => localStorage.getItem('layr-all-flat') === 'true')
   const toggleAllFlat = () => {
     localStorage.setItem('layr-all-flat', String(!allFlat))
@@ -280,10 +316,10 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
         setShowFlows((f) => !f)
       } else if (e.shiftKey && !mod && !e.altKey && k === 'l') {
         e.preventDefault()
-        setFullLength((f) => !f)
+        toggleReviewRef.current('fullLength')
       } else if (e.shiftKey && !mod && !e.altKey && k === 's') {
         e.preventDefault()
-        setShowStates((v) => !v)
+        toggleReviewRef.current('showStates')
       } else if (e.ctrlKey && !e.metaKey && !e.altKey && k === 'g') {
         e.preventDefault()
         setLayoutGrid((g) => !g)
@@ -488,7 +524,11 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
             void setFidelity(f, activeId)
           }}
         />
-        <SettingsMenu themeMode={themeMode} onThemeChange={setThemeMode} />
+        <SettingsMenu
+          themeMode={themeMode}
+          onThemeChange={setThemeMode}
+          review={activeProject ? { project: projectReview, current: { showStates, fullLength }, onSave: saveReviewDefaults } : undefined}
+        />
 
         {selectedTreeScreen && selection?.kind === 'element' && (
           <PropertiesPanel
@@ -637,23 +677,21 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
               </button>
               <button
                 type="button"
-                className={`chrome-btn ${fullLength ? 'is-on' : ''}`}
-                title={`${fullLength ? 'Clip screens to the device height' : 'Show screens at full length'} (⇧L)`}
-                aria-label="Full-length screens"
-                aria-pressed={fullLength}
-                onClick={() => setFullLength((f) => !f)}
+                className={`chrome-btn chrome-btn-text ${showStates ? 'is-on' : ''}`}
+                title={`${showStates ? 'Hide' : 'Show'} every screen state beside its screen (⇧S)`}
+                aria-pressed={showStates}
+                onClick={() => toggleReview('showStates')}
               >
-                ↕
+                ⧉ States
               </button>
               <button
                 type="button"
-                className={`chrome-btn ${showStates ? 'is-on' : ''}`}
-                title={`${showStates ? 'Hide' : 'Show'} screen states beside each screen (⇧S)`}
-                aria-label="Screen states side by side"
-                aria-pressed={showStates}
-                onClick={() => setShowStates((v) => !v)}
+                className={`chrome-btn chrome-btn-text ${fullLength ? 'is-on' : ''}`}
+                title={`${fullLength ? 'Clip screens to the device height' : 'Show screens at their full length'} (⇧L)`}
+                aria-pressed={fullLength}
+                onClick={() => toggleReview('fullLength')}
               >
-                ⧉
+                ↕ Full length
               </button>
               <button
                 type="button"

@@ -174,11 +174,13 @@ export function placement(layout: NodeLayout | undefined, parent: ParentKind, ct
 }
 
 /**
- * Scroll behaviour for a Stack: only an explicit `scroll` makes its own scroll region
- * (not in the full-length view, where the region expands to its content).
+ * Scroll behaviour for a Stack: only an explicit `scroll` makes its own scroll region.
+ * In the full-length view it doesn't scroll: it still takes the remaining height (so bars after
+ * it stay at the bottom of a short screen) and grows with its content when that is longer.
  */
 export function stackScroll(scroll: unknown, ctx: Ctx): CSSProperties {
-  return scroll && !ctx.fullLength ? { overflow: 'auto', scrollbarWidth: 'none', flex: '1 1 0', minHeight: 160 } : {}
+  if (scroll && ctx.fullLength) return { flex: '1 0 auto' }
+  return scroll ? { overflow: 'auto', scrollbarWidth: 'none', flex: '1 1 0', minHeight: 160 } : {}
 }
 
 export type Frame = (content: ReactNode, style?: CSSProperties, extraClass?: string) => ReactNode

@@ -767,6 +767,38 @@ export function selectionSyncPlugin(): Plugin {
           return
         }
 
+        if (pathOnly === '/api/projects/review' && req.method === 'POST') {
+          void readBody(req)
+            .then((data) => {
+              const body = JSON.parse(data || '{}') as { projectId?: string; showStates?: unknown; fullLength?: unknown }
+              const projectId = body.projectId || readActive().activeId
+              if (!projectId || !isSafeProjectId(projectId)) throw new Error('projectId required')
+              const meta = readProjectMeta(ws, projectId)
+              if (!meta) throw new Error(`Project not found: ${projectId}`)
+              const review = { ...(meta.review ?? {}) }
+              for (const key of ['showStates', 'fullLength'] as const) {
+                const v = body[key]
+                if (v === undefined) continue
+                if (v !== null && typeof v !== 'boolean') throw new Error(`${key} must be true, false or null`)
+                if (v === null) delete review[key]
+                else review[key] = v
+              }
+              writeJson(projectMetaPath(ws, projectId), {
+                ...meta,
+                review,
+                updatedAt: new Date().toISOString(),
+              })
+              bumpProjects()
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ ok: true, project: readProjectMeta(ws, projectId) }))
+            })
+            .catch((err: Error) => {
+              res.statusCode = 400
+              res.end(err.message || 'Failed to set review view')
+            })
+          return
+        }
+
         if (pathOnly === '/api/projects/theme' && req.method === 'POST') {
           void readBody(req)
             .then((data) => {
@@ -1090,6 +1122,7 @@ export function selectionSyncPlugin(): Plugin {
                 activePlatform: srcMeta.activePlatform,
                 fidelity: srcMeta.fidelity,
                 ...(meta.theme ? { theme: meta.theme } : {}),
+                ...(srcMeta.review ? { review: srcMeta.review } : {}),
               } satisfies ProjectMeta)
               writeJson(projectScenePath(ws, id), scene)
               if (body.activate !== false) setActiveProject(id)

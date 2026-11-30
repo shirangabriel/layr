@@ -15,6 +15,8 @@ export const ICON_NAMES = [
   'arrow-right',
   'arrow-up',
   'arrow-down',
+  'refresh',
+  'rotate-cw',
   'chevron-left',
   'chevron-right',
   'chevron-up',
@@ -96,6 +98,18 @@ export const GLYPHS: Record<IconName, GlyphPrimitive[]> = {
   'arrow-right': [{ tag: 'path', d: 'M5 12h14' }, { tag: 'path', d: 'm12 5 7 7-7 7' }],
   'arrow-up': [{ tag: 'path', d: 'm5 12 7-7 7 7' }, { tag: 'path', d: 'M12 19V5' }],
   'arrow-down': [{ tag: 'path', d: 'M12 5v14' }, { tag: 'path', d: 'm19 12-7 7-7-7' }],
+  // Retry / reload (Lucide refresh-cw): two arrows around a circle.
+  refresh: [
+    { tag: 'path', d: 'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8' },
+    { tag: 'path', d: 'M21 3v5h-5' },
+    { tag: 'path', d: 'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16' },
+    { tag: 'path', d: 'M8 16H3v5' },
+  ],
+  // Rotate / redo (Lucide rotate-cw): one arrow.
+  'rotate-cw': [
+    { tag: 'path', d: 'M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8' },
+    { tag: 'path', d: 'M21 3v5h-5' },
+  ],
   'chevron-left': [{ tag: 'path', d: 'm15 18-6-6 6-6' }],
   'chevron-right': [{ tag: 'path', d: 'm9 18 6-6-6-6' }],
   'chevron-up': [{ tag: 'path', d: 'm18 15-6-6-6 6' }],

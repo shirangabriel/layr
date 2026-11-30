@@ -1127,7 +1127,7 @@ button {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  min-width: 160px;
+  min-width: 200px;
   padding: 6px;
   border-radius: 12px;
   border: 1px solid var(--chrome-border);
@@ -1176,6 +1176,16 @@ button {
 .settings-chevron {
   font-size: 12px;
   line-height: 1;
+}
+
+.settings-menu-heading {
+  white-space: nowrap;
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--chrome-muted);
 }
 
 .settings-submenu {
@@ -1369,7 +1379,10 @@ button {
   overflow: hidden;
   cursor: default;
   touch-action: none;
-  background: var(--canvas-bg);
+  background-color: var(--canvas-bg);
+  /* Dot grid drawn by the viewport (size and offset follow zoom and pan), not as a huge plane
+     inside the world. */
+  background-image: radial-gradient(circle, var(--dot) 1.1px, transparent 1.2px);
 }
 
 .canvas-viewport.is-pan-ready {
@@ -1390,21 +1403,21 @@ button {
   top: 0;
   left: 0;
   transform-origin: 0 0;
-  will-change: transform;
+  /* No will-change: as one composited layer, a world tens of thousands of pixels wide (full-length
+     frames, inline states) runs out of tile memory when zoomed out, and frames flicker or vanish. */
 }
 
-.canvas-grid {
-  position: absolute;
-  /* Large plane so pan/zoom always has dots */
-  width: 12000px;
-  /* Tall enough for the "All pages" view, which stacks every page vertically */
-  height: 24000px;
-  left: -2000px;
-  top: -2000px;
-  background-image: radial-gradient(circle, var(--dot) 1.1px, transparent 1.2px);
-  background-size: 24px 24px;
-  pointer-events: none;
+/* Frames off screen skip layout and paint; the browser keeps their last drawn size. */
+.mobile-screen-body {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 300px;
 }
+/* ...except while captured, and on the render stage (which sits outside the viewport). */
+.mobile-screen.is-rendering .mobile-screen-body,
+.render-stage .mobile-screen-body {
+  content-visibility: visible;
+}
+
 
 .canvas-empty {
   position: absolute;
