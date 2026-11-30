@@ -17,6 +17,8 @@ interface Loaded {
 
 interface ImportResult {
   projectId: string
+  into: 'new' | 'active'
+  pages: string[]
   screens: { id: string; name: string }[]
   stats: { screens: number; components: number; links: number; inferredLayouts: number; imagePlaceholders: number }
   theme: Record<string, string>
@@ -71,6 +73,8 @@ export function ImportFigmaModal({ open, initialFile, hasProject, onClose }: Pro
   const [dragging, setDragging] = useState(false)
   const [manifest, setManifest] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  /** The project that was open before importing, to go back to on undo. */
+  const [previousProject, setPreviousProject] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -140,6 +144,8 @@ export function ImportFigmaModal({ open, initialFile, hasProject, onClose }: Pro
     setBusy(true)
     setError(null)
     try {
+      const before = (await fetch('/api/projects').then((r) => r.json())) as { activeId?: string }
+      setPreviousProject(before.activeId ?? null)
       const res = await fetch('/api/import/figma', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -151,6 +157,29 @@ export function ImportFigmaModal({ open, initialFile, hasProject, onClose }: Pro
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Import failed')
     } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Take the import back out: delete the new project, or remove the pages it added. */
+  const undo = async () => {
+    if (!result || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const post = (url: string, body: unknown) =>
+        fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => {
+          if (!r.ok) throw new Error((await r.text()) || 'Undo failed')
+        })
+      if (result.into === 'new') {
+        await post('/api/projects/delete', { projectId: result.projectId })
+        if (previousProject && previousProject !== result.projectId) await post('/api/projects/active', { projectId: previousProject })
+      } else {
+        await post('/api/scene/mutate', result.pages.map((pageId) => ({ op: 'removePage', pageId })))
+      }
+      onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Undo failed')
       setBusy(false)
     }
   }
@@ -229,8 +258,18 @@ export function ImportFigmaModal({ open, initialFile, hasProject, onClose }: Pro
                 )}
               </ul>
             </div>
+            {error && <p className="new-project-error">{error}</p>}
             <div className="new-project-actions">
-              <button type="button" className="new-project-btn new-project-btn-primary" onClick={onClose}>
+              <button
+                type="button"
+                className="new-project-btn new-project-btn-ghost"
+                onClick={() => void undo()}
+                disabled={busy}
+                title={result.into === 'new' ? 'Delete the imported project' : 'Remove the pages this import added'}
+              >
+                {busy ? 'Undoing…' : 'Undo import'}
+              </button>
+              <button type="button" className="new-project-btn new-project-btn-primary" onClick={onClose} disabled={busy}>
                 Done
               </button>
             </div>
