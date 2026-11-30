@@ -18,6 +18,8 @@ import {
 import { reflowAllRows } from './src/scene/layout.js'
 import { DESIGN_SYSTEMS, DESIGN_SYSTEM_IDS } from './src/design-system/systems.js'
 import { GOOGLE_FONTS } from './src/design-system/font-list.js'
+import { parseCustomTokens } from './src/design-system/custom-tokens.js'
+import { adaptCustomTokens } from './src/design-system/adapters/custom.js'
 import { CATALOG, COMPONENTS, CONTAINERS, PROPS, SPACE } from './src/scene/tree/types.js'
 import { lintScene } from './src/scene/tree/lint.js'
 import { DEVICE_PRESETS, targetPlatformOf } from './src/scene/devices.js'
@@ -93,6 +95,10 @@ function projectMetaPath(ws: LayrWorkspacePaths, id: string) {
 
 function projectScenePath(ws: LayrWorkspacePaths, id: string) {
   return path.join(projectDir(ws, id), 'scene.json')
+}
+
+function projectTokensPath(ws: LayrWorkspacePaths, id: string) {
+  return path.join(projectDir(ws, id), 'tokens.json')
 }
 
 function listProjectIds(ws: LayrWorkspacePaths): string[] {
@@ -199,6 +205,20 @@ function buildCatalog() {
     icons: ICON_NAMES,
     fidelities: FIDELITIES,
     designSystems: DESIGN_SYSTEMS,
+    customTokens: {
+      notes: "Design system \"custom\" reads the project's tokens.json (layr_get_tokens / layr_set_tokens, GET/POST /api/projects/tokens). Every key is optional and deep-merges onto the base pack; colours are #RRGGBB; a fill without its on- pair gets a contrast-derived one. Unknown keys are rejected with their path.",
+      shape: {
+        extends: "'material' | 'apple' (default material)",
+        name: 'display name in the design-system picker',
+        font: 'Google font id (see fonts)',
+        color: 'primary, secondary, tertiary, primaryContainer, secondaryContainer, surface, surfaceContainerLow/surfaceContainer/surfaceContainerHigh, error, errorContainer, success, warning (each with its on- pair), onSurface, onSurfaceVariant, outline, outlineVariant, fieldBackground, placeholder, plus custom: { <role>: { color, on? } }',
+        type: '{ display|title|headline|body|label|caption: { size?, weight?, lineHeight?, letterSpacing? } } in px',
+        radius: '{ button, field, image, card, chip, sheet } in px',
+        elevation: '{ "1"|"2"|"3": CSS box-shadow }',
+        components: "{ buttonHeight?, fieldHeight?, field?: 'filled'|'outlined', card?: 'elevated'|'filled'|'outlined' }",
+      },
+      example: { extends: 'material', name: 'Field Ops', color: { primary: '#0B6E4F', custom: { paused: { color: '#B54708', on: '#FFFFFF' } } }, radius: { card: 16 } },
+    },
     fonts: GOOGLE_FONTS.map((f) => ({ id: f.id, family: f.family })),
     devices: DEVICE_PRESETS.map((d) => ({
       id: d.id,
@@ -668,6 +688,46 @@ export function selectionSyncPlugin(): Plugin {
               res.statusCode = 400
               res.end(err.message || 'Failed to set theme')
             })
+          return
+        }
+
+        // Custom design-system tokens (`tokens.json` next to the project's scene).
+        if (pathOnly === '/api/projects/tokens' && (req.method === 'GET' || req.method === 'POST')) {
+          const send = (code: number, body: unknown) => {
+            res.statusCode = code
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify(body))
+          }
+          const run = (projectId: string | undefined, tokens?: unknown, write = false) => {
+            const id = projectId || readActive().activeId
+            if (!id || !isSafeProjectId(id)) throw new Error('projectId required')
+            if (!readProjectMeta(ws, id)) throw new Error(`Project not found: ${id}`)
+            const file = projectTokensPath(ws, id)
+            if (write) {
+              if (tokens === null) fs.rmSync(file, { force: true })
+              else writeJson(file, parseCustomTokens(tokens))
+              touchProject(ws, id)
+              bumpProjects()
+            }
+            const stored = readJson<unknown>(file, null)
+            return { ok: true, projectId: id, tokens: stored, resolved: adaptCustomTokens(stored).tokens }
+          }
+          if (req.method === 'GET') {
+            try {
+              const q = new URL(req.url ?? '', 'http://x').searchParams.get('projectId')
+              send(200, run(q || undefined))
+            } catch (err) {
+              send(400, { error: (err as Error).message })
+            }
+            return
+          }
+          void readBody(req)
+            .then((data) => {
+              const body = JSON.parse(data || '{}') as { projectId?: string; tokens?: unknown }
+              if (!('tokens' in body)) throw new Error('tokens required (an object, or null to remove the file)')
+              send(200, run(body.projectId, body.tokens, true))
+            })
+            .catch((err: Error) => send(400, { error: err.message || 'Failed to set tokens' }))
           return
         }
 

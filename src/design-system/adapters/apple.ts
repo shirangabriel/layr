@@ -1,4 +1,4 @@
-import type { DesignSystemAdapter, DesignSystemPack, PrimarySwatch } from '../types'
+import type { DesignSystemAdapter, DesignSystemPack, PrimarySwatch } from '../types.js'
 
 /** Apple HIG system / accent colors for mockups. */
 const APPLE_PRIMARIES: PrimarySwatch[] = [

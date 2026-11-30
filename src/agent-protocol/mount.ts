@@ -139,6 +139,7 @@ export function createAgentProtocolApi(opts: MountAgentProtocolOptions): {
           '/api/v1/events',
           '/api/v1/catalog',
           '/api/v1/lint',
+          '/api/projects/tokens',
         ],
       })
       return

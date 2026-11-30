@@ -1,10 +1,9 @@
-import { onPrimaryFor } from '../color'
-import { googleFontCssStack } from '../fonts'
-import { GOOGLE_FONTS } from '../font-list'
-import { parseCustomTokens, type ColorKey, type CustomTokens } from '../custom-tokens'
-import type { DesignSystemAdapter, DesignSystemPack, DesignTokens, TypeRole } from '../types'
-import { appleAdapter } from './apple'
-import { materialAdapter } from './material'
+import { onPrimaryFor } from '../color.js'
+import { GOOGLE_FONTS } from '../font-list.js'
+import { parseCustomTokens, type ColorKey, type CustomTokens } from '../custom-tokens.js'
+import type { DesignSystemAdapter, DesignSystemPack, DesignTokens, TypeRole } from '../types.js'
+import { appleAdapter } from './apple.js'
+import { materialAdapter } from './material.js'
 
 /** Fill colours whose "on" pair is derived for contrast when only the fill is given. */
 const ON_PAIRS: [ColorKey, ColorKey][] = [
@@ -48,7 +47,7 @@ export function adaptCustomTokens(source?: unknown): DesignSystemPack {
   const font = t.font ? GOOGLE_FONTS.find((f) => f.id === t.font) : undefined
   const tokens: DesignTokens = {
     ...b,
-    fontFamily: font ? googleFontCssStack(font.family) : b.fontFamily,
+    fontFamily: font ? `'${font.family}', system-ui, sans-serif` : b.fontFamily,
     googleFontId: font ? font.id : b.googleFontId,
     color,
     radius: { ...b.radius, ...t.radius },

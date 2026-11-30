@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { GOOGLE_FONTS } from './font-list'
+import { GOOGLE_FONTS } from './font-list.js'
 
 /** `tokens.json` for the `custom` design system. DOM-free: the server validates with it. */
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be #RRGGBB')

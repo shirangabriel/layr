@@ -1,4 +1,4 @@
-import type { DesignSystemAdapter, DesignSystemPack, PrimarySwatch } from '../types'
+import type { DesignSystemAdapter, DesignSystemPack, PrimarySwatch } from '../types.js'
 
 /** Material 3–inspired seed / brand colors for mockups. */
 const MATERIAL_PRIMARIES: PrimarySwatch[] = [
