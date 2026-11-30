@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { Connect, Plugin, ViteDevServer } from 'vite'
 import { createAgentProtocolApi } from './src/agent-protocol/mount.js'
+import { handleRenderRoute } from './src/agent-protocol/render.js'
 import {
   enqueueCommand,
   readSelection,
@@ -441,6 +442,7 @@ export function selectionSyncPlugin(): Plugin {
           res.end(JSON.stringify(buildCatalog()))
           return
         }
+        if (handleRenderRoute(req, res, pathOnly, query, readScene)) return
         if (pathOnly === '/api/v1/lint' && req.method === 'GET') {
           try {
             const params = new URLSearchParams(query)

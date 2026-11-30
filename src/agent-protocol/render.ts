@@ -1,0 +1,138 @@
+import { randomUUID } from 'node:crypto'
+import type { Connect } from 'vite'
+import type { ServerResponse } from 'node:http'
+import type { Scene } from '../scene/types.js'
+import { publishEvent, sseClientCount } from './sse.js'
+
+const TIMEOUT_MS = 15_000
+
+type Pending = {
+  res: ServerResponse
+  timer: ReturnType<typeof setTimeout>
+}
+
+const pending = new Map<string, Pending>()
+
+function sendJson(res: ServerResponse, status: number, body: unknown) {
+  res.statusCode = status
+  res.setHeader('Content-Type', 'application/json')
+  res.end(JSON.stringify(body))
+}
+
+function readRaw(req: Connect.IncomingMessage): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    req.on('data', (c: Buffer) => chunks.push(c))
+    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('error', reject)
+  })
+}
+
+function httpError(message: string, status: number) {
+  return Object.assign(new Error(message), { status })
+}
+
+/** Resolve which screens a render request covers; throws with an HTTP status. */
+function resolveScreens(
+  scene: Scene,
+  pathOnly: string,
+  params: URLSearchParams,
+): string[] {
+  const single = pathOnly.match(/^\/api\/v1\/screens\/([^/]+)\/render\.png$/)
+  const journeyId = params.get('journey')
+  const listed = params.get('screens')
+  let ids: string[]
+  if (single) ids = [decodeURIComponent(single[1]!)]
+  else if (journeyId) {
+    const journey = scene.journeys?.find((j) => j.id === journeyId)
+    if (!journey) throw httpError(`Journey not found: ${journeyId}`, 404)
+    ids = journey.steps
+  } else if (listed) {
+    ids = listed.split(',').map((s) => s.trim()).filter(Boolean)
+  } else {
+    ids = scene.screens.filter((s) => s.pageId === scene.activePageId).map((s) => s.id)
+  }
+  ids = [...new Set(ids)]
+  const missing = ids.filter((id) => !scene.screens.some((s) => s.id === id))
+  if (missing.length) throw httpError(`Screen not found: ${missing.join(', ')}`, 404)
+  if (!ids.length) throw httpError('No screens to render', 404)
+  return ids
+}
+
+/** Handles render routes; returns false when the path isn't one. */
+export function handleRenderRoute(
+  req: Connect.IncomingMessage,
+  res: ServerResponse,
+  pathOnly: string,
+  query: string,
+  readScene: () => Scene,
+): boolean {
+  const isRender =
+    pathOnly === '/api/v1/render.png' ||
+    /^\/api\/v1\/screens\/[^/]+\/render\.png$/.test(pathOnly)
+  if (req.method === 'GET' && isRender) {
+    try {
+      const params = new URLSearchParams(query)
+      const screenIds = resolveScreens(readScene(), pathOnly, params)
+      const scale = Math.min(3, Math.max(1, Math.round(Number(params.get('scale')) || 2)))
+      if (sseClientCount() === 0) {
+        sendJson(res, 503, { error: 'Open the Layr canvas in a browser to render' })
+        return true
+      }
+      const requestId = randomUUID()
+      const timer = setTimeout(() => {
+        pending.delete(requestId)
+        sendJson(res, 504, { error: 'Timed out waiting for the canvas to render' })
+      }, TIMEOUT_MS)
+      pending.set(requestId, { res, timer })
+      res.on('close', () => {
+        if (pending.delete(requestId)) clearTimeout(timer)
+      })
+      publishEvent({
+        type: 'render',
+        at: new Date().toISOString(),
+        data: { requestId, screenIds, scale },
+      })
+    } catch (err) {
+      const status = (err as { status?: number }).status ?? 400
+      sendJson(res, status, { error: err instanceof Error ? err.message : String(err) })
+    }
+    return true
+  }
+
+  const reply = pathOnly.match(/^\/api\/v1\/render\/([^/]+)$/)
+  if (req.method === 'POST' && reply) {
+    const requestId = decodeURIComponent(reply[1]!)
+    const entry = pending.get(requestId)
+    if (!entry) {
+      void readRaw(req).then(() =>
+        sendJson(res, 409, { error: 'Render request already answered or expired' }),
+      )
+      return true
+    }
+    // First reply wins: claim it before reading the body.
+    pending.delete(requestId)
+    clearTimeout(entry.timer)
+    void readRaw(req)
+      .then((body) => {
+        if ((req.headers['content-type'] ?? '').startsWith('image/png')) {
+          entry.res.statusCode = 200
+          entry.res.setHeader('Content-Type', 'image/png')
+          entry.res.end(body)
+        } else {
+          const { error } = JSON.parse(body.toString('utf8') || '{}') as { error?: string }
+          // "switch with ..." means the screen is on another page: a conflict, not a failure.
+          sendJson(entry.res, /switch with/.test(error ?? '') ? 409 : 500, {
+            error: error ?? 'Render failed',
+          })
+        }
+        sendJson(res, 200, { ok: true })
+      })
+      .catch((err) => {
+        sendJson(entry.res, 500, { error: String(err) })
+        sendJson(res, 400, { error: String(err) })
+      })
+    return true
+  }
+  return false
+}
