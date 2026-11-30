@@ -153,6 +153,10 @@ button {
   margin-bottom: 8px;
 }
 
+.projects-new + .projects-import {
+  margin-top: -8px;
+}
+
 .projects-new:hover {
   background: color-mix(in srgb, var(--chrome-text) 8%, transparent);
 }
@@ -853,6 +857,129 @@ button {
 
 .new-project-btn-primary:hover:not(:disabled) {
   filter: brightness(1.06);
+}
+
+/* —— Import from Figma —— */
+.import-modal {
+  width: min(420px, 100%);
+}
+
+.import-drop {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 28px 16px;
+  border: 1.5px dashed var(--chrome-border);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--chrome-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.import-drop span {
+  color: var(--chrome-muted);
+  font-size: 12px;
+}
+
+.import-drop:hover,
+.import-drop.is-dragging {
+  border-color: color-mix(in srgb, var(--selection) 60%, var(--chrome-border));
+  background: color-mix(in srgb, var(--selection) 8%, transparent);
+}
+
+.import-drop.is-loaded {
+  border-style: solid;
+}
+
+.import-help {
+  font-size: 12px;
+  color: var(--chrome-muted);
+}
+
+.import-help summary {
+  cursor: pointer;
+  color: var(--chrome-text);
+}
+
+.import-help ol {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.import-help b {
+  color: var(--chrome-text);
+  font-weight: 500;
+}
+
+.import-path {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.import-path code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+  font-size: 11px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--chrome-bg) 88%, #000 12%);
+  color: var(--chrome-text);
+}
+
+.import-path button {
+  appearance: none;
+  border: 1px solid var(--chrome-border);
+  background: transparent;
+  color: var(--chrome-text);
+  font: inherit;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.import-result {
+  font-size: 13px;
+}
+
+.import-result ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.import-muted {
+  color: var(--chrome-muted);
+}
+
+.app-drop-hint {
+  position: fixed;
+  inset: 12px;
+  z-index: 79;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed color-mix(in srgb, var(--selection) 70%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--selection) 10%, transparent);
+  color: var(--chrome-text);
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
 }
 
 .ds-select {

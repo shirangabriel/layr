@@ -337,8 +337,9 @@ Each step is verified against `examples/sample-app` (Tally).
    change.
 4. **Figma import.** 🚧 First version built: `layr import figma <url>`, `layr_import_figma`,
    `POST /api/import/figma`; converter in `src/import/figma/` (pure, unit-tested on a fixture);
-   report in `.layr/projects/<id>/figma-import.json`. Not yet validated on real files; image
-   download and component-property mapping per kit are next.
+   report in `.layr/projects/<id>/figma-import.json`. Export to Layr Figma plugin
+   (`figma-plugin/`) plus an Import from Figma dialog, so no token is needed. Not yet validated
+   on real files; image download and component-property mapping per kit are next.
    *Done when:* a Tally-sized Figma file built with auto layout and the Material 3 kit imports
    with every screen passing `/lint`, and the report lists only genuinely ambiguous nodes.
 5. **Version pin + update check + preview.**
@@ -389,8 +390,12 @@ on a screen. The import translates intent and drops styling:
 
 **Pipeline**
 
-1. **Fetch.** Figma REST API (`GET /v1/files/:key`, `/nodes` for a single frame) with the
-   user's own token from `FIGMA_TOKEN`. Never written to `.layr/`.
+1. **Fetch.** Either the **Export to Layr plugin** (`figma-plugin/`, runs in Figma with the
+   user's session, writes the REST file shape; no token) or the Figma REST API
+   (`GET /v1/files/:key`, `/nodes` for a single frame) with the user's own token from
+   `FIGMA_TOKEN`, never written to `.layr/`. Sign-in with OAuth is tracked in issue #7. The plugin
+   is also the only way to read Figma variables on every plan, which importing a design system's
+   tokens will need.
 2. **Convert.** Deterministic mapping per the table, producing one `replaceTree` per screen.
    Imported screens keep a `source: { figma: { fileKey, nodeId } }` reference for traceability.
 3. **Report.** Every node that could not be classified, with its Figma node id and a guess.

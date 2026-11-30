@@ -1,0 +1,128 @@
+<style>
+  body {
+    margin: 0;
+    padding: 16px;
+    font: 12px/1.4 Inter, system-ui, sans-serif;
+    color: var(--figma-color-text, #222);
+    background: var(--figma-color-bg, #fff);
+  }
+  h1 { font-size: 13px; margin: 0 0 4px; }
+  p { margin: 0 0 12px; color: var(--figma-color-text-secondary, #666); }
+  label { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
+  label.is-off { opacity: 0.4; }
+  .row { display: flex; gap: 8px; margin-top: 12px; }
+  button {
+    flex: 1;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--figma-color-border, #ddd);
+    background: var(--figma-color-bg, #fff);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  button.primary {
+    background: var(--figma-color-bg-brand, #0d99ff);
+    border-color: transparent;
+    color: var(--figma-color-text-onbrand, #fff);
+    font-weight: 600;
+  }
+  button:disabled { opacity: 0.5; cursor: default; }
+  #status { margin-top: 12px; min-height: 18px; }
+  #status.error { color: var(--figma-color-text-danger, #d22); }
+  textarea { position: absolute; left: -9999px; }
+</style>
+
+<h1>Export to Layr</h1>
+<p>Frames become screens in Layr. In Layr, open <b>Import from Figma</b> and drop the file.</p>
+
+<label id="opt-selection"><input type="radio" name="scope" value="selection" /> <span id="sel-label">Selected frames</span></label>
+<label><input type="radio" name="scope" value="page" /> <span id="page-label">This page</span></label>
+<label><input type="radio" name="scope" value="file" /> All pages</label>
+
+<div class="row">
+  <button id="export" class="primary">Export</button>
+</div>
+<div class="row" id="after" hidden>
+  <button id="download">Download .json</button>
+  <button id="copy">Copy</button>
+</div>
+<div id="status"></div>
+<textarea id="clip"></textarea>
+
+<script>
+  var json = null
+  var fileName = 'figma.json'
+  var touched = false
+  var $ = function (id) { return document.getElementById(id) }
+  var radios = document.querySelectorAll('input[name=scope]')
+  radios.forEach(function (r) { r.addEventListener('change', function () { touched = true; reset() }) })
+
+  function scope() {
+    var on = document.querySelector('input[name=scope]:checked')
+    return on ? on.value : 'page'
+  }
+  function status(text, error) {
+    $('status').textContent = text
+    $('status').className = error ? 'error' : ''
+  }
+  function reset() {
+    json = null
+    $('after').hidden = true
+    status('')
+  }
+
+  onmessage = function (e) {
+    var msg = e.data.pluginMessage
+    if (!msg) return
+    if (msg.type === 'info') {
+      var n = msg.info.selected
+      $('sel-label').textContent = n ? 'Selected (' + n + ')' : 'Selected frames (select some first)'
+      $('opt-selection').className = n ? '' : 'is-off'
+      $('opt-selection').querySelector('input').disabled = !n
+      $('page-label').textContent = 'This page (' + msg.info.page + ')'
+      if (!touched || (!n && scope() === 'selection')) {
+        document.querySelector('input[value=' + (n ? 'selection' : 'page') + ']').checked = true
+      }
+      reset()
+    } else if (msg.type === 'done') {
+      json = msg.json
+      fileName = (msg.name || 'figma').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() + '.figma.json'
+      $('export').disabled = false
+      $('after').hidden = false
+      var kb = Math.round(json.length / 1024)
+      status('Exported ' + msg.count + ' layers (' + kb + ' KB).')
+    } else if (msg.type === 'error') {
+      $('export').disabled = false
+      status(msg.message, true)
+    }
+  }
+
+  $('export').onclick = function () {
+    reset()
+    $('export').disabled = true
+    status('Exporting…')
+    parent.postMessage({ pluginMessage: { type: 'export', scope: scope() } }, '*')
+  }
+
+  $('download').onclick = function () {
+    if (!json) return
+    var a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+    a.download = fileName
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    status('Saved ' + fileName + '. Drop it on Layr.')
+  }
+
+  $('copy').onclick = function () {
+    if (!json) return
+    var t = $('clip')
+    t.value = json
+    t.select()
+    var ok = document.execCommand('copy')
+    t.value = ''
+    status(ok ? 'Copied. Paste it into Layr’s import dialog.' : 'Copy failed; use Download.', !ok)
+  }
+</script>

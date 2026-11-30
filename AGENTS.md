@@ -186,10 +186,16 @@ Connect screens the way a user moves through them:
 
 ## Importing from Figma
 
-`layr import figma <link>` (CLI) or `layr_import_figma` (MCP) brings a Figma file or frame in once;
-Layr is the source of truth afterwards (no sync). Needs `FIGMA_TOKEN` (a personal access token with
-file-content read) in the environment of whoever calls it. Default: a new project; `into: "active"`
-adds the Figma pages to the current project.
+Brings a Figma file or frame in once; Layr is the source of truth afterwards (no sync). Two ways in:
+
+- **Plugin export (no token):** the user exports with the Export to Layr Figma plugin
+  ([figma-plugin/](figma-plugin/README.md)) and drops the `.json` on the canvas, or you import it with
+  `layr_import_figma { "file": "<path>" }` / `layr import figma <export.json>`.
+- **Link:** `layr_import_figma { "url": "<figma link>" }` / `layr import figma <link>`. Needs `FIGMA_TOKEN`
+  (a personal access token with file-content read) in the environment of whoever calls it. If it's
+  missing, ask the user to export with the plugin instead.
+
+Default: a new project; `into: "active"` adds the Figma pages to the current project.
 
 What it maps: pages → pages, top-level frames → screens (frame size → device), auto layout →
 `Stack` / `Grid` (spacing snapped to tokens), kit components → catalog components by name,

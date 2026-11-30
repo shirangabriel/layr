@@ -40,14 +40,14 @@ Typical flow:
 Commands:
   layr init [--agent <${AGENTS.join('|')}|all>[,...]] [--force] [--no-start] [start flags]
   layr start [--port <n>] [--host <host>] [--workspace <path>] [--no-open]
-  layr import figma <url> [--into active] [--name <project name>] [--file <export.json>]
+  layr import figma <export.json | url> [--into active] [--name <project name>]
   layr mcp
   layr help
 
 Environment:
   LAYR_WORKSPACE   Project root (default: current directory)
   LAYR_URL         Override canvas URL for MCP (else .layr/runtime.json)
-  FIGMA_TOKEN      Figma personal access token for \`layr import figma\` (file content: read)
+  FIGMA_TOKEN      Figma personal access token, only for importing by link (file content: read)
 `)
 }
 
@@ -55,9 +55,10 @@ Environment:
 async function runImport(argv: string[]) {
   const [kind, url] = argv
   if (kind !== 'figma' || (!url && !parseFlag(argv, '--file'))) {
-    throw new Error('usage: layr import figma <figma link> [--into active] [--name <project name>] [--file <export.json>]')
+    throw new Error('usage: layr import figma <export.json | figma link> [--into active] [--name <project name>]')
   }
-  const file = parseFlag(argv, '--file')
+  // A plugin export can be passed directly: `layr import figma design.figma.json`
+  const file = parseFlag(argv, '--file') ?? (url && /\.json$/i.test(url) && fs.existsSync(url) ? url : undefined)
   const body: Record<string, unknown> = {
     into: parseFlag(argv, '--into') === 'active' ? 'active' : 'new',
     ...(parseFlag(argv, '--name') ? { name: parseFlag(argv, '--name') } : {}),

@@ -87,8 +87,10 @@ that breaks next to the step.
 - [ ] Theme set by the agent shows up live in an open browser, and in a second browser
 - [ ] "Lint every screen and fix what it finds" → `layr_lint` ends with 0 errors and 0 warnings
 
-**Figma import** (needs `FIGMA_TOKEN`)
-- [ ] `node ../../cli/run.mjs import figma <link>` → new project with the Figma pages, screens on the right devices, theme from the file
+**Figma import**
+- [ ] Install `figma-plugin/manifest.json` in Figma desktop (Plugins → Development → Import plugin from manifest), export a few frames, drop the `.json` on Layr → new project with the Figma pages, screens on the right devices, theme from the file
+- [ ] Import from Figma (sidebar) → "This project" adds the pages to the open project; paste from the plugin's Copy works too
+- [ ] With `FIGMA_TOKEN`: `node ../../cli/run.mjs import figma <link>` gives the same result
 - [ ] Prototype links show as flow arrows; lint has no errors
 - [ ] "Tidy the Figma import" → agent works through the report notes
 
