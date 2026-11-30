@@ -472,7 +472,7 @@ export function selectionSyncPlugin(): Plugin {
           res.end(JSON.stringify(buildCatalog()))
           return
         }
-        if (handleRenderRoute(req, res, pathOnly, query, readScene)) return
+        if (handleRenderRoute(req, res, pathOnly, query, readScene, () => mutationContextForActive().platforms)) return
         if (pathOnly === '/api/v1/lint' && req.method === 'GET') {
           try {
             const params = new URLSearchParams(query)

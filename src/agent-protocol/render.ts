@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Connect } from 'vite'
 import type { ServerResponse } from 'node:http'
 import type { Scene } from '../scene/types.js'
+import type { TargetPlatform } from '../projects/types.js'
 import { publishEvent, sseClientCount } from './sse.js'
 
 const TIMEOUT_MS = 15_000
@@ -67,6 +68,20 @@ function sendRenderError(res: ServerResponse, error: string) {
   sendJson(res, /switch with/.test(error) ? 409 : 500, { error })
 }
 
+export type RenderLayout = { platform: TargetPlatform; orientation: 'portrait' | 'landscape' }
+
+/** `layout=web`, `mobile:landscape`…; null = whatever the canvas shows. Throws 400 when invalid. */
+function parseLayout(raw: string | null, platforms: TargetPlatform[]): RenderLayout | null {
+  if (!raw) return null
+  const m = raw.match(/^(mobile|web|desktop)(?::(portrait|landscape))?$/)
+  if (!m) throw httpError(`layout must be a platform or platform:orientation (e.g. "web", "mobile:landscape"), got "${raw}"`, 400)
+  const platform = m[1] as TargetPlatform
+  const orientation = (m[2] ?? 'portrait') as RenderLayout['orientation']
+  if (!platforms.includes(platform)) throw httpError(`This project doesn't target ${platform} (targets: ${platforms.join(', ')})`, 400)
+  if (platform !== 'mobile' && orientation === 'landscape') throw httpError('Only mobile has a landscape layout', 400)
+  return { platform, orientation }
+}
+
 /** Handles render routes; returns false when the path isn't one. */
 export function handleRenderRoute(
   req: Connect.IncomingMessage,
@@ -74,6 +89,7 @@ export function handleRenderRoute(
   pathOnly: string,
   query: string,
   readScene: () => Scene,
+  platforms: () => TargetPlatform[],
 ): boolean {
   const isRender =
     pathOnly === '/api/v1/render.png' ||
@@ -82,6 +98,7 @@ export function handleRenderRoute(
     try {
       const params = new URLSearchParams(query)
       const screenIds = resolveScreens(readScene(), pathOnly, params)
+      const layout = parseLayout(params.get('layout'), platforms())
       const scale = Math.min(3, Math.max(1, Math.round(Number(params.get('scale')) || 2)))
       if (sseClientCount() === 0) {
         sendJson(res, 503, { error: 'Open the Layr canvas in a browser to render' })
@@ -101,7 +118,7 @@ export function handleRenderRoute(
       publishEvent({
         type: 'render',
         at: new Date().toISOString(),
-        data: { requestId, screenIds, scale },
+        data: { requestId, screenIds, scale, layout },
       })
     } catch (err) {
       const status = (err as { status?: number }).status ?? 400

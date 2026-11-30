@@ -349,6 +349,10 @@ function createServer(): McpServer {
   )
 
   const scaleSchema = z.number().int().min(1).max(3).optional().describe('Pixel ratio 1-3 (default 1)')
+  const layoutSchema = z
+    .string()
+    .optional()
+    .describe('Render this layout instead of what the canvas shows: "mobile", "mobile:landscape", "web", "desktop" (must be a platform the project targets). The user\'s view is not changed.')
   const renderResult = async (qs: string) => {
     try {
       const png = await layrFetchBuffer(config, `/api/v1/render.png?${qs}`)
@@ -368,10 +372,14 @@ function createServer(): McpServer {
       inputSchema: {
         screenId: z.string(),
         scale: scaleSchema,
+        layout: layoutSchema,
       },
     },
-    ({ screenId, scale }) =>
-      renderResult(`screens=${encodeURIComponent(screenId)}&scale=${scale ?? 1}`),
+    ({ screenId, scale, layout }) => {
+      const q = new URLSearchParams({ screens: screenId, scale: String(scale ?? 1) })
+      if (layout) q.set('layout', layout)
+      return renderResult(q.toString())
+    },
   )
 
   server.registerTool(
@@ -383,10 +391,12 @@ function createServer(): McpServer {
         screenIds: z.array(z.string()).optional(),
         journeyId: z.string().optional(),
         scale: scaleSchema,
+        layout: layoutSchema,
       },
     },
-    ({ screenIds, journeyId, scale }) => {
+    ({ screenIds, journeyId, scale, layout }) => {
       const q = new URLSearchParams({ scale: String(scale ?? 1) })
+      if (layout) q.set('layout', layout)
       if (journeyId) q.set('journey', journeyId)
       else if (screenIds?.length) q.set('screens', screenIds.join(','))
       return renderResult(q.toString())

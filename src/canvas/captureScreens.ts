@@ -17,9 +17,12 @@ const CHROME = [
 const keep = (node: HTMLElement) =>
   !(node.classList && CHROME.some((c) => node.classList.contains(c)))
 
+const screenEl = (root: ParentNode, id: string) =>
+  root.querySelector<HTMLElement>(`.mobile-screen[data-screen-id="${CSS.escape(id)}"]`)
+
 /** Why a screen can't be captured, or null when it is in the DOM. */
-function missingReason(scene: Scene, screenId: string): string | null {
-  if (document.querySelector(`.mobile-screen[data-screen-id="${CSS.escape(screenId)}"]`)) return null
+function missingReason(scene: Scene, screenId: string, root: ParentNode): string | null {
+  if (screenEl(root, screenId)) return null
   const screen = scene.screens.find((s) => s.id === screenId)
   const page = scene.pages.find((p) => p.id === screen?.pageId)
   if (screen && page && page.id !== scene.activePageId) {
@@ -33,16 +36,17 @@ export async function captureScreens(
   scene: Scene,
   screenIds: string[],
   scale: number,
+  root: ParentNode = document,
 ): Promise<Blob> {
   for (const id of screenIds) {
-    const reason = missingReason(scene, id)
+    const reason = missingReason(scene, id, root)
     if (reason) throw new Error(reason)
   }
   await document.fonts.ready
 
   const shots: HTMLCanvasElement[] = []
   for (const id of screenIds) {
-    const el = document.querySelector<HTMLElement>(`.mobile-screen[data-screen-id="${CSS.escape(id)}"]`)!
+    const el = screenEl(root, id)!
     // Hides node selection outlines while the clone reads computed styles.
     el.classList.add('is-rendering')
     try {
@@ -80,10 +84,11 @@ export async function captureScreens(
 export async function answerRender(
   scene: Scene,
   req: { requestId: string; screenIds: string[]; scale: number },
+  root: ParentNode = document,
 ) {
   const url = `/api/v1/render/${encodeURIComponent(req.requestId)}`
   try {
-    const png = await captureScreens(scene, req.screenIds, req.scale)
+    const png = await captureScreens(scene, req.screenIds, req.scale, root)
     await fetch(url, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: png })
   } catch (err) {
     await fetch(url, {
