@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Canvas } from './canvas/Canvas'
 import { useAgentProtocol } from './agent-protocol/useAgentProtocol'
+import { answerRender } from './canvas/captureScreens'
 import { ControllerChip } from './ControllerChip'
 import { DesignSystemBar } from './DesignSystemBar'
 import {
@@ -146,7 +147,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
       window.removeEventListener('drop', onDrop)
     }
   }, [])
-  const { controller, releaseController } = useAgentProtocol()
+  const { controller, releaseController } = useAgentProtocol((req) => void answerRender(scene, req))
 
   const activeJourneyId = activeJourneyByProject[activeId] ?? null
   const activeJourney = scene.journeys?.find((j) => j.id === activeJourneyId) ?? null

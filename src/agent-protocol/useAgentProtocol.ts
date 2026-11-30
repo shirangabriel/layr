@@ -1,7 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ControllerHolder, ProtocolEvent } from './types'
 
-export function useAgentProtocol() {
+export type RenderRequest = {
+  requestId: string
+  screenIds: string[]
+  scale: number
+}
+
+export function useAgentProtocol(onRender?: (req: RenderRequest) => void) {
+  const onRenderRef = useRef(onRender)
+  useEffect(() => {
+    onRenderRef.current = onRender
+  })
   const [controller, setController] = useState<ControllerHolder | null>(null)
   const [connected, setConnected] = useState(false)
 
@@ -33,6 +43,14 @@ export function useAgentProtocol() {
 
       es.addEventListener('hello', onEvent('hello'))
       es.addEventListener('controller', onEvent('controller'))
+      es.addEventListener('render', (ev: MessageEvent) => {
+        try {
+          const parsed = JSON.parse(String(ev.data)) as ProtocolEvent<RenderRequest>
+          onRenderRef.current?.(parsed.data)
+        } catch {
+          // ignore malformed events
+        }
+      })
     }
 
     connect()
