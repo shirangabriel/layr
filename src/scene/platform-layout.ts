@@ -43,11 +43,15 @@ function layoutFromLegacy(screen: MobileScreen): PlatformLayout {
   const deviceId =
     screen.deviceId ??
     inferDeviceId(screen.width, screen.height, screen.orientation)
+  const orientation = screen.orientation ?? screenOrientation(screen)
+  // A screen added with only a deviceId (the agent path) takes the device's frame.
+  const sized = screen.width > 0 && screen.height > 0
+  const frame = sized ? null : frameForDevice(deviceId, orientation)
   return {
     deviceId,
-    width: screen.width,
-    height: screen.height,
-    orientation: screen.orientation ?? screenOrientation(screen),
+    width: frame?.width ?? screen.width,
+    height: frame?.height ?? screen.height,
+    orientation,
     statusBar: screen.statusBar,
     homeIndicator: screen.homeIndicator,
     elements: cloneElements(screen.elements ?? []),
