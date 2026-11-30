@@ -629,7 +629,7 @@ export default function App() {
     if (legacy) onThemeChange(legacy)
   }, [activeThemeless, onThemeChange])
   return (
-    <DesignSystemProvider theme={activeProject?.theme} onThemeChange={onThemeChange}>
+    <DesignSystemProvider projectId={activeProject?.id} theme={activeProject?.theme} onThemeChange={onThemeChange}>
       <AppShell projectsApi={projectsApi} />
     </DesignSystemProvider>
   )

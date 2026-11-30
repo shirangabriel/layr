@@ -22,9 +22,6 @@ export interface Ctx {
   gridColumns: number
 }
 
-export const DANGER = '#D92D20'
-export const SUCCESS = '#12B76A'
-
 export const space = (v: unknown, fallback: SpaceToken = 'none') =>
   SPACE[(typeof v === 'string' && v in SPACE ? v : fallback) as SpaceToken]
 
@@ -57,9 +54,9 @@ export function toneColor(tone: unknown, t: DesignTokens): string | undefined {
     case 'primary':
       return t.color.primary
     case 'danger':
-      return DANGER
+      return t.color.error
     case 'success':
-      return SUCCESS
+      return t.color.success
     default:
       return undefined // inherit
   }
@@ -76,7 +73,7 @@ export const TEXT_ROLE: Record<TextRole, { size: number; weight: number; lh: num
 
 /** Text style for a role: the design system's own type scale when it has one. */
 export function textStyle(role: TextRole, ctx: Ctx): CSSProperties {
-  const own = ctx.sketch ? undefined : ctx.t.typography.scale?.[role]
+  const own = ctx.sketch ? undefined : ctx.t.typography.scale[role]
   if (own) {
     return {
       fontFamily: ctx.font,

@@ -6,6 +6,7 @@
 export const DESIGN_SYSTEMS = [
   { id: 'material', name: 'Material Design' },
   { id: 'apple', name: 'Apple HIG' },
+  { id: 'custom', name: 'Custom' },
 ] as const
 
 export const DESIGN_SYSTEM_IDS: string[] = DESIGN_SYSTEMS.map((d) => d.id)

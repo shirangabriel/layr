@@ -141,6 +141,7 @@ export function createAgentProtocolApi(opts: MountAgentProtocolOptions): {
           '/api/v1/lint',
           '/api/v1/screens/:screenId/render.png',
           '/api/v1/render.png',
+          '/api/projects/tokens',
         ],
       })
       return

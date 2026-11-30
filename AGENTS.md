@@ -89,6 +89,10 @@ Two separate settings:
 - **Theme** (hi-fi look, per project): design system (Material, Apple HIG), primary color and font.
   Set with `layr_set_theme` / `POST /api/projects/theme` when the user asks; read with `layr_get_project`.
   Each design system brings its own type scale, so `Text.role` is all you choose.
+- **Custom design system:** `designSystem: "custom"` renders through the project's `tokens.json`
+  (colours, type scale, radii, elevation, component styles), deep-merged onto Material or Apple.
+  Write it with `layr_set_tokens` / `POST /api/projects/tokens`, read the resolved values with
+  `layr_get_tokens`; the schema is in the catalog (`customTokens`). Invalid tokens return the failing path.
 
 The screen JSON is identical in both fidelities, so never write wireframe-specific content.
 
