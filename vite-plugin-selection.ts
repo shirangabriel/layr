@@ -25,6 +25,10 @@ import { ICON_NAMES } from './src/icons/glyphs.js'
 import { LINT_RULES } from './src/scene/tree/lint.js'
 import { LAYOUT_GRIDS } from './src/scene/grid.js'
 import { FIDELITIES } from './src/projects/types.js'
+import { convertFigma, sourceFromFile, sourceFromNodes, type FigmaImport } from './src/import/figma/convert.js'
+import { buildImportScene, platformsOf } from './src/import/figma/scene.js'
+import { parseFigmaUrl } from './src/import/figma/url.js'
+import type { FigmaFile, FigmaNodesResponse } from './src/import/figma/types.js'
 import type { Scene, Selection } from './src/scene/types.js'
 import { EMPTY_SCENE } from './src/scene/types.js'
 import {
@@ -181,6 +185,15 @@ function buildCatalog() {
       position: '{top,right,bottom,left} px: only for children of an Overlay',
     },
     overrideKeys: ['mobile', 'web', 'desktop', 'mobile:portrait', 'mobile:landscape'],
+    action: {
+      shape: '{ "type": "navigate", "to": "<screenId>" } | { "type": "back" }',
+      notes: 'Any node may carry `action` (set with updateNode, remove with action: null). It is the same on every layout. Navigate links draw as arrows on the canvas.',
+    },
+    journeys: {
+      shape: '{ id, name, description?, steps: screenId[] }',
+      ops: 'addJourney { journey: { name, steps?, description?, id? } }, updateJourney { journeyId, props }, removeJourney { journeyId }',
+      notes: 'Steps are in order and may cross pages. Lint reports a journey-gap when step i has no action navigating to step i+1.',
+    },
     spacing: SPACE,
     grids: LAYOUT_GRIDS,
     icons: ICON_NAMES,
@@ -220,6 +233,21 @@ function mergeTheme(prev: ProjectTheme | undefined, patch: Record<string, unknow
     else throw new Error(`font must be null or one of: ${GOOGLE_FONTS.map((f) => f.id).join(', ')}`)
   }
   return next
+}
+
+/** Fetch a Figma file (or one node of it) with the user's personal access token. */
+async function fetchFigma(url: string, token: string): Promise<{ result: FigmaImport; fileKey: string }> {
+  const ref = parseFigmaUrl(url)
+  const api = ref.nodeId
+    ? `https://api.figma.com/v1/files/${ref.fileKey}/nodes?ids=${encodeURIComponent(ref.nodeId)}`
+    : `https://api.figma.com/v1/files/${ref.fileKey}`
+  const res = await fetch(api, { headers: { 'X-Figma-Token': token } })
+  if (res.status === 403) throw new Error('Figma refused the token (403). Check FIGMA_TOKEN and that it can read this file.')
+  if (res.status === 404) throw new Error('Figma file not found (404). Check the link.')
+  if (!res.ok) throw new Error(`Figma API ${res.status}: ${(await res.text()).slice(0, 200)}`)
+  const body = (await res.json()) as FigmaFile | FigmaNodesResponse
+  const source = 'nodes' in body ? sourceFromNodes(body) : sourceFromFile(body)
+  return { result: convertFigma(source), fileKey: ref.fileKey }
 }
 
 export function selectionSyncPlugin(): Plugin {
@@ -643,6 +671,97 @@ export function selectionSyncPlugin(): Plugin {
           return
         }
 
+        // Figma import: new project (default) or new pages in the active project.
+        if (pathOnly === '/api/import/figma' && req.method === 'POST') {
+          void readBody(req)
+            .then(async (data) => {
+              const body = JSON.parse(data || '{}') as {
+                url?: string
+                token?: string
+                file?: FigmaFile | FigmaNodesResponse
+                into?: 'new' | 'active'
+                name?: string
+              }
+              let result: FigmaImport
+              let fileKey = 'local'
+              if (body.file) {
+                result = convertFigma('nodes' in body.file ? sourceFromNodes(body.file) : sourceFromFile(body.file))
+              } else if (body.url) {
+                const token = body.token || process.env.FIGMA_TOKEN || process.env.FIGMA_ACCESS_TOKEN
+                if (!token) {
+                  throw new Error('Set FIGMA_TOKEN to a Figma personal access token (Figma → Settings → Security → Personal access tokens, scope: file content read).')
+                }
+                ;({ result, fileKey } = await fetchFigma(body.url, token))
+              } else {
+                throw new Error('Provide a Figma "url" (or an exported "file")')
+              }
+              if (!result.stats.screens) throw new Error('No frames found to import (screens are top-level frames at least 240×240).')
+
+              let projectId: string
+              let built: ReturnType<typeof buildImportScene>
+              const now = new Date().toISOString()
+              if (body.into === 'active') {
+                const ctx = mutationContextForActive()
+                built = buildImportScene(result, { base: readScene(), platforms: ctx.platforms, activePlatform: ctx.platform, source: { fileKey } })
+                writeScene(built.scene)
+                projectId = readActive().activeId
+              } else {
+                const platforms = platformsOf(result)
+                const activePlatform = preferredActivePlatform(platforms)
+                const name = (body.name || result.name || 'Figma import').trim()
+                projectId = uniqueProjectId(name)
+                built = buildImportScene(result, { platforms, activePlatform, source: { fileKey } })
+                const theme = mergeTheme(undefined, {
+                  ...(result.theme.designSystem ? { designSystem: result.theme.designSystem } : {}),
+                  ...(result.theme.primaryColor ? { primaryColor: result.theme.primaryColor } : {}),
+                  ...(result.theme.font ? { font: result.theme.font } : {}),
+                })
+                writeJson(projectMetaPath(ws, projectId), {
+                  id: projectId,
+                  name,
+                  createdAt: now,
+                  updatedAt: now,
+                  platforms,
+                  activePlatform,
+                  fidelity: result.fidelity,
+                  theme,
+                } satisfies ProjectMeta)
+                writeJson(projectScenePath(ws, projectId), normalizeScene(built.scene, platforms))
+                setActiveProject(projectId)
+              }
+              // The report is what an agent works through to tidy the import.
+              const rename = (id?: string) => (id ? (built.renamed[id] ?? id) : id)
+              const report = {
+                source: body.url ? { url: body.url.replace(/[?#].*$/, ''), fileKey } : { file: true },
+                importedAt: now,
+                projectId,
+                pages: built.pageIds,
+                screens: result.pages.flatMap((p) => p.screens.map((s) => ({ id: rename(s.id), name: s.name, figmaId: s.figmaId, platform: s.platform, deviceId: s.deviceId }))),
+                theme: result.theme,
+                fidelity: result.fidelity,
+                stats: result.stats,
+                issues: result.issues.map((i) => ({ ...i, screenId: rename(i.screenId) })),
+              }
+              writeJson(path.join(projectDir(ws, projectId), 'figma-import.json'), report)
+              bumpProjects()
+              const lint = lintScene(readScene(), mutationContextForActive().platforms, report.screens.map((s) => s.id!))
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ ok: true, ...report, issues: report.issues.slice(0, 200), lint: lint.summary }))
+            })
+            .catch((err: Error) => {
+              res.statusCode = 400
+              res.end(err.message || 'Figma import failed')
+            })
+          return
+        }
+
+        if (pathOnly === '/api/import/figma/report' && req.method === 'GET') {
+          const file = path.join(projectDir(ws, readActive().activeId), 'figma-import.json')
+          res.setHeader('Content-Type', 'application/json')
+          res.end(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : JSON.stringify(null))
+          return
+        }
+
         if (pathOnly === '/api/projects/platform' && req.method === 'POST') {
           void readBody(req)
             .then((data) => {
@@ -919,7 +1038,11 @@ export function selectionSyncPlugin(): Plugin {
                       ? [m.screenId]
                       : m.op === 'addScreen'
                         ? [m.screen.id]
-                        : [],
+                        : m.op === 'addJourney' || m.op === 'updateJourney'
+                          ? (nextScene.journeys?.find((j) =>
+                              m.op === 'addJourney' ? j.name === m.journey.name.trim() : j.id === m.journeyId,
+                            )?.steps ?? [])
+                          : [],
                   ),
                 ),
               ].filter((id) => nextScene.screens.some((s) => s.id === id))

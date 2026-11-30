@@ -8,7 +8,7 @@
  */
 import type { TargetPlatform } from '../../projects/types.ts'
 import { ICON_NAMES } from '../../icons/glyphs.ts'
-import type { MobileScreen, Scene } from '../types.ts'
+import type { Journey, MobileScreen, Scene } from '../types.ts'
 import { resolveNode } from './ops.ts'
 import {
   CONTAINERS,
@@ -51,6 +51,9 @@ export const LINT_RULES: Record<string, { severity: LintSeverity; description: s
   'edge-inset': { severity: 'warning', description: 'Content closer than 16px to the screen edge.' },
   'uniform-span': { severity: 'warning', description: 'Every Grid child has the same span: set Grid.columns instead, so one override changes items per row.' },
   'wide-form': { severity: 'warning', description: 'Form fields spanning the full web/desktop width; cap the column with layout.maxWidth.' },
+  'broken-link': { severity: 'error', description: 'A node action navigates to a screen that does not exist.' },
+  'self-link': { severity: 'warning', description: 'A node action navigates to its own screen.' },
+  'journey-gap': { severity: 'warning', description: 'Consecutive journey steps with no navigate action (or back) connecting them.' },
   'legacy-screen': { severity: 'info', description: 'Screen uses legacy absolute elements instead of a layout tree.' },
 }
 
@@ -151,10 +154,18 @@ function insetOf(n: TreeNode): number {
 }
 
 /** Checks that don't depend on the variant (raw node props and override keys). */
-function lintStatic(screenId: string, nodes: NodeMap): LintIssue[] {
+function lintStatic(screenId: string, nodes: NodeMap, screenIds?: Set<string>): LintIssue[] {
   const out: LintIssue[] = []
   for (const node of Object.values(nodes)) {
     if (!isComponent(node.component)) continue
+    const a = node.action
+    if (a?.type === 'navigate') {
+      if (a.to === screenId) {
+        out.push({ screenId, nodeId: node.id, rule: 'self-link', severity: 'warning', message: `${node.component} navigates to its own screen` })
+      } else if (screenIds && !screenIds.has(a.to)) {
+        out.push({ screenId, nodeId: node.id, rule: 'broken-link', severity: 'error', message: `${node.component} navigates to "${a.to}", which doesn't exist` })
+      }
+    }
     const spec = PROPS[node.component]
     const known = (k: string) => k in spec || (NODE_KEYS as readonly string[]).includes(k)
     for (const key of Object.keys(node)) {
@@ -168,7 +179,7 @@ function lintStatic(screenId: string, nodes: NodeMap): LintIssue[] {
         continue
       }
       for (const k of Object.keys(layer ?? {})) {
-        if (k === 'id' || k === 'component' || k === 'children') {
+        if (k === 'id' || k === 'component' || k === 'children' || k === 'action') {
           out.push({ screenId, nodeId: node.id, rule: 'bad-override', severity: 'error', message: `Override "${key}" can't change ${k}` })
         } else if (!known(k)) {
           out.push({ screenId, nodeId: node.id, rule: 'unknown-prop', severity: 'warning', message: `Override "${key}": ${node.component} has no prop "${k}"` })
@@ -263,7 +274,7 @@ function lintVariant(screenId: string, root: string, nodes: NodeMap, v: Variant)
   return out
 }
 
-export function lintScreen(screen: MobileScreen, platforms: TargetPlatform[]): LintIssue[] {
+export function lintScreen(screen: MobileScreen, platforms: TargetPlatform[], screenIds?: Set<string>): LintIssue[] {
   if (!screen.root || !screen.nodes) {
     return screen.elements?.length || screen.landscapeElements?.length
       ? [{ screenId: screen.id, rule: 'legacy-screen', severity: 'info', message: 'Legacy absolute elements; rebuild with replaceTree' }]
@@ -283,16 +294,59 @@ export function lintScreen(screen: MobileScreen, platforms: TargetPlatform[]): L
   const variantIssues = [...merged.values()].map(({ seen, ...issue }) =>
     seen.length === variants.length ? issue : { ...issue, where: seen },
   )
-  return [...lintStatic(screen.id, nodes), ...variantIssues]
+  return [...lintStatic(screen.id, nodes, screenIds), ...variantIssues]
+}
+
+/** Where screen `from` can go: navigate targets of its nodes, and whether it has a back action. */
+export function linksFrom(screen: MobileScreen | undefined): { to: Set<string>; back: boolean } {
+  const to = new Set<string>()
+  let back = false
+  for (const n of Object.values(screen?.nodes ?? {})) {
+    if (n.action?.type === 'navigate') to.add(n.action.to)
+    if (n.action?.type === 'back') back = true
+  }
+  return { to, back }
+}
+
+/** Journey steps that aren't connected: no navigate from step i to i+1 (or a back to step i-1). */
+export function journeyGaps(scene: Scene, journey: Journey): { index: number; from: string; to: string }[] {
+  const byId = new Map(scene.screens.map((s) => [s.id, s]))
+  const gaps: { index: number; from: string; to: string }[] = []
+  journey.steps.forEach((from, i) => {
+    const to = journey.steps[i + 1]
+    if (to === undefined || !byId.has(from) || !byId.has(to)) return
+    const links = linksFrom(byId.get(from))
+    const isBack = links.back && journey.steps[i - 1] === to
+    if (!links.to.has(to) && !isBack) gaps.push({ index: i, from, to })
+  })
+  return gaps
+}
+
+function lintJourneys(scene: Scene): LintIssue[] {
+  const out: LintIssue[] = []
+  for (const j of scene.journeys ?? []) {
+    for (const g of journeyGaps(scene, j)) {
+      out.push({
+        screenId: g.from,
+        rule: 'journey-gap',
+        severity: 'warning',
+        message: `Journey "${j.name}": step ${g.index + 1} (${g.from}) has nothing that navigates to step ${g.index + 2} (${g.to}); add an action to a button or link`,
+      })
+    }
+  }
+  return out
 }
 
 const ORDER: Record<LintSeverity, number> = { error: 0, warning: 1, info: 2 }
 
 export function lintScene(scene: Scene, platforms: TargetPlatform[], screenIds?: string[]): LintReport {
   const screens = screenIds ? scene.screens.filter((s) => screenIds.includes(s.id)) : scene.screens
-  const issues = screens
-    .flatMap((s) => lintScreen(s, platforms))
-    .sort((a, b) => ORDER[a.severity] - ORDER[b.severity])
+  const ids = new Set(scene.screens.map((s) => s.id))
+  const inScope = new Set(screens.map((s) => s.id))
+  const issues = [
+    ...screens.flatMap((s) => lintScreen(s, platforms, ids)),
+    ...lintJourneys(scene).filter((i) => inScope.has(i.screenId)),
+  ].sort((a, b) => ORDER[a.severity] - ORDER[b.severity])
   const count = (s: LintSeverity) => issues.filter((i) => i.severity === s).length
   return {
     issues,

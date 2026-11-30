@@ -294,7 +294,7 @@ export function useTreeEditing({ sceneRef, selection, mutate, onSelect, showUndo
       const sel = selectionRef.current
       if (editor || !sel) return
       const t = e.target as HTMLElement | null
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || t.closest?.('.props-panel'))) return
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || t.closest?.('.props-panel, .journeys-panel'))) return
       const mod = e.metaKey || e.ctrlKey
       const k = e.key.toLowerCase()
 

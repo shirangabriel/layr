@@ -45,6 +45,11 @@ const LABELS: Partial<Record<SceneMutation['op'], string>> = {
   removePage: 'Delete page',
   reorderPages: 'Reorder pages',
   replaceScene: 'Replace scene',
+  setOrientation: 'Rotate screen',
+  setDevice: 'Change device',
+  addJourney: 'Add journey',
+  updateJourney: 'Edit journey',
+  removeJourney: 'Delete journey',
 }
 
 function labelOf(list: SceneMutation[]): string {
@@ -74,7 +79,26 @@ export function rebase(from: Scene, to: Scene, current: Scene): Scene {
   const pages = same(from.pages, to.pages) ? current.pages : to.pages
   const pageIds = new Set(pages.map((p) => p.id))
   const activePageId = pageIds.has(current.activePageId) ? current.activePageId : (to.activePageId ?? pages[0]!.id)
-  return { ...current, pages, activePageId, screens: screens.filter((s) => pageIds.has(s.pageId)) }
+  // Journeys: put back only the journeys this change touched.
+  const jFrom = new Map((from.journeys ?? []).map((j) => [j.id, j]))
+  const jTo = new Map((to.journeys ?? []).map((j) => [j.id, j]))
+  const jChanged = new Set([...jFrom.keys(), ...jTo.keys()].filter((id) => !same(jFrom.get(id), jTo.get(id))))
+  let journeys = current.journeys
+  if (jChanged.size) {
+    const kept = (current.journeys ?? []).filter((j) => !jChanged.has(j.id) || jTo.has(j.id)).map((j) => (jChanged.has(j.id) ? jTo.get(j.id)! : j))
+    for (const id of jChanged) if (jTo.has(id) && !kept.some((j) => j.id === id)) kept.push(jTo.get(id)!)
+    // keep the target's order for the journeys we restored
+    const order = (to.journeys ?? []).map((j) => j.id)
+    kept.sort((a, b) => (order.indexOf(a.id) + 1 || 1e9) - (order.indexOf(b.id) + 1 || 1e9))
+    journeys = kept
+  }
+  return {
+    ...current,
+    pages,
+    activePageId,
+    screens: screens.filter((s) => pageIds.has(s.pageId)),
+    ...(journeys ? { journeys } : {}),
+  }
 }
 
 export function useHistory(
@@ -117,7 +141,10 @@ export function useHistory(
       const after = await rawMutate(mutations)
       sceneRef.current = after // back-to-back edits must see this one as their "before"
       const undoable = list.some((m) => !NOT_UNDOABLE.has(m.op))
-      const changed = !same(before.screens, after.screens) || !same(before.pages, after.pages)
+      const changed =
+        !same(before.screens, after.screens) ||
+        !same(before.pages, after.pages) ||
+        !same(before.journeys ?? [], after.journeys ?? [])
       if (undoable && changed) {
         const s = stack()
         s.undo = [...s.undo.slice(-(LIMIT - 1)), { label: labelOf(list), before, after }]

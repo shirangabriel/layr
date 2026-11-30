@@ -164,6 +164,48 @@ Full design: [docs/architecture-v2.md](docs/architecture-v2.md). Catalog: `src/s
 
 The sections below on absolute `elements`, spacing math and landscape element lists apply to **legacy** screens only.
 
+## Flows and journeys
+
+Connect screens the way a user moves through them:
+
+- **Tap actions:** any node can carry `action`: `{ "type": "navigate", "to": "<screenId>" }` or
+  `{ "type": "back" }`. Set it with `updateNode` (remove with `"action": null`). It's the same on
+  every layout. Navigate actions draw as arrows on the canvas.
+- **Journeys:** named, ordered paths through screens, which may cross pages, e.g.
+  `{ "op": "addJourney", "journey": { "name": "First run", "steps": ["welcome", "pick-habits", "reminder"] } }`.
+  Edit with `updateJourney { journeyId, props: { name?, steps?, description? } }`, delete with `removeJourney`.
+- When you build a flow from the docs, add the journey **and** the actions that connect its steps.
+  Lint reports `journey-gap` (a step nothing navigates from), `broken-link` and `self-link`.
+
+```json
+[
+  { "op": "updateNode", "screenId": "welcome", "nodeId": "welcome/cta", "props": { "action": { "type": "navigate", "to": "pick-habits" } } },
+  { "op": "addJourney", "journey": { "name": "First run", "steps": ["welcome", "pick-habits", "reminder"] } }
+]
+```
+
+## Importing from Figma
+
+`layr import figma <link>` (CLI) or `layr_import_figma` (MCP) brings a Figma file or frame in once;
+Layr is the source of truth afterwards (no sync). Needs `FIGMA_TOKEN` (a personal access token with
+file-content read) in the environment of whoever calls it. Default: a new project; `into: "active"`
+adds the Figma pages to the current project.
+
+What it maps: pages → pages, top-level frames → screens (frame size → device), auto layout →
+`Stack` / `Grid` (spacing snapped to tokens), kit components → catalog components by name,
+text → `Text` / `Link`, image fills → `Image` placeholders, small vectors → `Icon`, prototype links →
+tap actions, dominant primary color + font → project theme. Exact colors and fonts are dropped on purpose.
+
+**Tidy the import** when asked (or right after importing):
+
+1. Read `layr_get_import_report` and `layr_lint`.
+2. For `inferred-layout` notes, check the structure matches the intent (e.g. a row of cards should
+   be a `Grid`, a list of rows a `List` of `ListItem`s). For `icon` notes pick a real glyph.
+   For `image-placeholder` keep the Image (set a better `alt`). For dropped `link` notes add the
+   action if the target screen exists.
+3. Fix lint errors and warnings, add landscape / web overrides if the project targets them, and
+   add a journey for the main flow.
+
 ## Icons / glyphs
 
 Use `src/icons/glyphs.ts` (`ICON_NAMES`). Prefer glyphs over emoji for UI chrome.
@@ -203,6 +245,7 @@ Full checklist: [docs/spacing.md](docs/spacing.md). Summary:
 - `addElement` / `updateElement` / `removeElement` (optional `slot`, optional `platform`)
 - `addPage` / `updatePage` / `removePage` / `reorderPages` / `setActivePage`
 - `setOrientation` `{ screenId, orientation }` / `setDevice` `{ deviceId, screenId? }`
+- `addJourney` / `updateJourney` / `removeJourney` (node tap actions go through `updateNode`)
 - `replaceTree` / `addNode` / `updateNode` / `moveNode` / `removeNode` (layout tree)
 - `replaceScene`
 

@@ -26,6 +26,7 @@ Inside **any product project**:
 cd ProjectA
 layr init           # first time: connect your agents, then open the canvas
 layr start          # after that: open the canvas; writes .layr/runtime.json
+layr import figma <link>   # optional: bring an existing Figma design in (FIGMA_TOKEN)
 ```
 
 `layr init` writes the MCP config for each agent it finds (Claude Code `.mcp.json`, Cursor `.cursor/mcp.json`, Zed `.zed/settings.json`; `--agent all` for every one), a Layr section in `AGENTS.md`, a `CLAUDE.md` that imports it, and `.gitignore` entries. It merges into existing files and is safe to re-run.

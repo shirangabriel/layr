@@ -256,6 +256,16 @@ for the visible layout are marked ●, and ● resets them. It's how a user cust
 web layout directly; agents do the same with `updateNode` overrides. `null` in `updateNode`
 removes a key at any level (props, layout, override props, override layout).
 
+### Flows and journeys
+
+A node's `action` (`navigate` to a screen, or `back`) is the prototype link; the canvas draws it
+as an arrow from the real button to the target screen (measured from the DOM, so it follows
+layout). By default only the selection's arrows show; ⇧F shows all. `scene.journeys` are named,
+ordered step lists across screens and pages. Highlighting one numbers its screens, dims the
+rest, draws linked steps in purple and unlinked steps as dashed "no link" arrows (lint:
+`journey-gap`). Edit from the properties panel ("On tap") and the Journeys panel, or via agent ops.
+Later: a click-through preview that plays a journey, and A2UI action export.
+
 ## Agent API
 
 New mutation ops (`POST /api/scene/mutate`, `layr_mutate_scene`):
@@ -325,8 +335,10 @@ Each step is verified against `examples/sample-app` (Tally).
    library's theming.
    *Done when:* the dropdown flips Tally between Wireframe and Material with no JSON
    change.
-4. **Figma import.** `layr import figma <url>` and an MCP tool: deterministic converter plus
-   an import report the agent works through (see [Importing from Figma](#importing-from-figma)).
+4. **Figma import.** 🚧 First version built: `layr import figma <url>`, `layr_import_figma`,
+   `POST /api/import/figma`; converter in `src/import/figma/` (pure, unit-tested on a fixture);
+   report in `.layr/projects/<id>/figma-import.json`. Not yet validated on real files; image
+   download and component-property mapping per kit are next.
    *Done when:* a Tally-sized Figma file built with auto layout and the Material 3 kit imports
    with every screen passing `/lint`, and the report lists only genuinely ambiguous nodes.
 5. **Version pin + update check + preview.**
@@ -387,6 +399,14 @@ on a screen. The import translates intent and drops styling:
    agent; mechanical mapping stays in code.
 5. **Continue at either fidelity.** The tree is fidelity-agnostic, so an imported hi-fi file can
    be viewed as a sketch and back.
+
+**Built (first version).** Code: `src/import/figma/` (`convert.ts` mapping, `scene.ts` pages and
+screens, `url.ts` links). Also mapped: prototype links (`NAVIGATE`/`SWAP`, `BACK`) → tap actions;
+status bar / home indicator layers dropped (Layr draws chrome); empty auto-layout frames →
+`Spacer`; a large gap above a bottom CTA → growing `Spacer`; repeated equal rows → `Grid`; frames
+that paint a rounded surface → `Card`; mostly-grey files → wireframe fidelity. Known gaps: images
+are placeholders (no download), absolutely positioned children are placed in the flow, component
+property names differ per kit (only common variant words are read).
 
 **Spike first.** Before building the converter, an agent connected to both Figma's own MCP
 server and Layr's can do "read this frame → `replaceTree`" with instructions alone. That tells

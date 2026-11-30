@@ -84,6 +84,8 @@ npm run mcp
 | `layr_set_platform` | `POST /api/projects/platform` |
 | `layr_set_orientation` | mutate `setOrientation` |
 | `layr_set_device` | mutate `setDevice` |
+| `layr_import_figma` | `POST /api/import/figma` (needs `FIGMA_TOKEN` in the MCP server env) |
+| `layr_get_import_report` | `GET /api/import/figma/report` |
 | `layr_list_comments` / `layr_add_comment` / `layr_resolve_comment` | `/api/v1/comments` |
 
 ## Suggested agent loop

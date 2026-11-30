@@ -25,6 +25,7 @@ import { useScene } from './scene/useScene'
 import { useHistory } from './scene/useHistory'
 import { ShortcutsPanel } from './ShortcutsPanel'
 import { PropertiesPanel } from './PropertiesPanel'
+import { JourneysPanel } from './JourneysPanel'
 import { EMPTY_SCENE, type Selection } from './scene/types'
 import { syncSelection } from './selectionSync'
 import {
@@ -63,6 +64,14 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
   useEffect(() => {
     localStorage.setItem('layr-props-open', String(propsOpen))
   }, [propsOpen])
+  // Flows: all arrows (⇧F) vs only the selection's; journeys panel; highlighted journey per project.
+  const [showFlows, setShowFlows] = useState(() => localStorage.getItem('layr-show-flows') === 'true')
+  const [journeysOpen, setJourneysOpen] = useState(() => localStorage.getItem('layr-journeys-open') === 'true')
+  const [activeJourneyByProject, setActiveJourneyByProject] = useState<Record<string, string | null>>({})
+  useEffect(() => {
+    localStorage.setItem('layr-show-flows', String(showFlows))
+    localStorage.setItem('layr-journeys-open', String(journeysOpen))
+  }, [showFlows, journeysOpen])
   // Column overlay (⌃G): view-only, remembered per browser.
   const [layoutGrid, setLayoutGrid] = useState(() => localStorage.getItem('layr-layout-grid') === 'true')
   useEffect(() => {
@@ -95,6 +104,17 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   const { controller, releaseController } = useAgentProtocol()
 
+  const activeJourneyId = activeJourneyByProject[activeId] ?? null
+  const activeJourney = scene.journeys?.find((j) => j.id === activeJourneyId) ?? null
+  const setActiveJourney = (id: string | null) => setActiveJourneyByProject((m) => ({ ...m, [activeId]: id }))
+  const focusScreen = (screenId: string) => {
+    const target = scene.screens.find((s) => s.id === screenId)
+    if (!target) return
+    if (!allPages && target.pageId !== scene.activePageId) void mutate({ op: 'setActivePage', pageId: target.pageId })
+    const next = { kind: 'screen' as const, screenId }
+    setSelection(next)
+    syncSelection(next)
+  }
   const selectedTreeScreen =
     selection?.kind === 'element'
       ? scene.screens.find((s) => s.id === selection.screenId && s.nodes?.[selection.elementId])
@@ -148,6 +168,9 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
       } else if (mod && k === 'y') {
         e.preventDefault()
         void runHistoryRef.current('redo')
+      } else if (e.shiftKey && !mod && !e.altKey && k === 'f') {
+        e.preventDefault()
+        setShowFlows((f) => !f)
       } else if (e.ctrlKey && !e.metaKey && !e.altKey && k === 'g') {
         e.preventDefault()
         setLayoutGrid((g) => !g)
@@ -337,12 +360,28 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
         {selectedTreeScreen && selection?.kind === 'element' && (
           <PropertiesPanel
             key={`${selectedTreeScreen.id}/${selection.elementId}`}
+            scene={scene}
+            onFocusScreen={focusScreen}
             screen={selectedTreeScreen}
             nodeId={selection.elementId}
             platform={activePlatform}
             mutate={mutate}
             open={propsOpen}
             onOpenChange={setPropsOpen}
+          />
+        )}
+
+        {journeysOpen && (
+          <JourneysPanel
+            scene={scene}
+            selection={selection}
+            mutate={mutate}
+            activeId={activeJourney?.id ?? null}
+            onActivate={setActiveJourney}
+            onFocusScreen={focusScreen}
+            allPages={allPages}
+            onShowAll={() => setAllPages(true)}
+            onClose={() => setJourneysOpen(false)}
           />
         )}
 
@@ -362,6 +401,8 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
           activePlatform={activePlatform}
           fidelity={fidelity}
           layoutGrid={layoutGrid}
+          showFlows={showFlows}
+          journey={activeJourney}
           allPages={allPages}
           onOpenPage={(pageId) => {
             setAllPages(false)
@@ -433,6 +474,25 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
                 onClick={() => setLayoutGrid((g) => !g)}
               >
                 ▥
+              </button>
+              <button
+                type="button"
+                className={`chrome-btn ${showFlows ? 'is-on' : ''}`}
+                title={`${showFlows ? 'Hide' : 'Show'} all flow arrows (⇧F)`}
+                aria-label="Flow arrows"
+                aria-pressed={showFlows}
+                onClick={() => setShowFlows((f) => !f)}
+              >
+                ⇢
+              </button>
+              <button
+                type="button"
+                className={`chrome-btn chrome-btn-text ${journeysOpen ? 'is-on' : ''}`}
+                title="Journeys"
+                aria-pressed={journeysOpen}
+                onClick={() => setJourneysOpen((o) => !o)}
+              >
+                Journeys{scene.journeys?.length ? ` · ${scene.journeys.length}` : ''}
               </button>
               {historyNote && <span className="chrome-history-note">{historyNote}</span>}
             </div>
