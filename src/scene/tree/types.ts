@@ -170,7 +170,7 @@ export const CATALOG: Record<ComponentName, { group: string; props: string; cont
   Image: { group: 'content', props: "alt (caption for placeholder), src?, aspect: '1:1'|'4:3'|'16:9'|'3:4' or height px, shape: 'rounded'|'circle'|'square'" },
   Avatar: { group: 'content', props: "name (initials), src?, size: 'sm'|'md'|'lg'" },
   Badge: { group: 'content', props: 'text, tone' },
-  Button: { group: 'inputs', props: "label, variant: 'primary'|'secondary'|'tertiary'|'danger' (primary), size: 'sm'|'md'|'lg', icon?, iconPosition: 'start'|'end', disabled" },
+  Button: { group: 'inputs', props: "state?: 'default'|'disabled'|'focused'|'pressed'|'error' (any input; preview a component state), label, variant: 'primary'|'secondary'|'tertiary'|'danger' (primary), size: 'sm'|'md'|'lg', icon?, iconPosition: 'start'|'end', disabled" },
   IconButton: { group: 'inputs', props: "icon, label (a11y), variant: 'primary'|'secondary'|'tertiary' (tertiary)" },
   TextField: { group: 'inputs', props: "label?, placeholder?, value?, kind: 'text'|'email'|'password'|'search'|'multiline', helper?, error?, leadingIcon?, trailingIcon? (password → eye)" },
   Checkbox: { group: 'inputs', props: 'label, checked' },
@@ -231,6 +231,10 @@ const TEXT_ALIGN = ['start', 'center', 'end'] as const
 export const TONES = ['default', 'muted', 'primary', 'danger', 'success', 'warning'] as const
 const SIZES = ['sm', 'md', 'lg'] as const
 const SURFACES = ['default', 'muted', 'primary'] as const
+/** Interaction states a component can be previewed in (`state` prop). */
+export const INTERACTION_STATES = ['default', 'disabled', 'focused', 'pressed', 'error'] as const
+/** Components drawn with their own focused / error look (a field border), not a generic ring. */
+export const FIELD_LIKE: ReadonlySet<string> = new Set(['TextField', 'Select', 'OtpInput'])
 
 export const PROPS: Record<ComponentName, Record<string, PropType>> = {
   Stack: {
@@ -254,20 +258,20 @@ export const PROPS: Record<ComponentName, Record<string, PropType>> = {
   Image: { alt: 'string', src: 'string', aspect: 'aspect', height: 'number', width: 'number', shape: ['rounded', 'circle', 'square'] },
   Avatar: { name: 'string', src: 'string', size: SIZES },
   Badge: { text: 'string', tone: 'tone' },
-  Button: { label: 'string', variant: ['primary', 'secondary', 'tertiary', 'danger'], size: SIZES, icon: 'icon', iconPosition: ['start', 'end'], disabled: 'boolean' },
-  IconButton: { icon: 'icon', label: 'string', variant: ['primary', 'secondary', 'tertiary'] },
-  TextField: { label: 'string', placeholder: 'string', value: 'string', kind: ['text', 'email', 'password', 'search', 'multiline'], helper: 'string', error: 'string', leadingIcon: 'icon', trailingIcon: 'icon' },
-  Checkbox: { label: 'string', checked: 'boolean' },
-  Switch: { label: 'string', checked: 'boolean' },
-  Radio: { label: 'string', checked: 'boolean' },
-  Select: { label: 'string', value: 'string', placeholder: 'string' },
-  Slider: { value: 'percent', label: 'string' },
-  SegmentedControl: { options: 'strings', selected: 'index' },
+  Button: { label: 'string', variant: ['primary', 'secondary', 'tertiary', 'danger'], size: SIZES, icon: 'icon', iconPosition: ['start', 'end'], disabled: 'boolean', state: INTERACTION_STATES },
+  IconButton: { icon: 'icon', label: 'string', variant: ['primary', 'secondary', 'tertiary'], state: INTERACTION_STATES },
+  TextField: { label: 'string', placeholder: 'string', value: 'string', kind: ['text', 'email', 'password', 'search', 'multiline'], helper: 'string', error: 'string', leadingIcon: 'icon', trailingIcon: 'icon', state: INTERACTION_STATES },
+  Checkbox: { label: 'string', checked: 'boolean', state: INTERACTION_STATES },
+  Switch: { label: 'string', checked: 'boolean', state: INTERACTION_STATES },
+  Radio: { label: 'string', checked: 'boolean', state: INTERACTION_STATES },
+  Select: { label: 'string', value: 'string', placeholder: 'string', state: INTERACTION_STATES },
+  Slider: { value: 'percent', label: 'string', state: INTERACTION_STATES },
+  SegmentedControl: { options: 'strings', selected: 'index', state: INTERACTION_STATES },
   TopBar: { title: 'string', leading: 'icon', trailing: 'icons', large: 'boolean' },
   TabBar: { items: 'tabItems', selected: 'index' },
   Tabs: { items: 'strings', selected: 'index' },
-  Link: { text: 'string', align: TEXT_ALIGN },
-  ListItem: { title: 'string', subtitle: 'string', leading: 'icon', trailing: 'string', checked: 'boolean' },
+  Link: { text: 'string', align: TEXT_ALIGN, state: INTERACTION_STATES },
+  ListItem: { title: 'string', subtitle: 'string', leading: 'icon', trailing: 'string', checked: 'boolean', state: INTERACTION_STATES },
   ProgressBar: { value: 'unit', label: 'string' },
   ProgressRing: { value: 'unit', label: 'string', size: SIZES },
   Pagination: { steps: 'number', current: 'number' },
@@ -275,9 +279,9 @@ export const PROPS: Record<ComponentName, Record<string, PropType>> = {
   Dialog: { title: 'string', text: 'string', scrim: 'boolean', gap: 'space', padding: 'padding' },
   Snackbar: { text: 'string', actionLabel: 'string', tone: 'tone' },
   Banner: { text: 'string', title: 'string', tone: 'tone', icon: 'icon', actionLabel: 'string', dismissible: 'boolean' },
-  Chip: { label: 'string', kind: ['assist', 'filter', 'status'], selected: 'boolean', icon: 'icon', tone: 'tone' },
-  FAB: { icon: 'icon', label: 'string', size: SIZES, variant: ['primary', 'surface'] },
-  OtpInput: { length: 'number', value: 'string', label: 'string', error: 'string' },
+  Chip: { label: 'string', kind: ['assist', 'filter', 'status'], selected: 'boolean', icon: 'icon', tone: 'tone', state: INTERACTION_STATES },
+  FAB: { icon: 'icon', label: 'string', size: SIZES, variant: ['primary', 'surface'], state: INTERACTION_STATES },
+  OtpInput: { length: 'number', value: 'string', label: 'string', error: 'string', state: INTERACTION_STATES },
   Rating: { value: 'number', max: 'number', kind: ['stars', 'scale'], label: 'string', size: SIZES },
   Skeleton: { kind: ['text', 'title', 'avatar', 'image', 'button', 'listItem', 'card'], lines: 'number' },
   MapPreview: { height: 'number', pins: 'number', route: 'boolean', label: 'string' },

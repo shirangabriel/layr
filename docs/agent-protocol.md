@@ -186,6 +186,22 @@ Reusable trees built from catalog primitives, stored in `scene.components` and s
 - Lint: `unknown-instance`, `instance-prop`, `slot-misuse`; issues inside an instance are reported on the
   instance node as `Component›node: …`. The catalog lists `projectComponents` (props, variants, slots).
 
+### Screen states
+
+```json
+{ "op": "setScreenState", "screenId": "jobs", "state": { "name": "loading", "description": "First load",
+  "nodes": { "jobs/list": { "hidden": true }, "jobs/skeleton": { "hidden": false } } } }
+{ "op": "removeScreenState", "screenId": "jobs", "name": "loading" }
+```
+
+States live in `screen.states` (`{ name, description?, nodes }`); `name` is lowercase-kebab and not
+`default`. Patches are partial props (`layout` / `style` merge, `null` removes) on existing nodes; they
+can't change `id`, `component` or `children`. Removing a node drops its patches. Lint runs on every state;
+an issue in only some states lists them in `where` (`mobile · loading`).
+
+Inputs also take `state: 'default' | 'disabled' | 'focused' | 'pressed' | 'error'` to preview a
+component state.
+
 Any node may set `style` (tokens only): `background` / `border` / `text` colour roles of the design system
 or custom roles, `radius` (`none`, `chip`, `button`, `field`, `card`, `sheet`, `full`), `elevation` 0–3.
 Raw colours are rejected by lint (`bad-style`). Hi-fi only.
@@ -200,8 +216,8 @@ the call touched, so an agent sees mistakes immediately.
 ## Render
 
 ```http
-GET /api/v1/screens/:screenId/render.png[?scale=1..3][&layout=…]
-GET /api/v1/render.png[?screens=a,b,c | ?journey=<journeyId>][&scale=1..3][&layout=…]
+GET /api/v1/screens/:screenId/render.png[?scale=1..3][&layout=…][&state=…]
+GET /api/v1/render.png[?screens=a,b,c | ?journey=<journeyId>][&scale=1..3][&layout=…][&state=…]
 ```
 
 Returns a PNG of the screen as the canvas draws it (design system, theme font, fidelity), without
@@ -212,6 +228,9 @@ a journey's steps, or with no parameters every screen on the active page).
 `layout` (`mobile`, `mobile:landscape`, `web`, `desktop`; a platform the project targets) renders that
 layout instead of what the canvas shows: the canvas mounts the screens off-screen in that layout, with
 their overrides applied, so it also works for screens on other pages. 400 for an invalid layout.
+
+`state` renders a screen state (`loading`…; every listed screen must have it, 404 otherwise), or `all`
+for each screen's default followed by each of its states. Off-screen too, like `layout`.
 
 Screens are only drawn by the canvas, so the server asks an open canvas tab over the SSE stream
 (`event: render`, `{ requestId, screenIds, scale, layout }`). The tab replies with

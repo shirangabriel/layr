@@ -82,6 +82,28 @@ function parseLayout(raw: string | null, platforms: TargetPlatform[]): RenderLay
   return { platform, orientation }
 }
 
+export type RenderItem = { screenId: string; state: string }
+
+/**
+ * `state=<name>` renders that screen state (every listed screen must have it, or `default`);
+ * `state=all` renders each screen's default and every state, side by side. Null = no state asked.
+ */
+function resolveStates(scene: Scene, screenIds: string[], raw: string | null): RenderItem[] | null {
+  if (!raw) return null
+  const items: RenderItem[] = []
+  for (const id of screenIds) {
+    const states = scene.screens.find((s) => s.id === id)?.states ?? []
+    if (raw === 'all') {
+      items.push({ screenId: id, state: 'default' }, ...states.map((st) => ({ screenId: id, state: st.name })))
+    } else if (raw === 'default' || states.some((st) => st.name === raw)) {
+      items.push({ screenId: id, state: raw })
+    } else {
+      throw httpError(`Screen ${id} has no state "${raw}"${states.length ? ` (states: ${states.map((st) => st.name).join(', ')})` : ''}`, 404)
+    }
+  }
+  return items
+}
+
 /** Handles render routes; returns false when the path isn't one. */
 export function handleRenderRoute(
   req: Connect.IncomingMessage,
@@ -99,6 +121,7 @@ export function handleRenderRoute(
       const params = new URLSearchParams(query)
       const screenIds = resolveScreens(readScene(), pathOnly, params)
       const layout = parseLayout(params.get('layout'), platforms())
+      const items = resolveStates(readScene(), screenIds, params.get('state'))
       const scale = Math.min(3, Math.max(1, Math.round(Number(params.get('scale')) || 2)))
       if (sseClientCount() === 0) {
         sendJson(res, 503, { error: 'Open the Layr canvas in a browser to render' })
@@ -118,7 +141,7 @@ export function handleRenderRoute(
       publishEvent({
         type: 'render',
         at: new Date().toISOString(),
-        data: { requestId, screenIds, scale, layout },
+        data: { requestId, screenIds, scale, layout, items },
       })
     } catch (err) {
       const status = (err as { status?: number }).status ?? 400

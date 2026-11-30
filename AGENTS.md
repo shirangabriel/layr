@@ -24,7 +24,7 @@ Typical control loop (chat-driven — there is no canvas command box):
 1. User selects on the canvas and instructs you in chat.
 2. `POST /api/v1/controller/acquire` with your `agentId` (single controller lease).
 3. Read selection (`GET /api/v1/selection`) / scene; mutate via `POST /api/scene/mutate` with header `X-Layr-Agent-Id`.
-4. After building or changing a screen, render it, look, and refine: `layr_render_screen` / `layr_render_screens` (`GET /api/v1/screens/:id/render.png`). Needs the canvas open in a browser and the screen on the active page; pass `layout` (`web`, `mobile:landscape`…) to check another layout without changing the user's view.
+4. After building or changing a screen, render it, look, and refine: `layr_render_screen` / `layr_render_screens` (`GET /api/v1/screens/:id/render.png`). Needs the canvas open in a browser and the screen on the active page; pass `layout` (`web`, `mobile:landscape`…) to check another layout and `state` (`loading`, `all`) for screen states, without changing the user's view.
 5. Heartbeat every ~30s while working; `POST /api/v1/controller/release` when idle.
 
 The optional command queue (`/api/v1/commands`) is for adapters only — do not wait on it for normal chat work.
@@ -224,6 +224,18 @@ Colours are roles of the design system (`primaryContainer`, `secondaryContainer`
 It is hi-fi only (wireframes stay neutral) and can be overridden per layout. Prefer a component prop
 (`surface`, `tone`, `variant`) when one exists.
 
+## States (no duplicate screens)
+
+- **Screen states**: `setScreenState { screenId, state: { name, description?, nodes: { <nodeId>: props } } }`
+  patches the tree for `loading`, `empty`, `error`, `submitting`… Nodes that only exist in a state live
+  in the tree with `hidden: true` and the state sets `hidden: false`. Remove with `removeScreenState`.
+  The canvas shows a state switcher under the screen and a side-by-side view; render one with
+  `layr_render_screen { state: "loading" }` or all of them with `state: "all"`. Lint checks every state.
+- **Component states**: inputs take `state: 'default' | 'disabled' | 'focused' | 'pressed' | 'error'`
+  to preview an interaction state (in a screen state, a variant patch or directly).
+
+Design the states of every data-driven screen (at least loading, empty and error) before calling it done.
+
 ## Project components
 
 Build repeated UI once as a **project component** (`JobCard`, `StatusChip`, `OtpInput`), then place
@@ -265,6 +277,7 @@ Spacing comes from the `gap` / `padding` tokens, so it's on the 8pt rhythm by co
 - `addJourney` / `updateJourney` / `removeJourney` (node tap actions go through `updateNode`)
 - `replaceTree` / `addNode` / `updateNode` / `moveNode` / `removeNode` (layout tree)
 - `defineComponent` / `updateComponent` / `removeComponent` / `detachInstance` (project components)
+- `setScreenState` / `removeScreenState` (screen states)
 - `replaceScene`
 
 `removePage` deletes that page’s screens and refuses to remove the last page.

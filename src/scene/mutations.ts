@@ -16,6 +16,7 @@ import { DEVICE_PRESETS, getDevice, targetPlatformOf } from './devices.ts'
 import { addNode, moveNode, removeNode, replaceTree, updateNode, validateTree } from './tree/ops.ts'
 import type { NodeMap, TreeNode } from './tree/types.ts'
 import { detachInstance, validateComponentDef, type ComponentDef } from './tree/components.ts'
+import { validateScreenState, type ScreenState } from './tree/states.ts'
 import { DEFAULT_PAGE_ID } from './types.ts'
 
 /** Which element list to mutate. Defaults to portrait `elements`. */
@@ -90,6 +91,9 @@ export type SceneMutation =
   | { op: 'updateComponent'; name: string; props: Partial<Omit<ComponentDef, 'root' | 'nodes'>> & { root?: string | TreeNode; nodes?: NodeMap | TreeNode[] } }
   | { op: 'removeComponent'; name: string; detach?: boolean }
   | { op: 'detachInstance'; screenId: string; nodeId: string }
+  // —— Screen states (loading / empty / error… as patches over one tree) ——
+  | { op: 'setScreenState'; screenId: string; state: ScreenState }
+  | { op: 'removeScreenState'; screenId: string; name: string }
 
 function fail(msg: string): never {
   throw new Error(msg)
@@ -232,6 +236,16 @@ function uniquePageId(scene: Scene, preferred?: string): string {
     id = `page-${n}`
   }
   return id
+}
+
+/** Drop state patches for nodes the tree no longer has (and states left empty). */
+function pruneStates(s: MobileScreen): MobileScreen {
+  if (!s.states?.length) return s
+  const states = s.states
+    .map((st) => ({ ...st, nodes: Object.fromEntries(Object.entries(st.nodes).filter(([id]) => s.nodes?.[id])) }))
+    .filter((st) => Object.keys(st.nodes).length)
+  const { states: _old, ...rest } = s
+  return states.length ? { ...rest, states } : rest
 }
 
 /** A component definition with its tree flattened (inline children allowed, as in replaceTree). */
@@ -422,7 +436,7 @@ export function applyMutation(
     }
 
     case 'replaceTree':
-      return onScreen(base, mutation.screenId, (s) => replaceTree(s, mutation.root, mutation.nodes))
+      return onScreen(base, mutation.screenId, (s) => pruneStates(replaceTree(s, mutation.root, mutation.nodes)))
     case 'addNode':
       return onScreen(base, mutation.screenId, (s) =>
         addNode(s, mutation.parentId, mutation.node, mutation.index),
@@ -434,7 +448,7 @@ export function applyMutation(
         moveNode(s, mutation.nodeId, mutation.parentId, mutation.index),
       )
     case 'removeNode':
-      return onScreen(base, mutation.screenId, (s) => removeNode(s, mutation.nodeId))
+      return onScreen(base, mutation.screenId, (s) => pruneStates(removeNode(s, mutation.nodeId)))
 
     case 'defineComponent': {
       const list = base.components ?? []
@@ -481,6 +495,23 @@ export function applyMutation(
       }
       return { ...next, components: (next.components ?? []).filter((c) => c.name !== mutation.name) }
     }
+    case 'setScreenState':
+      return onScreen(base, mutation.screenId, (s) => {
+        if (!s.root || !s.nodes) throw new Error(`Screen ${s.id} has no layout tree (use replaceTree first)`)
+        validateScreenState(s.id, s.nodes, mutation.state)
+        const { name, description, nodes } = mutation.state
+        const state: ScreenState = { name, ...(description ? { description } : {}), nodes }
+        const list = s.states ?? []
+        const i = list.findIndex((x) => x.name === name)
+        return { ...s, states: i < 0 ? [...list, state] : list.map((x, j) => (j === i ? state : x)) }
+      })
+    case 'removeScreenState':
+      return onScreen(base, mutation.screenId, (s) => {
+        if (!s.states?.some((x) => x.name === mutation.name)) throw new Error(`State not found on ${s.id}: ${mutation.name}`)
+        const states = s.states.filter((x) => x.name !== mutation.name)
+        const { states: _old, ...rest } = s
+        return states.length ? { ...rest, states } : rest
+      })
     case 'detachInstance':
       return onScreen(base, mutation.screenId, (s) => {
         if (!s.root || !s.nodes) throw new Error(`Screen ${s.id} has no layout tree`)

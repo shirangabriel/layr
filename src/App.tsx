@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Canvas } from './canvas/Canvas'
 import { useAgentProtocol } from './agent-protocol/useAgentProtocol'
 import { answerRender } from './canvas/captureScreens'
-import { RenderStage } from './canvas/RenderStage'
+import { RenderStage, needsStage } from './canvas/RenderStage'
 import type { RenderRequest } from './agent-protocol/useAgentProtocol'
 import { ControllerChip } from './ControllerChip'
 import { DesignSystemBar } from './DesignSystemBar'
@@ -149,12 +149,10 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
       window.removeEventListener('drop', onDrop)
     }
   }, [])
-  // Renders of another layout (web, mobile:landscape…) go through the off-screen stage, one at a time.
-  type StageJob = RenderRequest & { layout: NonNullable<RenderRequest['layout']> }
-  const [stageJobs, setStageJobs] = useState<StageJob[]>([])
+  // Renders of another layout (web, mobile:landscape…) or a screen state go through the off-screen stage, one at a time.
+  const [stageJobs, setStageJobs] = useState<RenderRequest[]>([])
   const { controller, releaseController } = useAgentProtocol((req) => {
-    const layout = req.layout
-    if (layout) setStageJobs((jobs) => [...jobs, { ...req, layout }])
+    if (needsStage(req)) setStageJobs((jobs) => [...jobs, req])
     else void answerRender(scene, req)
   })
 
@@ -466,6 +464,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
             job={stageJobs[0]}
             scene={scene}
             platforms={platforms}
+            activePlatform={activePlatform}
             fidelity={fidelity}
             onDone={() => setStageJobs((jobs) => jobs.slice(1))}
           />

@@ -11,6 +11,7 @@ import { ICON_NAMES } from '../../icons/glyphs.ts'
 import type { Journey, MobileScreen, Scene } from '../types.ts'
 import { resolveNode } from './ops.ts'
 import { COLOR_KEYS } from '../../design-system/custom-tokens.ts'
+import { applyScreenState } from './states.ts'
 import { DEFAULT_SLOT, expandInstances, slotsOf, type ComponentDef } from './components.ts'
 import {
   CONTAINERS,
@@ -382,17 +383,22 @@ export function lintScreen(screen: MobileScreen, platforms: TargetPlatform[], sc
   }
   const { root, nodes } = screen
   const variants = variantsFor(platforms.length ? platforms : ['mobile'])
+  // Each layout variant, in the default state and every screen state.
+  const states = [{ name: 'default', nodes }, ...(screen.states ?? []).map((st) => ({ name: st.name, nodes: applyScreenState(nodes, st) }))]
   const merged = new Map<string, LintIssue & { seen: string[] }>()
-  for (const v of variants) {
-    for (const issue of lintVariant(screen.id, root, nodes, v, ctx)) {
-      const key = `${issue.rule}|${issue.nodeId}|${issue.message}`
-      const prev = merged.get(key)
-      if (prev) prev.seen.push(v.key)
-      else merged.set(key, { ...issue, seen: [v.key] })
+  for (const st of states) {
+    for (const v of variants) {
+      const where = st.name === 'default' ? v.key : `${v.key} · ${st.name}`
+      for (const issue of lintVariant(screen.id, root, st.nodes, v, ctx)) {
+        const key = `${issue.rule}|${issue.nodeId}|${issue.message}`
+        const prev = merged.get(key)
+        if (prev) prev.seen.push(where)
+        else merged.set(key, { ...issue, seen: [where] })
+      }
     }
   }
   const variantIssues = [...merged.values()].map(({ seen, ...issue }) =>
-    seen.length === variants.length ? issue : { ...issue, where: seen },
+    seen.length === variants.length * states.length ? issue : { ...issue, where: seen },
   )
   return [...lintStatic(screen.id, nodes, screenIds, ctx), ...variantIssues]
 }

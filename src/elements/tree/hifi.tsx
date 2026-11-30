@@ -238,7 +238,10 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
       const error = str(p.error)
       const trailing = str(p.trailingIcon) || (kind === 'password' ? 'eye' : '')
       const leading = str(p.leadingIcon) || (kind === 'search' ? 'search' : '')
-      const border = error ? t.color.error : t.color.outline
+      const focused = p.state === 'focused'
+      const bad = Boolean(error) || p.state === 'error'
+      const border = bad ? t.color.error : focused ? t.color.primary : t.color.outline
+      const bw = focused || bad ? 2 : t.field.borderWidth
       const value = str(p.value)
       const shown = value ? (kind === 'password' ? '•'.repeat(Math.min(value.length, 12)) : value) : str(p.placeholder)
       return frame(
@@ -253,8 +256,8 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
               padding: kind === 'multiline' ? '12px 14px' : '0 14px',
               borderRadius: kind === 'search' && !ctx.wire ? 999 : t.radius.field,
               background: t.color.fieldBackground,
-              border: t.field.borderWidth > 0 ? `${t.field.borderWidth}px solid ${border}` : undefined,
-              boxShadow: t.field.borderWidth === 0 ? `inset 0 -1px 0 ${border}` : undefined,
+              border: t.field.borderWidth > 0 ? `${bw}px solid ${border}` : undefined,
+              boxShadow: t.field.borderWidth === 0 ? `inset 0 -${focused || bad ? 2 : 1}px 0 ${border}` : undefined,
             }}
           >
             {leading && <IconGlyph name={leading} size={18} color={t.color.placeholder} />}
@@ -297,7 +300,11 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
       return frame(
         <>
           {p.label ? <span style={{ ...textStyle('label', ctx), color: t.color.onSurface }}>{str(p.label)}</span> : null}
-          <div style={{ height: t.field.height, display: 'flex', alignItems: 'center', padding: '0 14px', gap: 8, borderRadius: t.radius.field, background: t.color.fieldBackground, border: t.field.borderWidth > 0 ? `${t.field.borderWidth}px solid ${t.color.outline}` : undefined, boxShadow: t.field.borderWidth === 0 ? `inset 0 -1px 0 ${t.color.outline}` : undefined }}>
+          <div style={{ height: t.field.height, display: 'flex', alignItems: 'center', padding: '0 14px', gap: 8, borderRadius: t.radius.field, background: t.color.fieldBackground, ...(() => {
+            const c = p.state === 'error' ? t.color.error : p.state === 'focused' ? t.color.primary : t.color.outline
+            const w = p.state === 'error' || p.state === 'focused' ? 2 : 1
+            return t.field.borderWidth > 0 ? { border: `${p.state === 'error' || p.state === 'focused' ? 2 : t.field.borderWidth}px solid ${c}` } : { boxShadow: `inset 0 -${w}px 0 ${c}` }
+          })() }}>
             <span style={{ flex: 1, fontFamily: ctx.font, fontSize: t.typography.fieldFontSize, color: p.value ? t.color.onSurface : t.color.placeholder }}>{str(p.value) || str(p.placeholder, 'Select')}</span>
             <IconGlyph name="chevron-down" size={18} color={t.color.placeholder} />
           </div>

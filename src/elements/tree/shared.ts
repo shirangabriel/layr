@@ -105,6 +105,20 @@ export function nodeStyle(style: unknown, ctx: Ctx): CSSProperties {
   return out
 }
 
+/** Generic look for a component's `state` prop (fields draw focus / error themselves). */
+export function interactionStyle(n: { component: string; state?: unknown }, ctx: Ctx, fieldLike: boolean): CSSProperties {
+  const st = n.state
+  if (st === 'disabled') return { opacity: 0.38 }
+  if (st === 'pressed') {
+    return { boxShadow: `inset 0 0 0 999px ${ctx.sketch ? 'rgba(43,42,39,0.08)' : `color-mix(in srgb, ${ctx.t.color.onSurface} 12%, transparent)`}` }
+  }
+  if ((st === 'focused' || st === 'error') && !fieldLike) {
+    const c = st === 'error' ? ctx.t.color.error : ctx.t.color.primary
+    return { outline: `2px ${ctx.sketch ? 'dashed' : 'solid'} ${ctx.sketch ? '#2B2A27' : c}`, outlineOffset: 2 }
+  }
+  return {}
+}
+
 export const TEXT_ROLE: Record<TextRole, { size: number; weight: number; lh: number }> = {
   display: { size: 34, weight: 700, lh: 1.15 },
   title: { size: 28, weight: 700, lh: 1.2 },

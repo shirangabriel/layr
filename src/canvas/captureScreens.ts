@@ -13,6 +13,8 @@ const CHROME = [
   'inspect-overlay',
   'layout-grid-overlay',
   'tree-overflow',
+  'screen-states-bar',
+  'screen-states-strip',
 ]
 
 const keep = (node: HTMLElement) =>
@@ -43,11 +45,15 @@ export async function captureScreens(
     const reason = missingReason(scene, id, root)
     if (reason) throw new Error(reason)
   }
+  return captureElements(screenIds.map((id) => screenEl(root, id)!), scale)
+}
+
+/** PNG of screen elements side by side (in order), without editor chrome. */
+export async function captureElements(els: HTMLElement[], scale: number): Promise<Blob> {
   await document.fonts.ready
 
   const shots: HTMLCanvasElement[] = []
-  for (const id of screenIds) {
-    const el = screenEl(root, id)!
+  for (const el of els) {
     // Hides node selection outlines while the clone reads computed styles.
     el.classList.add('is-rendering')
     try {
@@ -82,14 +88,15 @@ export async function captureScreens(
   )
 }
 
+/** Capture and post the reply to a render request (`els`: already-mounted elements, e.g. the render stage). */
 export async function answerRender(
   scene: Scene,
   req: { requestId: string; screenIds: string[]; scale: number },
-  root: ParentNode = document,
+  els?: HTMLElement[],
 ) {
   const url = `/api/v1/render/${encodeURIComponent(req.requestId)}`
   try {
-    const png = await captureScreens(scene, req.screenIds, req.scale, root)
+    const png = els ? await captureElements(els, req.scale) : await captureScreens(scene, req.screenIds, req.scale)
     await fetch(url, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: png })
   } catch (err) {
     await fetch(url, {

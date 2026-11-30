@@ -353,6 +353,10 @@ function createServer(): McpServer {
     .string()
     .optional()
     .describe('Render this layout instead of what the canvas shows: "mobile", "mobile:landscape", "web", "desktop" (must be a platform the project targets). The user\'s view is not changed.')
+  const stateSchema = z
+    .string()
+    .optional()
+    .describe('Screen state to render ("loading", "empty"…), or "all" for the default and every state side by side')
   const renderResult = async (qs: string) => {
     try {
       const png = await layrFetchBuffer(config, `/api/v1/render.png?${qs}`)
@@ -373,11 +377,13 @@ function createServer(): McpServer {
         screenId: z.string(),
         scale: scaleSchema,
         layout: layoutSchema,
+        state: stateSchema,
       },
     },
-    ({ screenId, scale, layout }) => {
+    ({ screenId, scale, layout, state }) => {
       const q = new URLSearchParams({ screens: screenId, scale: String(scale ?? 1) })
       if (layout) q.set('layout', layout)
+      if (state) q.set('state', state)
       return renderResult(q.toString())
     },
   )
@@ -392,11 +398,13 @@ function createServer(): McpServer {
         journeyId: z.string().optional(),
         scale: scaleSchema,
         layout: layoutSchema,
+        state: stateSchema,
       },
     },
-    ({ screenIds, journeyId, scale, layout }) => {
+    ({ screenIds, journeyId, scale, layout, state }) => {
       const q = new URLSearchParams({ scale: String(scale ?? 1) })
       if (layout) q.set('layout', layout)
+      if (state) q.set('state', state)
       if (journeyId) q.set('journey', journeyId)
       else if (screenIds?.length) q.set('screens', screenIds.join(','))
       return renderResult(q.toString())
@@ -568,7 +576,7 @@ function createServer(): McpServer {
     'layr_mutate_scene',
     {
       description:
-        'Apply scene mutation(s) to the active project. Requires controller when a lease is held. Screen content (preferred, scene v2 layout tree): replaceTree {screenId, root (node with inline children)}, addNode {screenId, parentId, node, index?}, updateNode {screenId, nodeId, props}, moveNode {screenId, nodeId, parentId, index?}, removeNode {screenId, nodeId}. Frames: setOrientation {screenId, orientation}, setDevice {deviceId, screenId?}. Flows: node tap actions via updateNode {action: {type:"navigate", to: screenId} | {type:"back"} | null}; journeys via addJourney {journey:{name, steps:[screenIds]}}, updateJourney {journeyId, props}, removeJourney {journeyId}. Project components (reusable, with props/variants/slots; see projectComponents + componentsHowTo in the catalog): defineComponent {component:{name, props?, variants?, root}}, updateComponent {name, props} (every instance updates), removeComponent {name, detach?}, detachInstance {screenId, nodeId}; place one with an Instance node {component:"Instance", of, props, variant}. Screens/pages: addScreen, updateScreen, removeScreen, addPage, updatePage, removePage, reorderPages, setActivePage, replaceScene. Legacy absolute elements: addElement, updateElement, removeElement. Canvas shows activePageId only; get_scene returns all pages. The response includes `lint` for the screens touched.',
+        'Apply scene mutation(s) to the active project. Requires controller when a lease is held. Screen content (preferred, scene v2 layout tree): replaceTree {screenId, root (node with inline children)}, addNode {screenId, parentId, node, index?}, updateNode {screenId, nodeId, props}, moveNode {screenId, nodeId, parentId, index?}, removeNode {screenId, nodeId}. Frames: setOrientation {screenId, orientation}, setDevice {deviceId, screenId?}. Flows: node tap actions via updateNode {action: {type:"navigate", to: screenId} | {type:"back"} | null}; journeys via addJourney {journey:{name, steps:[screenIds]}}, updateJourney {journeyId, props}, removeJourney {journeyId}. Screen states (no duplicate screens): setScreenState {screenId, state:{name, description?, nodes:{<nodeId>: props}}}, removeScreenState {screenId, name}. Project components (reusable, with props/variants/slots; see projectComponents + componentsHowTo in the catalog): defineComponent {component:{name, props?, variants?, root}}, updateComponent {name, props} (every instance updates), removeComponent {name, detach?}, detachInstance {screenId, nodeId}; place one with an Instance node {component:"Instance", of, props, variant}. Screens/pages: addScreen, updateScreen, removeScreen, addPage, updatePage, removePage, reorderPages, setActivePage, replaceScene. Legacy absolute elements: addElement, updateElement, removeElement. Canvas shows activePageId only; get_scene returns all pages. The response includes `lint` for the screens touched.',
       inputSchema: {
         mutations: z
           .any()

@@ -7,6 +7,8 @@ export type RenderRequest = {
   scale: number
   /** Render this layout instead of what the canvas shows (off-screen; the user's view is untouched). */
   layout?: { platform: 'mobile' | 'web' | 'desktop'; orientation: 'portrait' | 'landscape' } | null
+  /** Screen states to draw, in order (`state=` on the render route); null = as the canvas shows them. */
+  items?: { screenId: string; state: string }[] | null
 }
 
 export function useAgentProtocol(onRender?: (req: RenderRequest) => void) {

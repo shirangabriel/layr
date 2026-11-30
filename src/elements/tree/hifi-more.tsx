@@ -167,12 +167,13 @@ export function renderHifiMore(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids):
       const len = Math.max(4, Math.min(8, Math.round(num(p.length, 6))))
       const value = str(p.value).slice(0, len)
       const error = str(p.error)
+      const bad = Boolean(error) || p.state === 'error'
       return frame(
         <>
           {p.label ? <span style={textStyle('label', ctx)}>{str(p.label)}</span> : null}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
             {Array.from({ length: len }, (_, i) => {
-              const focus = !error && i === value.length
+              const focus = !bad && i === value.length && p.state !== 'disabled'
               return (
                 <span
                   key={i}
@@ -185,7 +186,7 @@ export function renderHifiMore(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids):
                     justifyContent: 'center',
                     borderRadius: t.radius.field || 8,
                     background: t.color.fieldBackground,
-                    border: `${focus ? 2 : 1}px solid ${error ? t.color.error : focus ? t.color.primary : t.color.outline}`,
+                    border: `${focus || bad ? 2 : 1}px solid ${bad ? t.color.error : focus ? t.color.primary : t.color.outline}`,
                     ...textStyle('title', ctx),
                   }}
                 >
