@@ -47,8 +47,9 @@ export async function captureScreens(
       await toCanvas(el, {
         pixelRatio: scale,
         filter: keep,
-        // Position and selection outline are canvas concerns; drop them for the capture.
-        style: { left: '0', top: '0', transform: 'none', outline: 'none', boxShadow: 'none' },
+        // Canvas placement and selection outline aren't part of the screen. Static ignores
+        // every inset (the cloned computed style also carries logical inset-* longhands).
+        style: { position: 'static', transform: 'none', outline: 'none', boxShadow: 'none' },
       }),
     )
   }
