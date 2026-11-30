@@ -69,14 +69,11 @@ Switch / manage pages via mutate: `setActivePage`, `addPage`, `updatePage`, `rem
 
 Projects can target `mobile` | `web` | `desktop` (multi-select at create). One **logical screen** has a `layouts` entry per selected platform. The UI/agent edits the **active** platform (`project.activePlatform`; also `X-Active-Platform` on `GET /api/scene`).
 
-| Action | Behavior |
-| --- | --- |
-| Add/remove screen or element | Fans out to all project platforms (same element `id`s) |
-| Layout props (`x`, `y`, `width`, `height`, `size`, …) | Active platform only |
-| Content props (text, label, colors, icon `name`, …) | Syncs across platforms |
-| Switch platform | `POST /api/projects/platform` with `{ "activePlatform": "web" }` |
+Screens and their layout tree are shared by every platform; adding or removing a screen fans out to
+all of them. Differences per platform or orientation go in node `overrides` (see the layout tree
+section). Switch the canvas with `POST /api/projects/platform` `{ "activePlatform": "web" }`.
 
-Do **not** stretch a mobile column edge-to-edge onto web/desktop — redesign (centered ≤400px column, or split brand/form). Mutations may include `"platform"` / `"platforms"`; the server defaults to the project’s active set.
+Do **not** stretch a mobile column edge-to-edge onto web/desktop — redesign (centered ≤400px column, or split brand/form).
 
 Default devices: mobile `iphone-14`, web `web-1440`, desktop `desktop-1280` (`src/scene/devices.ts`).
 
@@ -103,10 +100,8 @@ When **adding a mobile screen** (active platform mobile):
 1. `"statusBar": true`
 2. `"homeIndicator": true` (auto-hidden on home-button devices like iPhone SE)
 3. `"deviceId"` (default `iphone-14`)
-4. First content `y >= 58` (status bar `54px`)
-5. Primary CTA: `y + height <= height - 34`
-6. Author both `elements` (portrait) and `landscapeElements` (landscape) on the mobile layout
-7. Same element `id`s across orientations and platforms for the same control
+
+The layout tree fills the area between the two, so safe areas are automatic.
 
 Web/desktop artboards: no status bar / home indicator.
 
@@ -126,7 +121,7 @@ Never stretch a portrait stack edge-to-edge in landscape. Redesign:
 | Dashboards | Vertical sections | 2-column / side nav + content |
 | Lists | Full-width rows | Readable width; avoid lines > ~600px |
 
-Side margins ≥ 24–40px; column gaps ≥ 24px. Mutations accept `"slot": "elements" | "landscapeElements"`.
+Do the redesign with node `overrides` keyed `mobile:landscape` (see below), not a second tree.
 
 ## Screen content: layout tree (preferred)
 
@@ -161,8 +156,6 @@ Full design: [docs/architecture-v2.md](docs/architecture-v2.md). Catalog: `src/s
     { "id": "welcome/cta", "component": "Button", "label": "Get started" }
   ] } }
 ```
-
-The sections below on absolute `elements`, spacing math and landscape element lists apply to **legacy** screens only.
 
 ## Flows and journeys
 
@@ -212,32 +205,18 @@ tap actions, dominant primary color + font → project theme. Exact colors and f
 3. Fix lint errors and warnings, add landscape / web overrides if the project targets them, and
    add a journey for the main flow.
 
-## Icons / glyphs
+## Icons
 
-Use `src/icons/glyphs.ts` (`ICON_NAMES`). Prefer glyphs over emoji for UI chrome.
+Use glyph names from the catalog (`ICON_NAMES` in `src/icons/glyphs.ts`); prefer them over emoji.
+`{ "id": "signin/eye", "component": "Icon", "name": "eye", "size": "md", "tone": "muted" }`, or the
+`icon` / `leadingIcon` / `trailingIcon` props of `IconButton`, `TextField`, `ListItem`… Don't invent
+names (lint flags unknown ones); extend `glyphs.ts` if one is missing.
 
-```json
-{
-  "id": "s1-eye",
-  "type": "icon",
-  "name": "eye",
-  "x": 340,
-  "y": 320,
-  "size": 22,
-  "color": "#8E8E93"
-}
-```
+## Spacing
 
-Do not invent icon names — extend `glyphs.ts` if needed.
-
-## Spacing (mandatory)
-
-Full checklist: [docs/spacing.md](docs/spacing.md). Summary:
-
-- **8pt rhythm only** for layout gaps and element `y` deltas
-- Side inset **24** L=R; never asymmetric (e.g. 24/26)
-- Label → field **8**; title → subtitle **8**
-- CTA above home-indicator safe bottom (**34**)
+Spacing comes from the `gap` / `padding` tokens, so it's on the 8pt rhythm by construction:
+`lg` (24) for screen padding, `sm` (8) between a label and its field or a title and its subtitle,
+`md`–`lg` between groups. Keep padding even on both sides.
 
 ## Visual craft
 
@@ -248,14 +227,18 @@ Full checklist: [docs/spacing.md](docs/spacing.md). Summary:
 ## Mutation ops (`POST /api/scene/mutate`)
 
 - `addScreen` / `updateScreen` / `removeScreen` (`addScreen` uses `screen.pageId` or `activePageId`)
-- `addElement` / `updateElement` / `removeElement` (optional `slot`, optional `platform`)
 - `addPage` / `updatePage` / `removePage` / `reorderPages` / `setActivePage`
 - `setOrientation` `{ screenId, orientation }` / `setDevice` `{ deviceId, screenId? }`
 - `addJourney` / `updateJourney` / `removeJourney` (node tap actions go through `updateNode`)
 - `replaceTree` / `addNode` / `updateNode` / `moveNode` / `removeNode` (layout tree)
 - `replaceScene`
 
-Element add/remove fans out across project platforms. Layout updates stay on the active (or specified) `platform`; content updates sync. Orientation still uses `"slot": "elements" | "landscapeElements"` (mobile). `removePage` deletes that page’s screens and refuses to remove the last page.
+`removePage` deletes that page’s screens and refuses to remove the last page.
+
+Older screens without a tree use absolute `elements` (`addElement` / `updateElement` /
+`removeElement`, with `slot: "elements" | "landscapeElements"`). Don't create new ones; when asked to
+edit one, prefer rebuilding it with `replaceTree`. Coordinates and spacing math for those:
+[docs/spacing.md](docs/spacing.md).
 
 Send `X-Layr-Agent-Id: <your agentId>` when a controller lease is active.
 

@@ -2810,3 +2810,58 @@ body.is-dragging-node * {
   font-size: 13px;
   cursor: pointer;
 }
+
+/* One-time "What's new" card */
+.whats-new {
+  position: absolute;
+  z-index: 55;
+  right: 16px;
+  bottom: 84px;
+  width: min(340px, calc(100% - 32px));
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--chrome-border);
+  background: var(--chrome-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
+  color: var(--chrome-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.whats-new-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.whats-new-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.whats-new ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.whats-new-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--selection);
+  cursor: pointer;
+}
+
+.whats-new-link:hover {
+  text-decoration: underline;
+}

@@ -25,6 +25,7 @@ import { defaultDeviceId } from './scene/devices'
 import { useScene } from './scene/useScene'
 import { useHistory } from './scene/useHistory'
 import { ShortcutsPanel } from './ShortcutsPanel'
+import { WhatsNew } from './WhatsNew'
 import { PropertiesPanel } from './PropertiesPanel'
 import { JourneysPanel } from './JourneysPanel'
 import { EMPTY_SCENE, type Selection } from './scene/types'
@@ -366,6 +367,11 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
       {fileOver && !importOpen && <div className="app-drop-hint">Drop a Figma export to import it</div>}
 
       <div className="app-main">
+        <WhatsNew
+          onShowFlows={() => setShowFlows(true)}
+          onOpenJourneys={() => setJourneysOpen(true)}
+          onImportFigma={() => setImportOpen(true)}
+        />
         {!sidebarOpen && (
           <button
             type="button"
