@@ -216,8 +216,8 @@ the call touched, so an agent sees mistakes immediately.
 ## Render
 
 ```http
-GET /api/v1/screens/:screenId/render.png[?scale=1..3][&layout=…][&state=…]
-GET /api/v1/render.png[?screens=a,b,c | ?journey=<journeyId>][&scale=1..3][&layout=…][&state=…]
+GET /api/v1/screens/:screenId/render.png[?scale=1..3][&layout=…][&state=…][&fullLength=1]
+GET /api/v1/render.png[?screens=a,b,c | ?journey=<journeyId>][&scale=1..3][&layout=…][&state=…][&fullLength=1]
 ```
 
 Returns a PNG of the screen as the canvas draws it (design system, theme font, fidelity), without
@@ -232,8 +232,12 @@ their overrides applied, so it also works for screens on other pages. 400 for an
 `state` renders a screen state (`loading`…; every listed screen must have it, 404 otherwise), or `all`
 for each screen's default followed by each of its states. Off-screen too, like `layout`.
 
+`fullLength=1` draws each screen at its full content height instead of cutting it off at the device
+height: scroll regions (`Stack.scroll`) expand, and the top and bottom bars stay at the top and bottom of
+the taller frame. Without it a render is always device height, whatever the canvas shows.
+
 Screens are only drawn by the canvas, so the server asks an open canvas tab over the SSE stream
-(`event: render`, `{ requestId, screenIds, scale, layout }`). The tab replies with
+(`event: render`, `{ requestId, screenIds, scale, layout, items, fullLength }`). The tab replies with
 `POST /api/v1/render/:requestId` (raw `image/png`, or `{ error }`); the first reply wins.
 It never changes the user's page, platform, zoom or selection.
 
@@ -263,7 +267,7 @@ sets them on the selected Image / Avatar / PhotoTile, or Icon for an SVG).
 ## Export
 
 ```http
-GET /api/v1/export/review.html[?journey=<id> | ?pageId=<id> | ?screens=a,b][&state=…][&scale=1..3]
+GET /api/v1/export/review.html[?journey=<id> | ?pageId=<id> | ?screens=a,b][&state=…][&scale=1..3][&fullLength=1]
 GET /api/v1/export/tokens?format=css|compose[&package=com.example.ui.theme][&prefix=layr][&raw=1]
 ```
 

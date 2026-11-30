@@ -11,9 +11,12 @@ interface Props {
   /** "All" view: every page as a section on one canvas. */
   allActive?: boolean
   onShowAll?: () => void
+  /** All view drawn flat (no section panels); toggled from the All tab. */
+  allFlat?: boolean
+  onToggleFlat?: () => void
 }
 
-export function PagesBar({ scene, mutate, onActivePageChange, allActive = false, onShowAll }: Props) {
+export function PagesBar({ scene, mutate, onActivePageChange, allActive = false, onShowAll, allFlat = false, onToggleFlat }: Props) {
   const pages = scene.pages ?? []
   const activePageId = scene.activePageId
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -130,6 +133,17 @@ export function PagesBar({ scene, mutate, onActivePageChange, allActive = false,
             >
               All
             </button>
+            {allActive && onToggleFlat && (
+              <button
+                type="button"
+                className={`pages-tab-flat ${allFlat ? 'is-on' : ''}`}
+                title={allFlat ? 'Group screens by page' : 'Show every screen without page sections'}
+                aria-pressed={allFlat}
+                onClick={onToggleFlat}
+              >
+                {allFlat ? 'Flat' : 'Sections'}
+              </button>
+            )}
           </div>
         )}
         {pages.map((page) => {

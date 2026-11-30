@@ -78,9 +78,9 @@ npm run mcp
 | `layr_mutate_scene` | `POST /api/scene/mutate` (response includes `lint` for touched screens) |
 | `layr_get_catalog` | `GET /api/v1/catalog` |
 | `layr_lint` | `GET /api/v1/lint` |
-| `layr_render_screen` / `layr_render_screens` | `GET /api/v1/screens/:id/render.png`, `GET /api/v1/render.png`: PNG image content; `screenIds` or `journeyId` for several, `scale` 1-3 (default 1), `layout` (`web`, `mobile:landscape`…) for another layout, `state` (`loading`, `all`) for screen states |
+| `layr_render_screen` / `layr_render_screens` | `GET /api/v1/screens/:id/render.png`, `GET /api/v1/render.png`: PNG image content; `screenIds` or `journeyId` for several, `scale` 1-3 (default 1), `layout` (`web`, `mobile:landscape`…) for another layout, `state` (`loading`, `all`) for screen states, `fullLength` for the whole height of scrolling screens |
 | `layr_upload_asset` / `layr_list_assets` | `POST /api/v1/assets?name=` (reads a local file), `GET /api/v1/assets` |
-| `layr_export_review` | `GET /api/v1/export/review.html`: writes `outFile` (journeyId, pageId or screenIds; state; scale) |
+| `layr_export_review` | `GET /api/v1/export/review.html`: writes `outFile` (journeyId, pageId or screenIds; state; fullLength; scale) |
 | `layr_export_tokens` | `GET /api/v1/export/tokens`: `format` css or compose, `package`, `outDir` to write the files |
 | `layr_get_project` | active project from `GET /api/projects` |
 | `layr_set_fidelity` | `POST /api/projects/fidelity` |

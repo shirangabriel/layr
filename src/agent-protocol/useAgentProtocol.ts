@@ -9,6 +9,8 @@ export type RenderRequest = {
   layout?: { platform: 'mobile' | 'web' | 'desktop'; orientation: 'portrait' | 'landscape' } | null
   /** Screen states to draw, in order (`state=` on the render route); null = as the canvas shows them. */
   items?: { screenId: string; state: string }[] | null
+  /** Draw each screen at its full content height instead of the device height. */
+  fullLength?: boolean
   /** `review`: reply with JSON screens (image + tap hotspots) for the HTML review export. */
   mode?: 'png' | 'review'
 }

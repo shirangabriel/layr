@@ -30,6 +30,8 @@ interface Props {
   selectedId: string | null
   onSelect: (nodeId: string) => void
   onContextMenu: (nodeId: string, clientX: number, clientY: number) => void
+  /** Full-length view: content keeps its full height and scroll regions expand. */
+  fullLength?: boolean
 }
 
 export function TreeView({
@@ -43,6 +45,7 @@ export function TreeView({
   selectedId,
   onSelect,
   onContextMenu,
+  fullLength = false,
 }: Props) {
   const { pack, fontFamily } = useDesignSystem()
   const t = pack.tokens
@@ -53,6 +56,7 @@ export function TreeView({
     font: fontFamily,
     wire: t.button.borderWidth > 0,
     gridColumns: gridFor(frameWidth).columns,
+    fullLength,
   }
   const renderComponent = sketch ? renderSketch : renderHifi
   // Instances drawn as their component; a click inside one selects the instance.
@@ -81,12 +85,13 @@ export function TreeView({
 
   // Sheets and dialogs open over the screen: drawn in a layer above the content, with a scrim.
   const modals: ReactNode[] = []
-  const render = (id: string, parent: ParentKind): ReactNode => {
+  const render = (id: string, parent: ParentKind, inScroll = false): ReactNode => {
     const raw = nodes[id]
     if (!raw) return null
     const n = resolveNode(raw, platform, orientation)
     if (n.hidden) return null
     const selectable = owner[id] ?? id
+    const scrolls = n.component === 'Stack' && !!n.scroll && !fullLength
     const frame = (content: ReactNode, style: CSSProperties = {}, extraClass = '') => (
       <div
         key={id}
@@ -96,7 +101,18 @@ export function TreeView({
         data-back={n.action?.type === 'back' ? '' : undefined}
         data-component={n.component}
         className={`tn tn-${n.component} ${extraClass} ${selectedId === id ? 'tn-selected' : ''}`}
-        style={{ ...style, ...nodeStyle(n.style, ctx), ...interactionStyle(n, ctx, FIELD_LIKE.has(n.component)), ...placement(n.layout, parent, ctx) }}
+        style={{
+          // In a scroll region, items keep their size and the region scrolls (a child whose
+          // min-height resolves to 0, like an overflow-hidden map or button, would collapse).
+          ...(inScroll ? { flexShrink: 0 } : {}),
+          ...style,
+          ...nodeStyle(n.style, ctx),
+          ...interactionStyle(n, ctx, FIELD_LIKE.has(n.component)),
+          ...placement(n.layout, parent, ctx),
+          // `scroll` wins over `layout.grow`: a growing scroll region would grow past the
+          // frame instead of scrolling, pushing pinned bars off the screen.
+          ...(scrolls && n.layout?.grow && parent !== 'row' ? { flex: '1 1 0' } : {}),
+        }}
         onClick={(e: MouseEvent) => {
           e.stopPropagation()
           onSelect(selectable)
@@ -113,7 +129,7 @@ export function TreeView({
     )
     const kids = (kind: ParentKind, divider?: (key: string) => ReactNode) =>
       (n.children ?? []).flatMap((c, i) =>
-        divider && i > 0 ? [divider(`${c}-div`), render(c, kind)] : [render(c, kind)],
+        divider && i > 0 ? [divider(`${c}-div`), render(c, kind, scrolls)] : [render(c, kind, scrolls)],
       )
     const drawn = renderComponent(n, ctx, frame, kids, parent)
     if (!MODALS.has(n.component)) return drawn

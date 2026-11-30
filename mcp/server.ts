@@ -357,6 +357,10 @@ function createServer(): McpServer {
     .string()
     .optional()
     .describe('Screen state to render ("loading", "empty"…), or "all" for the default and every state side by side')
+  const fullLengthSchema = z
+    .boolean()
+    .optional()
+    .describe('Draw each screen at its full content height (scroll regions expanded) instead of cutting it off at the device height')
   const renderResult = async (qs: string) => {
     try {
       const png = await layrFetchBuffer(config, `/api/v1/render.png?${qs}`)
@@ -378,12 +382,14 @@ function createServer(): McpServer {
         scale: scaleSchema,
         layout: layoutSchema,
         state: stateSchema,
+        fullLength: fullLengthSchema,
       },
     },
-    ({ screenId, scale, layout, state }) => {
+    ({ screenId, scale, layout, state, fullLength }) => {
       const q = new URLSearchParams({ screens: screenId, scale: String(scale ?? 1) })
       if (layout) q.set('layout', layout)
       if (state) q.set('state', state)
+      if (fullLength) q.set('fullLength', '1')
       return renderResult(q.toString())
     },
   )
@@ -399,12 +405,14 @@ function createServer(): McpServer {
         scale: scaleSchema,
         layout: layoutSchema,
         state: stateSchema,
+        fullLength: fullLengthSchema,
       },
     },
-    ({ screenIds, journeyId, scale, layout, state }) => {
+    ({ screenIds, journeyId, scale, layout, state, fullLength }) => {
       const q = new URLSearchParams({ scale: String(scale ?? 1) })
       if (layout) q.set('layout', layout)
       if (state) q.set('state', state)
+      if (fullLength) q.set('fullLength', '1')
       if (journeyId) q.set('journey', journeyId)
       else if (screenIds?.length) q.set('screens', screenIds.join(','))
       return renderResult(q.toString())
@@ -490,17 +498,19 @@ function createServer(): McpServer {
         pageId: z.string().optional().describe('Default: the active page'),
         screenIds: z.array(z.string()).optional(),
         state: z.string().optional().describe('Screen state to export (default: each screen as designed)'),
+        fullLength: z.boolean().optional().describe('Show each screen at its full content height instead of the device height'),
         scale: z.number().int().min(1).max(3).optional().describe('Pixel ratio (default 2)'),
         outFile: z.string().describe('Where to write the .html (relative to the working directory)'),
       },
     },
-    async ({ journeyId, pageId, screenIds, state, scale, outFile }) => {
+    async ({ journeyId, pageId, screenIds, state, fullLength, scale, outFile }) => {
       try {
         const q = new URLSearchParams({ scale: String(scale ?? 2) })
         if (journeyId) q.set('journey', journeyId)
         else if (screenIds?.length) q.set('screens', screenIds.join(','))
         else if (pageId) q.set('pageId', pageId)
         if (state) q.set('state', state)
+        if (fullLength) q.set('fullLength', '1')
         const html = await layrFetchBuffer(config, `/api/v1/export/review.html?${q}`)
         const file = path.resolve(outFile)
         fs.mkdirSync(path.dirname(file), { recursive: true })

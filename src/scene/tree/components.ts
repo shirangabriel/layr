@@ -229,6 +229,7 @@ export function expandInstances(
         node = {
           ...node,
           layout: { ...(node.layout ?? {}), ...(inst.layout ?? {}) },
+          ...(inst.style ? { style: { ...(node.style ?? {}), ...inst.style } } : {}),
           ...(inst.action ? { action: inst.action } : {}),
           ...(inst.hidden ? { hidden: true } : {}),
           ...(raw.slot !== undefined ? { slot: raw.slot } : {}),

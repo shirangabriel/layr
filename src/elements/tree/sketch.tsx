@@ -76,7 +76,7 @@ export function renderSketch(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pa
           alignItems: ALIGN[(p.align as Align) ?? (row ? 'center' : 'stretch')],
           justifyContent: JUSTIFY[(p.justify as Justify) ?? 'start'],
           flexWrap: p.wrap ? 'wrap' : undefined,
-          ...stackScroll(p.scroll),
+          ...stackScroll(p.scroll, ctx),
         }),
         'sketch-host',
       )
