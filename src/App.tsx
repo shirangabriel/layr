@@ -9,6 +9,7 @@ import {
 } from './design-system/DesignSystemContext'
 import { findGoogleFont } from './design-system/fonts'
 import { NewProjectModal } from './NewProjectModal'
+import { ImportFigmaModal } from './ImportFigmaModal'
 import { PagesBar } from './PagesBar'
 import { ProjectsSidebar } from './ProjectsSidebar'
 import { useProjects, type ThemePatch } from './projects/useProjects'
@@ -24,6 +25,7 @@ import { defaultDeviceId } from './scene/devices'
 import { useScene } from './scene/useScene'
 import { useHistory } from './scene/useHistory'
 import { ShortcutsPanel } from './ShortcutsPanel'
+import { WhatsNew } from './WhatsNew'
 import { PropertiesPanel } from './PropertiesPanel'
 import { JourneysPanel } from './JourneysPanel'
 import { EMPTY_SCENE, type Selection } from './scene/types'
@@ -102,6 +104,48 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
     return v === null ? true : v === 'true'
   })
   const [newProjectOpen, setNewProjectOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [importFile, setImportFile] = useState<File | null>(null)
+  const [fileOver, setFileOver] = useState(false)
+
+  // Drop a Figma export (.json) anywhere on Layr to import it.
+  useEffect(() => {
+    const isFileDrag = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')
+    let depth = 0
+    const onEnter = (e: DragEvent) => {
+      if (!isFileDrag(e)) return
+      depth += 1
+      setFileOver(true)
+    }
+    const onLeave = (e: DragEvent) => {
+      if (!isFileDrag(e)) return
+      depth = Math.max(0, depth - 1)
+      if (depth === 0) setFileOver(false)
+    }
+    const onOver = (e: DragEvent) => {
+      if (isFileDrag(e)) e.preventDefault()
+    }
+    const onDrop = (e: DragEvent) => {
+      if (!isFileDrag(e)) return
+      e.preventDefault()
+      depth = 0
+      setFileOver(false)
+      const file = e.dataTransfer?.files[0]
+      if (!file) return
+      setImportFile(file)
+      setImportOpen(true)
+    }
+    window.addEventListener('dragenter', onEnter)
+    window.addEventListener('dragleave', onLeave)
+    window.addEventListener('dragover', onOver)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragenter', onEnter)
+      window.removeEventListener('dragleave', onLeave)
+      window.removeEventListener('dragover', onOver)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [])
   const { controller, releaseController } = useAgentProtocol()
 
   const activeJourneyId = activeJourneyByProject[activeId] ?? null
@@ -289,6 +333,10 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
           void onSelectProject(id)
         }}
         onNewProject={() => setNewProjectOpen(true)}
+        onImportFigma={() => {
+          setImportFile(null)
+          setImportOpen(true)
+        }}
         onRename={(id, name) => {
           void renameProject(id, name)
         }}
@@ -307,8 +355,23 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
         onClose={() => setNewProjectOpen(false)}
         onCreate={onCreateProject}
       />
+      <ImportFigmaModal
+        open={importOpen}
+        initialFile={importFile}
+        hasProject={!!activeId}
+        onClose={() => {
+          setImportOpen(false)
+          setImportFile(null)
+        }}
+      />
+      {fileOver && !importOpen && <div className="app-drop-hint">Drop a Figma export to import it</div>}
 
       <div className="app-main">
+        <WhatsNew
+          onShowFlows={() => setShowFlows(true)}
+          onOpenJourneys={() => setJourneysOpen(true)}
+          onImportFigma={() => setImportOpen(true)}
+        />
         {!sidebarOpen && (
           <button
             type="button"

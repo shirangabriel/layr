@@ -4,19 +4,42 @@ Agent-driven UI/UX design canvas for mobile, web, and desktop.
 
 Layr is a Figma-like infinite canvas where you describe screens in plain language and an agent designs them — with real device chrome, design systems, and 8pt spacing discipline.
 
-## Features
+## What you can do
 
-- Multi-project canvas with rename, duplicate, and delete
-- Multi-platform projects (Mobile / Web / Desktop) with a platform switcher and synced structure
-- Pluggable design systems (Apple HIG, Material, Wireframe)
-- iOS / Android / web / desktop presets, status bars, and home indicators
-- Portrait + landscape layouts (mobile)
-- Option-key inspect mode (Figma-style spacing guides)
-- Trackpad pan / pinch zoom
-- Curated outline icon/glyph set (`type: "icon"`) for nav, actions, and field affordances
-- Agent Protocol v1 (HTTP + SSE) with single-controller lease — any agent can plug in
-- MCP server (`npm run mcp`) — thin tool adapter over the protocol
-- Optional command queue + legacy file mirrors (chat is the primary control surface)
+**Design with an agent.** Describe screens in chat; the agent builds them as a layout tree
+(stacks, grids, cards, lists of real components) and Layr lays them out and styles them. Select
+anything on the canvas and refer to it in chat. Every change comes back with lint, so the agent
+fixes its own mistakes.
+
+**Start rough, then go hi-fi.** New projects draw as wireframes (paper and pencil) until the flow is
+agreed; switch to hi-fi to render through a design system (Material or Apple HIG), with a
+primary colour and font per project.
+
+**One screen, every device.** A project can target mobile, web and desktop. Each screen is one tree
+with per-layout overrides, so a form can be a single column on a phone, split in landscape and
+centred on the web. Real device frames, status bars and home indicators.
+
+**Map the flow.** Give any element an *On tap* link to another screen and it draws as an arrow
+(⇧F shows all of them). Group screens into ordered **journeys** (footer → Journeys) that can
+cross pages; lint flags dead ends and broken links.
+
+**Bring Figma designs in.** Export with the bundled *Export to Layr* plugin
+([`figma-plugin/`](figma-plugin/README.md)) and drop the `.json` on the canvas, or use
+*Import from Figma* in the projects sidebar. No token needed. Pages, frames, auto layout, kit
+components, prototype links and the primary colour carry over; the agent can then tidy it up.
+
+**Edit by hand too.** Properties panel for the selected element: change a prop for all layouts or
+for this layout only. Drag to reorder or move into a container, copy and paste, undo and redo.
+
+### Also
+
+- Projects with pages (Figma-style), rename, duplicate, delete
+- Portrait and landscape layouts on mobile
+- Hold ⌥ to inspect spacing; ⌃G for a layout grid; `?` lists every shortcut
+- Trackpad pan and pinch zoom
+- Outline icon set for nav, actions and fields
+- Agent Protocol v1 (HTTP + SSE) with a single-controller lease, so any agent can plug in
+- MCP server (`layr mcp`) that hands agents Layr's design rules on connect
 
 ## Quick start (Layr as software)
 
@@ -26,7 +49,7 @@ Inside **any product project**:
 cd ProjectA
 layr init           # first time: connect your agents, then open the canvas
 layr start          # after that: open the canvas; writes .layr/runtime.json
-layr import figma <link>   # optional: bring an existing Figma design in (FIGMA_TOKEN)
+layr import figma <file>   # optional: bring a Figma design in (export with figma-plugin/, or a link + FIGMA_TOKEN)
 ```
 
 `layr init` writes the MCP config for each agent it finds (Claude Code `.mcp.json`, Cursor `.cursor/mcp.json`, Zed `.zed/settings.json`; `--agent all` for every one), a Layr section in `AGENTS.md`, a `CLAUDE.md` that imports it, and `.gitignore` entries. It merges into existing files and is safe to re-run.

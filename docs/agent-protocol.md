@@ -208,11 +208,14 @@ agent sees the same look. (`GET/PUT /api/design-system` still work and map to `t
 
 ```http
 POST /api/import/figma   { "url": "https://www.figma.com/design/<key>/…?node-id=1-2", "token": "…", "into": "new" | "active", "name"?: "…" }
-POST /api/import/figma   { "file": <GET /v1/files/:key or /v1/files/:key/nodes JSON> }   # offline / tests
+POST /api/import/figma   { "file": <Export to Layr plugin JSON, or GET /v1/files/:key or /nodes JSON>, "into"?, "name"? }
 GET  /api/import/figma/report
+GET  /api/import/figma/plugin   → { "manifest": "<absolute path to figma-plugin/manifest.json>" }
 ```
 
-`token` falls back to the server's `FIGMA_TOKEN`. Responds with the new `projectId`, `pages`,
+`file` needs no token: the Export to Layr Figma plugin (`figma-plugin/`) writes the REST file shape
+plus a `layr` block (`source`, `version`, `scope`, `fileKey?`). A body that has neither `document`
+nor `nodes` is rejected. `token` falls back to the server's `FIGMA_TOKEN`. Responds with the new `projectId`, `pages`,
 `screens`, detected `theme` and `fidelity`, `stats`, `issues` (notes to tidy: `inferred-layout`,
 `unmatched-component`, `image-placeholder`, `icon`, `link`, `font`, `absolute`, `spacing`, `device`,
 `skipped`) and a `lint` summary. The full report is saved as `.layr/projects/<id>/figma-import.json`.

@@ -128,7 +128,8 @@ const hasImageFill = (n: FigmaNode) => (n.fills ?? []).some((f) => visiblePaint(
 const hasStroke = (n: FigmaNode) => (n.strokes ?? []).some(visiblePaint)
 const isSaturated = (c: FigmaColor) => {
   const { s, l } = hsl(c)
-  return s > 0.35 && l > 0.15 && l < 0.85
+  const chroma = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b)
+  return s > 0.2 && chroma > 0.15 && l > 0.15 && l < 0.85
 }
 
 const box = (n: FigmaNode) => n.absoluteBoundingBox ?? { x: 0, y: 0, width: 0, height: 0 }
@@ -258,7 +259,12 @@ interface Ctx {
   links: { node: TreeNode; dest?: string; back?: boolean; figma: FigmaNode }[]
   stats: FigmaImport['stats']
   roundedSpacing: number
+  /** Figma node id → what it became (for connector arrows). */
+  byFigma: Map<string, TreeNode>
 }
+
+/** Marks a progress-bar segment as filled (1) or empty (0); rows of segments collapse into one bar. */
+const SEGMENT = Symbol('segment')
 
 function componentName(n: FigmaNode, src: Source): string {
   const meta = n.componentId ? src.components[n.componentId] : undefined
@@ -370,6 +376,9 @@ function toneOf(c: FigmaColor | null, ctx: Ctx): string | undefined {
   return 'primary'
 }
 
+/** Words that make coloured text a link rather than emphasis. */
+const LINK_WORDS = /forgot|sign ?(in|up)|log ?(in|out)|account|learn more|see (all|more)|view|resend|skip|terms|privacy|policy|request|suggest|edit|change|help|more|back|cancel|retry|try again/i
+
 function textNode(n: FigmaNode, ctx: Ctx): TreeNode {
   const st = n.style ?? {}
   const role = textRole(st.fontSize ?? 16, st.fontWeight ?? 400)
@@ -377,7 +386,10 @@ function textNode(n: FigmaNode, ctx: Ctx): TreeNode {
   const align = st.textAlignHorizontal === 'CENTER' ? 'center' : st.textAlignHorizontal === 'RIGHT' ? 'end' : undefined
   const text = textOf(n)
   const linkLike =
-    tone === 'primary' && (role === 'body' || role === 'label' || role === 'caption') && text.length <= 48
+    tone === 'primary' &&
+    (role === 'body' || role === 'label' || role === 'caption') &&
+    text.length <= 48 &&
+    (!!linkOf(n) || LINK_WORDS.test(text))
   if (linkLike || st.textDecoration === 'UNDERLINE') {
     return { id: nextId(ctx, n.name || text), component: 'Link', text, ...(align ? { align } : {}) }
   }
@@ -413,12 +425,18 @@ function imageNode(n: FigmaNode, ctx: Ctx, why: string): TreeNode {
 /** Props from component properties / names: e.g. "State=Disabled, Variant=Outlined". */
 function variantText(n: FigmaNode, ctx: Ctx): string {
   const props = Object.entries(n.componentProperties ?? {})
-    .map(([k, v]) => `${k}=${String(v.value)}`)
+    .filter(([, v]) => !v.type || v.type === 'VARIANT' || v.type === 'BOOLEAN')
+    .map(([k, v]) => `${k.replace(/#.*$/, '')}=${String(v.value)}`)
     .join(' ')
   return `${componentName(n, ctx.src)} ${props}`.toLowerCase()
 }
 
 function isOn(v: string): boolean {
+  for (const [, key, value] of v.matchAll(/([a-z][a-z ]*?)\s*=\s*([a-z0-9]+)/g)) {
+    const k = key!.trim()
+    if (/^(selected|checked|on|active|toggled|value|is selected|is checked)$/.test(k)) return /^(true|on|yes|checked|selected|1)$/.test(value!)
+    if (k === 'state' && /^(selected|checked|on|active)$/.test(value!)) return true
+  }
   return /(checked|selected|\bon\b|true|active|enabled=true)/.test(v) && !/(unchecked|unselected|\boff\b|false|inactive)/.test(v)
 }
 
@@ -549,11 +567,17 @@ function buildComponent(kind: Kind, n: FigmaNode, ctx: Ctx): TreeNode | null {
     case 'Avatar':
       return { id: nextId(ctx, n.name), component: 'Avatar', name: t[0] ? textOf(t[0]) : n.name, ...(b.width <= 32 ? { size: 'sm' } : b.width >= 56 ? { size: 'lg' } : {}) }
     case 'Badge':
-      return { id: nextId(ctx, n.name), component: 'Badge', text: t.map(textOf).join(' ') || n.name }
+      return { id: nextId(ctx, n.name), component: 'Badge', text: t.map(textOf).join(' ') || n.name, ...(isOn(v) ? { tone: 'primary' } : {}) }
     case 'ProgressRing':
       return { id: nextId(ctx, n.name), component: 'ProgressRing', value: 0.6, ...(t[0] ? { label: textOf(t[0]) } : {}) }
-    case 'ProgressBar':
-      return { id: nextId(ctx, n.name), component: 'ProgressBar', value: 0.5, ...(t[0] ? { label: textOf(t[0]) } : {}) }
+    case 'ProgressBar': {
+      let fill: FigmaColor | null = null
+      walk(n, (c) => {
+        fill ??= solidFill(c)
+      })
+      const strong = !!fill && isSaturated(fill) && hsl(fill).l < 0.6
+      return { id: nextId(ctx, n.name), component: 'ProgressBar', value: 0.5, ...(t[0] ? { label: textOf(t[0]) } : {}), [SEGMENT]: strong ? 1 : 0 } as TreeNode
+    }
     case 'Pagination': {
       const dots = kids(n)
       const widest = dots.reduce((best, d, i) => (box(d).width > box(dots[best]!).width + 0.5 ? i : best), 0)
@@ -625,6 +649,7 @@ function surfaceOf(n: FigmaNode, ctx: Ctx): { card: boolean; surface?: string } 
 /** Convert a node, then attach its prototype link (if any) to whatever it became. */
 function convert(n: FigmaNode, ctx: Ctx, parent: FigmaNode | null, isRoot = false): TreeNode | null {
   const out = convertNode(n, ctx, parent, isRoot)
+  if (out) ctx.byFigma.set(n.id, out)
   if (out && parent && !isRoot && out.component !== 'Spacer') {
     const layout = childLayout(n, parent)
     if (layout) out.layout = { ...layout, ...(out.layout ?? {}) }
@@ -663,6 +688,11 @@ function convertNode(n: FigmaNode, ctx: Ctx, parent: FigmaNode | null, isRoot = 
     }
   }
 
+  // A small round photo (often wrapped in a group) is an avatar.
+  const photo = !isRoot && Math.max(b.width, b.height) <= 72 && Math.abs(b.width - b.height) <= 2 ? roundPhoto(n) : null
+  if (photo) {
+    return { id: nextId(ctx, n.name === 'image' ? 'avatar' : n.name), component: 'Avatar', ...(b.width <= 32 ? { size: 'sm' } : b.width >= 56 ? { size: 'lg' } : {}) }
+  }
   if (!isRoot && hasImageFill(n) && !n.children?.length) return imageNode(n, ctx, `Image fill "${n.name}"`)
   if (!isRoot && isIconLike(n)) return { id: nextId(ctx, n.name || 'icon'), component: 'Icon', name: glyph(n, ctx) }
   if (!isRoot && isIllustration(n)) return imageNode(n, ctx, `Vector illustration "${n.name}"`)
@@ -719,12 +749,13 @@ function convertContainer(n: FigmaNode, ctx: Ctx, isRoot: boolean, forceCard: bo
     }
   }
   if (isRoot) children = children.filter((c) => !CHROME.test(c.name))
+  if (n.layoutMode !== 'HORIZONTAL' && n.layoutMode !== 'VERTICAL' && n.layoutMode !== 'GRID') children = wrapBackgrounds(children)
 
   const absolute = children.filter((c) => c.layoutPositioning === 'ABSOLUTE')
   for (const a of absolute) issue(ctx, 'absolute', a, `"${a.name}" is absolutely positioned in Figma; placed in the flow`)
 
   const surface = isRoot ? { card: false } : surfaceOf(bgSource, ctx)
-  const component: 'List' | 'Card' | 'Stack' = isList ? 'List' : forceCard || surface.card ? 'Card' : 'Stack'
+  const component: 'List' | 'Card' | 'Stack' = isList ? 'List' : forceCard || surface.card || BACKDROP.has(n) ? 'Card' : 'Stack'
 
   let node: TreeNode
   // Phone frames reserve room for the status bar / home indicator that Layr draws itself.
@@ -775,6 +806,85 @@ function convertContainer(n: FigmaNode, ctx: Ctx, isRoot: boolean, forceCard: bo
   return node
 }
 
+/** The node itself, or its only visible content, is a circle (or circle-clipped shape) filled with an image. */
+function roundPhoto(n: FigmaNode): FigmaNode | null {
+  let node = n
+  while (['GROUP', 'FRAME'].includes(node.type) && kids(node).length === 1 && !hasImageFill(node)) node = kids(node)[0]!
+  if (!hasImageFill(node) || node.children?.length) return null
+  const b = box(node)
+  const round = node.type === 'ELLIPSE' || (node.cornerRadius ?? 0) >= Math.min(b.width, b.height) / 2 - 1
+  return round ? node : null
+}
+
+/** Containers made from a background shape (see wrapBackgrounds). */
+const BACKDROP = new WeakSet<FigmaNode>()
+
+/**
+ * Hand-placed designs often draw a card as a shape *behind* its content instead of a frame
+ * around it. Turn each such shape into a container holding the siblings that sit on it, so
+ * the content isn't read as one long row. A coloured pill behind one label is a button.
+ */
+function wrapBackgrounds(children: FigmaNode[]): FigmaNode[] {
+  const area = (c: FigmaNode) => box(c).width * box(c).height
+  const isBackdrop = (c: FigmaNode) =>
+    !c.children?.length && !hasImageFill(c) && ['RECTANGLE', 'FRAME'].includes(c.type) && (!!solidFill(c) || hasStroke(c)) && box(c).width >= 60 && box(c).height >= 28
+  const on = (c: FigmaNode, bg: FigmaNode) => {
+    const a = box(c)
+    const b = box(bg)
+    const cx = a.x + a.width / 2
+    const cy = a.y + a.height / 2
+    return area(c) < area(bg) && cx >= b.x && cx <= b.x + b.width && cy >= b.y && cy <= b.y + b.height
+  }
+  let list = [...children]
+  for (const bg of list.filter(isBackdrop).sort((a, b) => area(b) - area(a))) {
+    if (!list.includes(bg)) continue // already inside a bigger card
+    const members = list.filter((c) => c !== bg && on(c, bg))
+    if (!members.length) continue
+    const fill = solidFill(bg)
+    const label = members.filter((m) => m.type === 'TEXT')
+    const pill = label.length === 1 && members.every((m) => m.type === 'TEXT' || isIconLike(m)) && box(bg).height <= 64 && ((fill && isSaturated(fill)) || hasStroke(bg))
+    const group: FigmaNode = {
+      id: bg.id,
+      name: pill ? `${bg.name} button` : bg.name,
+      type: 'FRAME',
+      fills: bg.fills,
+      strokes: bg.strokes,
+      cornerRadius: bg.cornerRadius,
+      absoluteBoundingBox: bg.absoluteBoundingBox,
+      layoutMode: 'NONE',
+      reactions: bg.reactions ?? members.find((m) => linkOf(m))?.reactions,
+      children: members,
+    }
+    if (!pill) BACKDROP.add(group)
+    list = [...list.filter((c) => c !== bg && !members.includes(c)), group]
+  }
+  return list
+}
+
+/** A row of progress segments (step indicator) becomes one bar: filled / total. */
+function collapseSegments(n: TreeNode): TreeNode {
+  const kids = (n.children ?? []) as unknown as TreeNode[]
+  if (!kids.length) return n
+  const segs = kids.filter((k) => k.component === 'ProgressBar' && SEGMENT in k)
+  if (n.component === 'Stack' && n.direction === 'row' && segs.length >= 2 && segs.length === kids.length) {
+    const filled = segs.reduce((sum, k) => sum + ((k as unknown as Record<symbol, number>)[SEGMENT] ?? 0), 0)
+    return { id: segs[0]!.id, component: 'ProgressBar', value: Math.round((Math.max(filled, 1) / segs.length) * 100) / 100, ...(n.layout ? { layout: n.layout } : {}) }
+  }
+  const next = kids.map(collapseSegments)
+  // Segments laid out directly in the parent: merge consecutive ones in place.
+  const merged: TreeNode[] = []
+  for (let i = 0; i < next.length; i++) {
+    const run: TreeNode[] = []
+    while (i < next.length && next[i]!.component === 'ProgressBar' && SEGMENT in next[i]! && n.direction === 'row') run.push(next[i++]!)
+    if (run.length >= 2) {
+      const filled = run.reduce((sum, k) => sum + ((k as unknown as Record<symbol, number>)[SEGMENT] ?? 0), 0)
+      merged.push({ id: run[0]!.id, component: 'ProgressBar', value: Math.round((Math.max(filled, 1) / run.length) * 100) / 100 })
+    } else merged.push(...run)
+    if (i < next.length) merged.push(next[i]!)
+  }
+  return { ...n, children: merged as unknown as string[] }
+}
+
 /** No auto layout: rebuild structure from positions (rows by vertical overlap). */
 function inferLayout(n: FigmaNode, children: FigmaNode[], ctx: Ctx, isRoot: boolean, component: 'List' | 'Card' | 'Stack', surface?: string): TreeNode {
   const nb = box(n)
@@ -810,7 +920,16 @@ function inferLayout(n: FigmaNode, children: FigmaNode[], ctx: Ctx, isRoot: bool
 
   // Grid: several multi-item rows with the same count and similar widths.
   const multi = rows.filter((r) => r.length > 1)
-  const sameCount = multi.length >= 2 && multi.every((r) => r.length === multi[0]!.length)
+  // Each column holds the same kind of thing at a similar width (cards, tiles), not label | value pairs.
+  const alike = (col: FigmaNode[]) => {
+    const w = col.map((c) => box(c).width)
+    return col.every((c) => c.type === col[0]!.type) && Math.max(...w) <= Math.min(...w) * 1.5
+  }
+  const sameCount =
+    multi.length >= 2 &&
+    multi.every((r) => r.length === multi[0]!.length) &&
+    multi[0]!.every((_, i) => alike(multi.map((r) => r[i]!))) &&
+    multi[0]!.every((c, i) => i === 0 || box(c).width <= box(multi[0]![0]!).width * 1.5 && box(multi[0]![0]!).width <= box(c).width * 1.5)
 
   const out: TreeNode[] = []
   let gridRun: FigmaNode[][] = []
@@ -828,7 +947,23 @@ function inferLayout(n: FigmaNode, children: FigmaNode[], ctx: Ctx, isRoot: bool
   const rowNode = (r: FigmaNode[]): TreeNode => {
     const converted = r.map((c) => convert(c, ctx, null)).filter((c): c is TreeNode => !!c)
     const hGaps = r.slice(1).map((c, i) => box(c).x - (box(r[i]!).x + box(r[i]!).width))
-    const spread = r.length === 2 && hGaps[0]! > nb.width * 0.25
+    // Items hugging opposite edges (Back … Next) are spread apart.
+    const first = box(r[0]!)
+    const last = box(r.at(-1)!)
+    const edge = nb.width * 0.15
+    const hugsEdges = first.x - nb.x < edge && nb.x + nb.width - (last.x + last.width) < edge && Math.max(...hGaps) > nb.width * 0.1
+    const spread = (r.length === 2 && hGaps[0]! > nb.width * 0.25) || (r.length >= 2 && hugsEdges)
+    // Wide items splitting the row between them (Back | Next) share its width.
+    const covers = last.x + last.width - first.x >= nb.width * 0.8 && r.every((c) => box(c).width >= Math.max(80, nb.width * 0.25))
+    if (covers && !spread) {
+      for (const c of converted) if (c.component !== 'Spacer') c.layout = { ...(c.layout ?? {}), grow: true }
+    }
+    // An avatar next to a name shows that person's initials.
+    const avatar = converted[0]?.component === 'Avatar' && !converted[0].name ? converted[0] : undefined
+    if (avatar) {
+      const name = r.slice(1).flatMap(texts).map(textOf)[0]
+      if (name) avatar.name = name
+    }
     return {
       id: nextId(ctx, `${n.name} row`),
       component: 'Stack',
@@ -918,7 +1053,8 @@ function detectTheme(src: Source): { theme: FigmaImport['theme']; fidelity: Figm
         if (isSaturated(fill)) {
           saturated += 1
           const hex = toHex(fill)
-          const weight = /button|btn|cta|primary|fab/i.test(componentName(n, src)) ? 10 : n.type === 'TEXT' ? 0.5 : 1
+          const art = ['VECTOR', 'BOOLEAN_OPERATION', 'STAR', 'POLYGON', 'ELLIPSE'].includes(n.type)
+          const weight = /button|btn|cta|primary|fab/i.test(componentName(n, src)) ? 10 : art ? 0.2 : n.type === 'TEXT' ? 0.5 : 1
           colors.set(hex, (colors.get(hex) ?? 0) + weight)
         }
       }
@@ -959,6 +1095,20 @@ function screensIn(root: FigmaNode): FigmaNode[] {
   return out.sort((a, b) => box(a).y - box(b).y || box(a).x - box(b).x)
 }
 
+/** A frame holding only a heading, placed above a row of screens to name it ("Onboarding"). */
+function isSectionLabel(f: FigmaNode): boolean {
+  const b = box(f)
+  const ratio = Math.max(b.width, b.height) / Math.max(1, Math.min(b.width, b.height))
+  let text = 0
+  let other = 0
+  walk(f, (c) => {
+    if (c === f || !visible(c)) return
+    if (c.type === 'TEXT') text++
+    else if (!['FRAME', 'GROUP'].includes(c.type)) other++
+  })
+  return ratio >= 2.5 && text >= 1 && text <= 3 && other === 0
+}
+
 export function convertFigma(src: Source): FigmaImport {
   const issues: ImportIssue[] = []
   const stats: FigmaImport['stats'] = { screens: 0, nodes: 0, components: 0, inferredLayouts: 0, imagePlaceholders: 0, links: 0 }
@@ -969,11 +1119,31 @@ export function convertFigma(src: Source): FigmaImport {
   const frameToScreen = new Map<string, string>()
   const links: Ctx['links'] = []
   const pages: FigmaImport['pages'] = []
+  const byFigma = new Map<string, TreeNode>()
 
   for (const root of src.roots) {
-    const frames = screensIn(root)
+    const all = screensIn(root)
+    const labels = all.filter(isSectionLabel)
+    const frames = all.filter((f) => !labels.includes(f))
     if (!frames.length) continue
     const pageName = root.type === 'CANVAS' ? root.name : 'Figma'
+    // Section labels above rows of screens split the page into Layr pages.
+    const sorted = [...labels].sort((a, b) => box(a).y - box(b).y)
+    const labelOf = (f: FigmaNode) => [...sorted].reverse().find((l) => box(l).y <= box(f).y + 10)
+    const groups = new Map<FigmaNode | undefined, FigmaNode[]>()
+    for (const f of frames) groups.set(labelOf(f), [...(groups.get(labelOf(f)) ?? []), f])
+    for (const l of labels) {
+      issues.push({ kind: 'skipped', severity: 'info', figmaId: l.id, figmaName: l.name, message: `Section label "${texts(l).map(textOf).join(' ')}" used as a page name, not a screen` })
+    }
+    const multi = src.roots.length > 1
+    for (const [label, members] of groups) {
+      const title = label ? texts(label).map(textOf).join(' ') || label.name : pageName
+      const name = groups.size === 1 ? pageName : multi && label ? `${pageName} – ${title}` : title
+      pages.push({ name, screens: convertScreens(members) })
+    }
+  }
+
+  function convertScreens(frames: FigmaNode[]): ImportedScreen[] {
     const screens: ImportedScreen[] = []
     for (const f of frames) {
       let id = slug(f.name)
@@ -985,8 +1155,8 @@ export function convertFigma(src: Source): FigmaImport {
       if (!device.exact) {
         issues.push({ kind: 'device', severity: 'info', screenId: id, figmaId: f.id, figmaName: f.name, message: `Frame ${Math.round(b.width)}×${Math.round(b.height)} has no exact device preset; using ${device.deviceId}` })
       }
-      const ctx: Ctx = { src, issues, screenId: id, screenBox: b, used: new Set(), primary: theme.primaryColor, links, stats, roundedSpacing: 0 }
-      const tree: TreeNode = convert(f, ctx, null, true) ?? { id: `${id}/root`, component: 'Stack', children: [] }
+      const ctx: Ctx = { src, issues, screenId: id, screenBox: b, used: new Set(), primary: theme.primaryColor, links, stats, roundedSpacing: 0, byFigma }
+      const tree: TreeNode = collapseSegments(convert(f, ctx, null, true) ?? { id: `${id}/root`, component: 'Stack', children: [] })
       // The screen frame is the root Stack; keep its id predictable.
       ctx.used.delete(tree.id)
       tree.id = `${id}/root`
@@ -1000,7 +1170,7 @@ export function convertFigma(src: Source): FigmaImport {
       screens.push({ id, name: f.name, figmaId: f.id, platform: device.platform, deviceId: device.deviceId, orientation: device.orientation, root: tree })
       stats.screens += 1
     }
-    pages.push({ name: pageName, screens })
+    return screens
   }
 
   // Prototype links: Figma destinations → Layr screens.
@@ -1014,6 +1184,30 @@ export function convertFigma(src: Source): FigmaImport {
     } else {
       issues.push({ kind: 'link', severity: 'info', nodeId: l.node.id, figmaId: l.figma.id, figmaName: l.figma.name, message: `Prototype link from "${l.figma.name}" goes to something that isn't an imported screen (overlay or other page); dropped` })
     }
+  }
+
+  // Connector arrows drawn on the canvas (not prototype links): element → screen.
+  const parentOf = new Map<string, FigmaNode>()
+  for (const root of src.roots) walk(root, (c) => c.children?.forEach((k) => parentOf.set(k.id, c)))
+  const nodeById = new Map<string, FigmaNode>()
+  for (const root of src.roots) walk(root, (c) => nodeById.set(c.id, c))
+  const screenOf = (id: string | undefined): string | undefined => {
+    for (let n = id ? nodeById.get(id) : undefined; n; n = parentOf.get(n.id)) if (frameToScreen.has(n.id)) return frameToScreen.get(n.id)
+    return undefined
+  }
+  for (const root of src.roots) {
+    walk(root, (c) => {
+      if (c.type !== 'CONNECTOR') return
+      const from = c.connectorStart?.endpointNodeId
+      const to = c.connectorEnd?.endpointNodeId
+      const dest = to && frameToScreen.get(to) ? frameToScreen.get(to) : undefined
+      if (!from || !dest || frameToScreen.has(from)) return // frame-to-frame arrows have no element to tap
+      let tree: TreeNode | undefined
+      for (let n = nodeById.get(from); n && !frameToScreen.has(n.id) && !tree; n = parentOf.get(n.id)) tree = byFigma.get(n.id)
+      if (!tree || tree.action || screenOf(from) === dest) return
+      tree.action = { type: 'navigate', to: dest }
+      stats.links += 1
+    })
   }
 
   return { name: src.name, pages, theme, fidelity, issues: collapse(issues), stats }

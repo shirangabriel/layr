@@ -322,17 +322,26 @@ function createServer(): McpServer {
     'layr_import_figma',
     {
       description:
-        'Import a Figma file or frame into Layr: pages → pages, top-level frames → screens, auto layout → Stacks, kit components → catalog components, prototype links → tap actions, primary color and font → theme. Creates a new project unless into is "active". Needs FIGMA_TOKEN in this MCP server\'s environment. Afterwards, tidy the result: read layr_get_import_report and layr_lint, then fix with tree ops.',
+        'Import a Figma file or frame into Layr: pages → pages, top-level frames → screens, auto layout → Stacks, kit components → catalog components, prototype links → tap actions, primary color and font → theme. Give either file (a .json exported with the Export to Layr Figma plugin; no token needed) or url (needs FIGMA_TOKEN in this MCP server environment). Creates a new project unless into is "active". Afterwards, tidy the result: read layr_get_import_report and layr_lint, then fix with tree ops.',
       inputSchema: {
-        url: z.string().describe('figma.com/design/<key>/… link; a node-id selects one frame or page'),
+        file: z.string().optional().describe('Path to a .json exported with the Export to Layr Figma plugin'),
+        url: z.string().optional().describe('figma.com/design/<key>/… link; a node-id selects one frame or page. Needs FIGMA_TOKEN.'),
         into: z.enum(['new', 'active']).optional().describe('new project (default) or new pages in the active project'),
         name: z.string().optional().describe('Name for the new project'),
       },
     },
-    async ({ url, into, name }) =>
+    async ({ file, url, into, name }) =>
       safe(() => {
+        if (file) {
+          const full = path.resolve(file.replace(/^~(?=\/)/, process.env.HOME ?? '~'))
+          const data = JSON.parse(fs.readFileSync(full, 'utf8')) as unknown
+          return layrFetch(config, '/api/import/figma', { method: 'POST', body: JSON.stringify({ file: data, into, name }) })
+        }
+        if (!url) throw new Error('Give file (a plugin export) or url')
         const token = process.env.FIGMA_TOKEN || process.env.FIGMA_ACCESS_TOKEN
-        if (!token) throw new Error('FIGMA_TOKEN is not set in the Layr MCP server environment')
+        if (!token) {
+          throw new Error('FIGMA_TOKEN is not set in the Layr MCP server environment. Export with the Export to Layr Figma plugin and pass file instead.')
+        }
         return layrFetch(config, '/api/import/figma', {
           method: 'POST',
           body: JSON.stringify({ url, token, into, name }),

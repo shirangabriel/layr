@@ -9,6 +9,7 @@ interface Props {
   activeId: string
   onSelect: (projectId: string) => void
   onNewProject: () => void
+  onImportFigma: () => void
   onRename: (projectId: string, name: string) => void | Promise<void>
   onDuplicate: (projectId: string) => void | Promise<void>
   onDelete: (projectId: string) => void | Promise<void>
@@ -49,6 +50,7 @@ export function ProjectsSidebar({
   activeId,
   onSelect,
   onNewProject,
+  onImportFigma,
   onRename,
   onDuplicate,
   onDelete,
@@ -183,6 +185,12 @@ export function ProjectsSidebar({
           +
         </span>
         New project
+      </button>
+      <button type="button" className="projects-new projects-import" onClick={onImportFigma}>
+        <span className="projects-new-icon" aria-hidden>
+          ↓
+        </span>
+        Import from Figma
       </button>
 
       <div className="projects-section">

@@ -685,7 +685,12 @@ export function selectionSyncPlugin(): Plugin {
               let result: FigmaImport
               let fileKey = 'local'
               if (body.file) {
-                result = convertFigma('nodes' in body.file ? sourceFromNodes(body.file) : sourceFromFile(body.file))
+                const file = body.file as Partial<FigmaFile & FigmaNodesResponse> & { layr?: { fileKey?: string } }
+                if (!file || typeof file !== 'object' || (!file.document && !file.nodes)) {
+                  throw new Error("That file isn't a Figma export. Export it with the Export to Layr Figma plugin (figma-plugin/ in the Layr repo).")
+                }
+                result = convertFigma(file.nodes ? sourceFromNodes(file as FigmaNodesResponse) : sourceFromFile(file as FigmaFile))
+                if (typeof file.layr?.fileKey === 'string') fileKey = file.layr.fileKey
               } else if (body.url) {
                 const token = body.token || process.env.FIGMA_TOKEN || process.env.FIGMA_ACCESS_TOKEN
                 if (!token) {
@@ -732,7 +737,7 @@ export function selectionSyncPlugin(): Plugin {
               // The report is what an agent works through to tidy the import.
               const rename = (id?: string) => (id ? (built.renamed[id] ?? id) : id)
               const report = {
-                source: body.url ? { url: body.url.replace(/[?#].*$/, ''), fileKey } : { file: true },
+                source: body.url ? { url: body.url.replace(/[?#].*$/, ''), fileKey } : { file: true, ...(fileKey !== 'local' ? { fileKey } : {}) },
                 importedAt: now,
                 projectId,
                 pages: built.pageIds,
@@ -752,6 +757,13 @@ export function selectionSyncPlugin(): Plugin {
               res.statusCode = 400
               res.end(err.message || 'Figma import failed')
             })
+          return
+        }
+
+        // Where the Export to Layr Figma plugin lives, for the import dialog's setup hint.
+        if (pathOnly === '/api/import/figma/plugin' && req.method === 'GET') {
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ manifest: path.join(pkgRoot, 'figma-plugin', 'manifest.json') }))
           return
         }
 
