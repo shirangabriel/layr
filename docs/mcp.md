@@ -81,6 +81,8 @@ npm run mcp
 | `layr_get_project` | active project from `GET /api/projects` |
 | `layr_set_fidelity` | `POST /api/projects/fidelity` |
 | `layr_set_theme` | `POST /api/projects/theme` |
+| `layr_get_tokens` | `GET /api/projects/tokens` |
+| `layr_set_tokens` | `POST /api/projects/tokens` |
 | `layr_set_platform` | `POST /api/projects/platform` |
 | `layr_set_orientation` | mutate `setOrientation` |
 | `layr_set_device` | mutate `setDevice` |

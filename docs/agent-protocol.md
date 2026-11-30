@@ -198,11 +198,20 @@ GET  /api/projects                    # each project: platforms, activePlatform,
 POST /api/projects/platform  { "activePlatform": "web" }
 POST /api/projects/fidelity  { "fidelity": "hifi" }
 POST /api/projects/theme     { "designSystem": "apple", "primaryColor": "#3B82F6", "font": "inter" }
+GET  /api/projects/tokens    # { tokens: <tokens.json or null>, resolved: <final DesignTokens> }
+POST /api/projects/tokens    { "tokens": { "extends": "material", "color": { "primary": "#0B6E4F" } } }   # null deletes
 ```
 
 All take an optional `projectId` (default: active). Theme fields are partial; `null` resets one
 to the design system's default. The theme is stored in `project.json`, so every browser and
-agent sees the same look. (`GET/PUT /api/design-system` still work and map to `theme.designSystem`.)
+agent sees the same look.
+
+`designSystem: "custom"` renders through the project's `tokens.json` (`.layr/projects/<id>/tokens.json`),
+deep-merged onto Material (or Apple with `"extends": "apple"`). Every key is optional; colours are `#RRGGBB`
+and a fill without its `on-` pair gets a contrast-derived one. Invalid tokens return 400 with the failing
+path (`color.primary: must be #RRGGBB`). The schema is in the catalog (`customTokens`).
+
+(`GET/PUT /api/design-system` still work and map to `theme.designSystem`.)
 
 ## Figma import
 

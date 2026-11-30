@@ -216,7 +216,7 @@ function createServer(): McpServer {
       description:
         'Set the active project\'s hi-fi look. Any subset of designSystem, primaryColor, font; null resets a field to the design-system default. Valid values are in layr_get_catalog (designSystems, fonts). Only visible in hi-fi fidelity.',
       inputSchema: {
-        designSystem: z.string().nullable().optional().describe('e.g. "material", "apple"'),
+        designSystem: z.string().nullable().optional().describe('"material", "apple" or "custom" (the project\'s tokens.json, see layr_set_tokens)'),
         primaryColor: z.string().nullable().optional().describe('#RRGGBB'),
         font: z.string().nullable().optional().describe('Google font id, e.g. "inter"; null = the system font'),
       },
@@ -226,6 +226,36 @@ function createServer(): McpServer {
         layrFetch(config, '/api/projects/theme', {
           method: 'POST',
           body: JSON.stringify(patch),
+        }),
+      ),
+  )
+
+  server.registerTool(
+    'layr_get_tokens',
+    {
+      description:
+        'Read the active project\'s custom design-system tokens: { tokens: <tokens.json or null>, resolved: <final merged DesignTokens> }.',
+    },
+    async () => safe(() => layrFetch(config, '/api/projects/tokens')),
+  )
+
+  server.registerTool(
+    'layr_set_tokens',
+    {
+      description:
+        'Write the active project\'s tokens.json for the "custom" design system (then layr_set_theme { designSystem: "custom" }). Every key optional, deep-merged onto the base pack; colours #RRGGBB. Schema: layr_get_catalog -> customTokens. Pass null to delete the file. Invalid tokens are rejected with the failing path.',
+      inputSchema: {
+        tokens: z
+          .record(z.string(), z.unknown())
+          .nullable()
+          .describe('e.g. { "extends": "material", "color": { "primary": "#0B6E4F" }, "radius": { "card": 16 } }'),
+      },
+    },
+    async ({ tokens }) =>
+      safe(() =>
+        layrFetch(config, '/api/projects/tokens', {
+          method: 'POST',
+          body: JSON.stringify({ tokens }),
         }),
       ),
   )
