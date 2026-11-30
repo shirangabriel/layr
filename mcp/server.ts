@@ -198,7 +198,7 @@ function createServer(): McpServer {
     'layr_get_project',
     {
       description:
-        'Get the active project: platforms, activePlatform, fidelity and theme (designSystem, primaryColor, font).',
+        'Get the active project: platforms, activePlatform, fidelity, theme (designSystem, primaryColor, font) and review (showStates, fullLength: how the canvas opens for reviewers; missing = on).',
     },
     async () =>
       safe(async () => {
@@ -208,6 +208,25 @@ function createServer(): McpServer {
         }
         return body.projects.find((p) => p.id === body.activeId) ?? { error: 'No active project' }
       }),
+  )
+
+  server.registerTool(
+    'layr_set_review_view',
+    {
+      description:
+        'Set how the canvas opens for people reviewing the active project: showStates (every screen state beside its screen) and fullLength (scrolling screens at their full height). Both default to on; null resets to the default. A reviewer can still toggle either in their own browser.',
+      inputSchema: {
+        showStates: z.boolean().nullable().optional(),
+        fullLength: z.boolean().nullable().optional(),
+      },
+    },
+    async (patch) =>
+      safe(() =>
+        layrFetch(config, '/api/projects/review', {
+          method: 'POST',
+          body: JSON.stringify(patch),
+        }),
+      ),
   )
 
   server.registerTool(

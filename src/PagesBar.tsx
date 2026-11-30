@@ -121,14 +121,14 @@ export function PagesBar({ scene, mutate, onActivePageChange, allActive = false,
   return (
     <div className="pages-bar" role="tablist" aria-label="Pages">
       <div className="pages-bar-tabs">
-        {onShowAll && pages.length > 1 && (
+        {onShowAll && (
           <div className={`pages-tab pages-tab-all ${allActive ? 'is-active' : ''}`} role="presentation">
             <button
               type="button"
               role="tab"
               aria-selected={allActive}
               className="pages-tab-btn"
-              title="Show every page as a section"
+              title="Show every page on one canvas"
               onClick={onShowAll}
             >
               All

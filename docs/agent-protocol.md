@@ -321,10 +321,11 @@ that colour.
 ## Project settings
 
 ```http
-GET  /api/projects                    # each project: platforms, activePlatform, fidelity, theme
+GET  /api/projects                    # each project: platforms, activePlatform, fidelity, theme, review
 POST /api/projects/platform  { "activePlatform": "web" }
 POST /api/projects/fidelity  { "fidelity": "hifi" }
 POST /api/projects/theme     { "designSystem": "apple", "primaryColor": "#3B82F6", "font": "inter" }
+POST /api/projects/review    { "showStates": true, "fullLength": false }   # null resets a field
 GET  /api/projects/tokens    # { tokens: <tokens.json or null>, resolved: <final DesignTokens> }
 POST /api/projects/tokens    { "tokens": { "extends": "material", "color": { "primary": "#0B6E4F" } } }   # null deletes
 ```
@@ -332,6 +333,10 @@ POST /api/projects/tokens    { "tokens": { "extends": "material", "color": { "pr
 All take an optional `projectId` (default: active). Theme fields are partial; `null` resets one
 to the design system's default. The theme is stored in `project.json`, so every browser and
 agent sees the same look.
+
+`review` is how the canvas opens for whoever reviews the project: `showStates` (every screen state
+beside its screen) and `fullLength` (scrolling screens at their full height). Both are on unless set
+to `false`. Each browser can still toggle its own view (⇧S, ⇧L), which wins until the project default changes.
 
 `designSystem: "custom"` renders through the project's `tokens.json` (`.layr/projects/<id>/tokens.json`),
 deep-merged onto Material (or Apple with `"extends": "apple"`). Every key is optional; colours are `#RRGGBB`

@@ -150,9 +150,11 @@ Full design: [docs/architecture-v2.md](docs/architecture-v2.md). Catalog: `src/s
 - Content taller than the frame scrolls (it never collapses), but a landscape or web screen that
   needs scrolling usually wants its own layout via overrides. Children of a `scroll` Stack keep their
   size, and `scroll` wins over `layout.grow` (the region fills the space and scrolls).
-- Reviewers can switch the canvas to **full length** (⇧L: frames grow to fit their content) and
-  **states side by side** (⇧S: each screen's states inline to its right); neighbours move out of the way
-  on screen only, stored positions don't change.
+- The canvas opens with **states side by side** (each screen's states inline to its right) and
+  **full length** (frames grow to fit their content; a scroll Stack still fills short screens, so
+  bottom bars stay at the bottom). Neighbours move out of the way on screen only. The project's
+  defaults are set with `layr_set_review_view` (or the settings menu); reviewers toggle their own
+  view with ⇧S / ⇧L or the toolbar.
 - The tree fills the area between the status bar and home indicator, so safe areas are automatic.
   Pin a CTA or TabBar to the bottom with a `Spacer` that has `layout.grow: true` (or root `justify: "between"`).
 - Build a whole screen in one `replaceTree` with inline children; then use `addNode` / `updateNode` /

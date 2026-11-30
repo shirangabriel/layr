@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Fidelity, ProjectMeta, ProjectTheme, TargetPlatform } from './types'
+import type { Fidelity, ProjectMeta, ProjectReviewView, ProjectTheme, TargetPlatform } from './types'
 import { normalizeProjectMeta } from './types'
 import type { Scene } from '../scene/types'
 
@@ -92,6 +92,19 @@ export function useProjects() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ projectId, fidelity }),
+      })
+      if (!res.ok) throw new Error(await res.text())
+      await refresh()
+    },
+    [refresh],
+  )
+
+  const setReviewView = useCallback(
+    async (review: ProjectReviewView, projectId?: string) => {
+      const res = await fetch('/api/projects/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId, ...review }),
       })
       if (!res.ok) throw new Error(await res.text())
       await refresh()
@@ -218,6 +231,7 @@ export function useProjects() {
     createProject,
     setActivePlatform,
     setFidelity,
+    setReviewView,
     setTheme,
     switchProject,
     renameProject,

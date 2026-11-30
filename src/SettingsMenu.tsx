@@ -1,10 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
+import type { ProjectReviewView } from './projects/types'
 import type { ThemeMode } from './theme'
 
 interface Props {
   themeMode: ThemeMode
   onThemeChange: (mode: ThemeMode) => void
+  /** The active project's review defaults: how the canvas opens for whoever reviews it. */
+  review?: {
+    project: Required<ProjectReviewView>
+    /** What this browser shows now (it may have toggled its own). */
+    current: Required<ProjectReviewView>
+    onSave: (review: ProjectReviewView) => void
+  }
 }
+
+const REVIEW_OPTIONS: { key: keyof ProjectReviewView; label: string }[] = [
+  { key: 'showStates', label: 'States side by side' },
+  { key: 'fullLength', label: 'Full length' },
+]
 
 const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
   { id: 'light', label: 'Light' },
@@ -16,7 +29,7 @@ function themeLabel(mode: ThemeMode) {
   return THEME_OPTIONS.find((o) => o.id === mode)?.label ?? 'System'
 }
 
-export function SettingsMenu({ themeMode, onThemeChange }: Props) {
+export function SettingsMenu({ themeMode, onThemeChange, review }: Props) {
   const [open, setOpen] = useState(false)
   const [themeOpen, setThemeOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -81,6 +94,39 @@ export function SettingsMenu({ themeMode, onThemeChange }: Props) {
               </span>
             </span>
           </button>
+
+          {review && (
+            <div className="settings-submenu" role="group" aria-label="Project review view">
+              <div className="settings-menu-heading" title="How the canvas opens for anyone reviewing this project. Each person can still toggle their own view.">
+                Project opens with
+              </div>
+              {REVIEW_OPTIONS.map(({ key, label }) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={review.project[key]}
+                  className="settings-menu-item"
+                  onClick={() => review.onSave({ [key]: !review.project[key] })}
+                >
+                  <span>{label}</span>
+                  {review.project[key] && <span className="settings-check">✓</span>}
+                </button>
+              ))}
+              {(review.current.showStates !== review.project.showStates ||
+                review.current.fullLength !== review.project.fullLength) && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="settings-menu-item"
+                  title="Make what this browser shows now the project's default"
+                  onClick={() => review.onSave(review.current)}
+                >
+                  <span>Use my current view</span>
+                </button>
+              )}
+            </div>
+          )}
 
           {themeOpen && (
             <div className="settings-submenu" role="group" aria-label="Theme">

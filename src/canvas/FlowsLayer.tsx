@@ -94,7 +94,11 @@ export function FlowsLayer({
       h: r.height / scale,
     })
     const box = new Map<string, Box>()
-    for (const s of screens) box.set(s.id, { x: s.x, y: s.y, w: s.width, h: s.height })
+    // Height as drawn: a full-length frame is taller than its device.
+    for (const s of screens) {
+      const el = world.querySelector<HTMLElement>(`.mobile-screen[data-screen-id="${CSS.escape(s.id)}"]`)
+      box.set(s.id, { x: s.x, y: s.y, w: s.width, h: el?.offsetHeight ?? s.height })
+    }
 
     const nodeBox = (screenId: string, nodeId: string): Box | null => {
       const el = world.querySelector(

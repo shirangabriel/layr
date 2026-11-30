@@ -596,10 +596,15 @@ export function Canvas({
       })
     : screensOnActivePage(laidOut).map((s) => ({ screen: s, scene }))
 
+  // Dots every 24 world px, thinned out when zoomed out so they don't turn into noise.
+  let dotStep = 24 * scale
+  while (dotStep < 12) dotStep *= 2
+
   return (
     <div
       ref={viewportRef}
       className={`canvas-viewport ${modeClass}`}
+      style={{ backgroundSize: `${dotStep}px ${dotStep}px`, backgroundPosition: `${pan.x}px ${pan.y}px` }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -620,7 +625,6 @@ export function Canvas({
           transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`,
         }}
       >
-        <div className="canvas-grid" aria-hidden />
         <SketchPackOverride active={fidelity === 'wireframe'}>
         {allPages && !allFlat &&
           sections.map((sec) => (

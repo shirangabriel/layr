@@ -23,6 +23,22 @@ export interface ProjectTheme {
   font?: string
 }
 
+/**
+ * How the canvas opens for anyone reviewing this project. Missing fields mean on: reviewers
+ * see every screen state and the full length of scrolling screens. A browser's own toggle wins.
+ */
+export interface ProjectReviewView {
+  /** Every screen state inline to the right of its screen. */
+  showStates?: boolean
+  /** Frames grow to fit their content instead of stopping at the device height. */
+  fullLength?: boolean
+}
+
+/** The project's review view with defaults filled in. */
+export function reviewDefaults(review: ProjectReviewView | undefined): Required<ProjectReviewView> {
+  return { showStates: review?.showStates ?? true, fullLength: review?.fullLength ?? true }
+}
+
 export interface ProjectMeta {
   id: string
   name: string
@@ -35,6 +51,8 @@ export interface ProjectMeta {
   /** Missing → `hifi` (projects created before fidelity existed). */
   fidelity?: Fidelity
   theme?: ProjectTheme
+  /** Review views the canvas opens with (see `ProjectReviewView`). */
+  review?: ProjectReviewView
 }
 
 export interface ActiveProjectState {
