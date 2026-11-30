@@ -69,6 +69,9 @@ export interface FigmaNode {
   // prototype
   reactions?: FigmaReaction[]
   transitionNodeID?: string | null
+  // connector arrows (drawn flows)
+  connectorStart?: { endpointNodeId?: string }
+  connectorEnd?: { endpointNodeId?: string }
 }
 
 export interface FigmaComponentMeta {

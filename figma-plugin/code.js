@@ -215,6 +215,12 @@ async function serialize(node, ctx) {
   }
   if (node.type === 'INSTANCE') await component(node, out, ctx)
 
+  if (node.type === 'CONNECTOR') {
+    // Arrows drawn between frames: Layr turns element → frame arrows into tap actions.
+    if (node.connectorStart && node.connectorStart.endpointNodeId) out.connectorStart = { endpointNodeId: node.connectorStart.endpointNodeId }
+    if (node.connectorEnd && node.connectorEnd.endpointNodeId) out.connectorEnd = { endpointNodeId: node.connectorEnd.endpointNodeId }
+  }
+
   var r = 'reactions' in node ? reactions(node) : undefined
   if (r) out.reactions = r
 

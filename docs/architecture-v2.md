@@ -409,7 +409,13 @@ on a screen. The import translates intent and drops styling:
 screens, `url.ts` links). Also mapped: prototype links (`NAVIGATE`/`SWAP`, `BACK`) → tap actions;
 status bar / home indicator layers dropped (Layr draws chrome); empty auto-layout frames →
 `Spacer`; a large gap above a bottom CTA → growing `Spacer`; repeated equal rows → `Grid`; frames
-that paint a rounded surface → `Card`; mostly-grey files → wireframe fidelity. Known gaps: images
+that paint a rounded surface → `Card`; mostly-grey files → wireframe fidelity. Hand-placed files
+(no auto layout, tested on a real 28-screen Material 3 file): a shape drawn *behind* content →
+`Card` holding it (a coloured pill behind one label → `Button`); heading-only frames above rows of
+screens → Layr pages named after them; rows of progress segments → one `ProgressBar`; small round
+photos → `Avatar` (initials from the row's name); items splitting a row (Back | Next) share it;
+connector arrows from an element to a frame → tap actions; brand colour judged by chroma so muted
+primaries (M3 `#65558F`) count, and icon artwork barely votes. Known gaps: images
 are placeholders (no download), absolutely positioned children are placed in the flow, component
 property names differ per kit (only common variant words are read).
 
