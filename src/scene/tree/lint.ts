@@ -14,6 +14,7 @@ import {
   CONTAINERS,
   NODE_KEYS,
   PROPS,
+  TONES,
   SPACE,
   isComponent,
   type NodeMap,
@@ -42,6 +43,7 @@ export const LINT_RULES: Record<string, { severity: LintSeverity; description: s
   'unknown-prop': { severity: 'warning', description: 'Prop not in the catalog for this component (ignored by renderers).' },
   'prop-type': { severity: 'error', description: 'Prop value has the wrong type or is not one of the allowed values.' },
   'bad-override': { severity: 'error', description: 'Override key is not a platform or platform:orientation, or overrides id/component/children.' },
+  'unknown-tone': { severity: 'warning', description: "Tone is neither built in nor a custom role in the project's tokens.json (color.custom)." },
   'unknown-icon': { severity: 'error', description: 'Icon name is not in ICON_NAMES.' },
   'layout-misuse': { severity: 'warning', description: 'layout.span outside a Grid, layout.position outside an Overlay, or an unknown layout key.' },
   'missing-label': { severity: 'warning', description: 'Button, IconButton or Text with no text (IconButton labels are its accessible name).' },
@@ -111,6 +113,8 @@ function typeError(type: PropType, value: unknown): string | null {
       return typeError('space', value)
     case 'icon':
       return isStr ? null : 'must be an icon name'
+    case 'tone':
+      return isStr ? null : `must be ${TONES.map((t) => `'${t}'`).join(', ')} or a custom role`
     case 'icons':
       return isStr || (Array.isArray(value) && value.every((v) => typeof v === 'string')) ? null : 'must be an icon name or a list of them'
     case 'strings':
@@ -339,12 +343,30 @@ function lintJourneys(scene: Scene): LintIssue[] {
 
 const ORDER: Record<LintSeverity, number> = { error: 0, warning: 1, info: 2 }
 
-export function lintScene(scene: Scene, platforms: TargetPlatform[], screenIds?: string[]): LintReport {
+/** Tones that are neither built in nor custom roles (`customTones`), in the base node and every override. */
+function lintTones(screen: MobileScreen, customTones: string[]): LintIssue[] {
+  const known = new Set<string>([...TONES, ...customTones])
+  const hint = customTones.length ? `custom roles: ${customTones.join(', ')}` : 'custom roles need the custom design system with color.custom in tokens.json'
+  const out: LintIssue[] = []
+  for (const n of Object.values(screen.nodes ?? {})) {
+    const values = [n.tone, ...Object.values(n.overrides ?? {}).map((o) => (o as { tone?: unknown }).tone)]
+    for (const tone of new Set(values)) {
+      if (typeof tone === 'string' && !known.has(tone)) {
+        out.push({ screenId: screen.id, nodeId: n.id, rule: 'unknown-tone', severity: LINT_RULES['unknown-tone']!.severity, message: `${n.component}.tone "${tone}" is not a known tone (${TONES.join(', ')}; ${hint})` })
+      }
+    }
+  }
+  return out
+}
+
+/** `customTones`: the active project's custom roles (tokens.json `color.custom`), valid as `tone`. */
+export function lintScene(scene: Scene, platforms: TargetPlatform[], screenIds?: string[], customTones: string[] = []): LintReport {
   const screens = screenIds ? scene.screens.filter((s) => screenIds.includes(s.id)) : scene.screens
   const ids = new Set(scene.screens.map((s) => s.id))
   const inScope = new Set(screens.map((s) => s.id))
   const issues = [
     ...screens.flatMap((s) => lintScreen(s, platforms, ids)),
+    ...screens.flatMap((s) => lintTones(s, customTones)),
     ...lintJourneys(scene).filter((i) => inScope.has(i.screenId)),
   ].sort((a, b) => ORDER[a.severity] - ORDER[b.severity])
   const count = (s: LintSeverity) => issues.filter((i) => i.severity === s).length

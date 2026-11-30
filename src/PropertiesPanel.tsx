@@ -8,11 +8,12 @@
  * Every edit is a normal `updateNode` mutation, so ⌘Z undoes it.
  */
 import { useRef, useState, type ReactNode } from 'react'
+import { useDesignSystem } from './design-system/DesignSystemContext'
 import { ICON_NAMES } from './icons/glyphs'
 import type { TargetPlatform } from './projects/types'
 import type { SceneMutation } from './scene/mutations'
 import { resolveNode } from './scene/tree/ops'
-import { PROPS, SPACE, type OverrideKey, type PropType, type TreeNode } from './scene/tree/types'
+import { PROPS, SPACE, TONES, type OverrideKey, type PropType, type TreeNode } from './scene/tree/types'
 import type { MobileScreen, Scene } from './scene/types'
 
 type Mutate = (m: SceneMutation | SceneMutation[]) => Promise<Scene>
@@ -275,6 +276,8 @@ function Field({ type, value, onChange }: { type: PropType; value: unknown; onCh
       return select(ICON_NAMES)
     case 'aspect':
       return select(ASPECTS)
+    case 'tone':
+      return <ToneSelect render={select} />
     case 'number':
     case 'unit':
     case 'percent':
@@ -301,6 +304,12 @@ function Field({ type, value, onChange }: { type: PropType; value: unknown; onCh
     default:
       return <TextInput value={value == null ? '' : String(value)} onCommit={(s) => onChange(s)} />
   }
+}
+
+/** Built-in tones plus the custom design system's roles (tokens.json color.custom). */
+function ToneSelect({ render }: { render: (options: readonly string[]) => ReactNode }) {
+  const custom = Object.keys(useDesignSystem().pack.tokens.color.custom ?? {})
+  return <>{render([...TONES, ...custom])}</>
 }
 
 /** Text box that commits on Enter / blur, and reverts on Escape. */

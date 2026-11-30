@@ -174,6 +174,7 @@ function buildCatalog() {
       space: 'spacing token (see spacing)',
       padding: 'spacing token or [vertical, horizontal] tokens',
       icon: 'icon name (see icons)',
+      tone: "'default'|'muted'|'primary'|'danger'|'success', or a custom role from tokens.json color.custom (custom design system, e.g. 'paused')",
       icons: 'icon name or list of icon names',
       strings: 'list of strings',
       tabItems: 'list of { icon, label }',
@@ -360,6 +361,15 @@ export function selectionSyncPlugin(): Plugin {
     return projectScenePath(ws, activeId)
   }
 
+  /** Custom roles usable as `tone`: the active project's tokens.json color.custom, when its theme is custom. */
+  const customTonesForActive = (): string[] => {
+    const { activeId } = readActive()
+    const meta = activeId ? readProjectMeta(ws, activeId) : null
+    if (!activeId || meta?.theme?.designSystem !== 'custom') return []
+    const tokens = readJson<{ color?: { custom?: Record<string, unknown> } } | null>(projectTokensPath(ws, activeId), null)
+    return Object.keys(tokens?.color?.custom ?? {})
+  }
+
   const mutationContextForActive = () => {
     const { activeId } = readActive()
     const meta = activeId ? readProjectMeta(ws, activeId) : null
@@ -472,7 +482,7 @@ export function selectionSyncPlugin(): Plugin {
             if (unknown.length) throw new Error(`Screen not found: ${unknown.join(', ')}`)
             const pageId = params.get('pageId')
             const scoped = pageId ? scene.screens.filter((s) => s.pageId === pageId).map((s) => s.id) : undefined
-            const report = lintScene(scene, mutationContextForActive().platforms, ids.length ? ids : scoped)
+            const report = lintScene(scene, mutationContextForActive().platforms, ids.length ? ids : scoped, customTonesForActive())
             res.setHeader('Content-Type', 'application/json')
             res.end(JSON.stringify(report))
           } catch (err) {
@@ -814,7 +824,7 @@ export function selectionSyncPlugin(): Plugin {
               }
               writeJson(path.join(projectDir(ws, projectId), 'figma-import.json'), report)
               bumpProjects()
-              const lint = lintScene(readScene(), mutationContextForActive().platforms, report.screens.map((s) => s.id!))
+              const lint = lintScene(readScene(), mutationContextForActive().platforms, report.screens.map((s) => s.id!), customTonesForActive())
               res.setHeader('Content-Type', 'application/json')
               res.end(JSON.stringify({ ok: true, ...report, issues: report.issues.slice(0, 200), lint: lint.summary }))
             })
@@ -1124,7 +1134,7 @@ export function selectionSyncPlugin(): Plugin {
                 ),
               ].filter((id) => nextScene.screens.some((s) => s.id === id))
               const lint = touched.length
-                ? lintScene(nextScene, mutationContextForActive().platforms, touched)
+                ? lintScene(nextScene, mutationContextForActive().platforms, touched, customTonesForActive())
                 : undefined
               res.setHeader('Content-Type', 'application/json')
               res.end(

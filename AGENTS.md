@@ -93,6 +93,7 @@ Two separate settings:
   (colours, type scale, radii, elevation, component styles), deep-merged onto Material or Apple.
   Write it with `layr_set_tokens` / `POST /api/projects/tokens`, read the resolved values with
   `layr_get_tokens`; the schema is in the catalog (`customTokens`). Invalid tokens return the failing path.
+  Custom roles in `color.custom` (e.g. per-status colours) are usable as `tone` on `Text`, `Icon` and `Badge`.
 
 The screen JSON is identical in both fidelities, so never write wireframe-specific content.
 

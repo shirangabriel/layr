@@ -234,6 +234,8 @@ agent sees the same look.
 deep-merged onto Material (or Apple with `"extends": "apple"`). Every key is optional; colours are `#RRGGBB`
 and a fill without its `on-` pair gets a contrast-derived one. Invalid tokens return 400 with the failing
 path (`color.primary: must be #RRGGBB`). The schema is in the catalog (`customTokens`).
+Each `color.custom` role (e.g. `paused`) is usable as `tone` on `Text`, `Icon` and `Badge`; lint reports
+`unknown-tone` for a tone that is neither built in nor a role of the active project's tokens.
 
 (`GET/PUT /api/design-system` still work and map to `theme.designSystem`.)
 
