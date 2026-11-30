@@ -27,6 +27,7 @@ import { slotsOf } from './src/scene/tree/components.js'
 import { COLOR_KEYS } from './src/design-system/custom-tokens.js'
 import { resolvePack } from './src/design-system/resolve-pack.js'
 import { tokensToCompose, tokensToCss } from './src/design-system/export-tokens.js'
+import { handleAssetRoute, listAssets } from './src/agent-protocol/assets.js'
 import { DEVICE_PRESETS, targetPlatformOf } from './src/scene/devices.js'
 import { ICON_NAMES } from './src/icons/glyphs.js'
 import { LINT_RULES } from './src/scene/tree/lint.js'
@@ -165,7 +166,7 @@ function seedSceneForPlatforms(platforms: TargetPlatform[]): Scene {
 const designSystemIds = () => DESIGN_SYSTEM_IDS
 
 /** Everything an agent needs to build valid screens (`GET /api/v1/catalog`). */
-function buildCatalog(scene?: Scene) {
+function buildCatalog(scene?: Scene, assets: { name: string; ref: string; type: string }[] = []) {
   return {
     components: COMPONENTS.map((name) => ({
       name,
@@ -240,6 +241,10 @@ function buildCatalog(scene?: Scene) {
       width: d.width,
       height: d.height,
     })),
+    assets: {
+      notes: 'Project files referenced as "asset:<name>": Image.src / Avatar.src / PhotoTile.src for photos and illustrations, and any icon prop (Icon.name, Button.icon, ListItem.leading…) for a monochrome SVG glyph (tinted like built-in icons). Upload with layr_upload_asset or POST /api/v1/assets?name=<file> (raw bytes; svg, png, jpg, webp, gif; 10 MB).',
+      list: assets.map((a) => ({ ref: a.ref, type: a.type })),
+    },
     projectComponents: (scene?.components ?? []).map((c) => ({
       name: c.name,
       description: c.description,
@@ -388,6 +393,12 @@ export function selectionSyncPlugin(): Plugin {
   }
 
   /** What lint needs from the active project besides the scene (custom tones: tokens.json color.custom when the theme is custom). */
+  /** The active project's assets folder (`asset:<name>` refs). */
+  const activeAssetsDir = (): string | null => {
+    const { activeId } = readActive()
+    return activeId ? path.join(projectDir(ws, activeId), 'assets') : null
+  }
+
   const lintContextForActive = (): LintContext => {
     const { activeId } = readActive()
     const meta = activeId ? readProjectMeta(ws, activeId) : null
@@ -396,7 +407,11 @@ export function selectionSyncPlugin(): Plugin {
     const file = custom ? readJson<{ color?: { custom?: Record<string, unknown> } } | null>(projectTokensPath(ws, activeId), null) : null
     // The tokens the canvas renders with, so contrast and touch targets are checked against the real look.
     const pack = resolvePack(meta?.theme, file)
-    return { customTones: custom ? Object.keys(file?.color?.custom ?? {}) : [], tokens: pack.tokens }
+    return {
+      customTones: custom ? Object.keys(file?.color?.custom ?? {}) : [],
+      tokens: pack.tokens,
+      assets: listAssets(activeAssetsDir()).map((a) => a.name),
+    }
   }
 
   const mutationContextForActive = () => {
@@ -504,7 +519,7 @@ export function selectionSyncPlugin(): Plugin {
           } catch {
             // no active project: static catalog only
           }
-          res.end(JSON.stringify(buildCatalog(scene)))
+          res.end(JSON.stringify(buildCatalog(scene, listAssets(activeAssetsDir()))))
           return
         }
         if (
@@ -514,6 +529,7 @@ export function selectionSyncPlugin(): Plugin {
           })
         )
           return
+        if (handleAssetRoute(req, res, pathOnly, query, activeAssetsDir, () => { bump(); bumpProjects() })) return
         if (pathOnly === '/api/v1/export/tokens' && req.method === 'GET') {
           try {
             const params = new URLSearchParams(query)

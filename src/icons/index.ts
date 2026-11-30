@@ -1,4 +1,4 @@
-export { IconGlyph } from './IconGlyph'
+export { IconGlyph, assetUrl } from './IconGlyph'
 export {
   GLYPHS,
   ICON_NAMES,

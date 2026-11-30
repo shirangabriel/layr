@@ -39,6 +39,13 @@ function GlyphShape({ shape }: { shape: GlyphPrimitive }) {
   }
 }
 
+const ASSET_PREFIX = 'asset:'
+
+/** URL for an image source: `asset:<name>` → the active project's asset; anything else unchanged. */
+export function assetUrl(src: string): string {
+  return src.startsWith(ASSET_PREFIX) ? `/api/v1/assets/${encodeURIComponent(src.slice(ASSET_PREFIX.length))}` : src
+}
+
 /** Renders a curated outline glyph. Unknown names fall back to `help-circle`. */
 export function IconGlyph({
   name,
@@ -48,6 +55,34 @@ export function IconGlyph({
   className,
   title,
 }: Props) {
+  // A project SVG (`asset:logo.svg`): drawn as a mask so it takes the icon colour like built-in glyphs.
+  // Only SVGs work as glyphs (a photo would mask to a solid square); others fall back to help-circle (lint flags them).
+  if (name.startsWith(ASSET_PREFIX) && /\.svg$/i.test(name)) {
+    const url = `url("${assetUrl(name)}")`
+    return (
+      <span
+        className={className}
+        role={title ? 'img' : undefined}
+        aria-label={title}
+        aria-hidden={title ? undefined : true}
+        style={{
+          display: 'inline-block',
+          flexShrink: 0,
+          width: size,
+          height: size,
+          backgroundColor: color,
+          maskImage: url,
+          WebkitMaskImage: url,
+          maskSize: 'contain',
+          WebkitMaskSize: 'contain',
+          maskRepeat: 'no-repeat',
+          WebkitMaskRepeat: 'no-repeat',
+          maskPosition: 'center',
+          WebkitMaskPosition: 'center',
+        }}
+      />
+    )
+  }
   const key: IconName = isIconName(name) ? name : 'help-circle'
   const shapes = GLYPHS[key]
 

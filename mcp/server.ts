@@ -412,6 +412,44 @@ function createServer(): McpServer {
   )
 
   server.registerTool(
+    'layr_upload_asset',
+    {
+      description:
+        'Upload an image file (svg, png, jpg, webp, gif; 10 MB) into the active project\'s assets. Reference it as "asset:<name>": Image.src / Avatar.src / PhotoTile.src for photos and illustrations, or any icon prop (Icon.name, Button.icon, ListItem.leading…) for a monochrome SVG glyph. Uploading the same name replaces it.',
+      inputSchema: {
+        path: z.string().describe('Local file path (relative to the working directory)'),
+        name: z.string().optional().describe('Asset name (default: the file name, lowercased)'),
+      },
+    },
+    async ({ path: file, name }) => {
+      try {
+        const abs = path.resolve(file)
+        const body = fs.readFileSync(abs)
+        const r = await layrFetch(config, `/api/v1/assets?name=${encodeURIComponent(name ?? path.basename(abs))}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body,
+        })
+        return textResult(r)
+      } catch (err) {
+        return textResult({ error: err instanceof Error ? err.message : String(err) }, true)
+      }
+    },
+  )
+
+  server.registerTool(
+    'layr_list_assets',
+    { description: 'List the active project\'s assets with their "asset:<name>" refs.', inputSchema: {} },
+    async () => {
+      try {
+        return textResult(await layrFetch(config, '/api/v1/assets'))
+      } catch (err) {
+        return textResult({ error: err instanceof Error ? err.message : String(err) }, true)
+      }
+    },
+  )
+
+  server.registerTool(
     'layr_export_tokens',
     {
       description:

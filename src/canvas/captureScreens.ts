@@ -2,6 +2,12 @@ import { toCanvas } from 'html-to-image'
 import type { Scene } from '../scene/types'
 
 const GAP = 48
+/** 1×1 transparent PNG drawn in place of an image that fails to load. */
+const BROKEN_IMAGE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+
+/** Readable message for capture errors (html-to-image rejects with a DOM Event when an image fails). */
+const errorText = (err: unknown) =>
+  err instanceof Error ? err.message : typeof Event !== 'undefined' && err instanceof Event ? `Could not load an image while capturing (${err.type})` : String(err)
 const BACKGROUND = '#F2F2F2'
 
 /** Editor chrome that lives inside `.mobile-screen` and must not appear in renders. */
@@ -56,11 +62,17 @@ export async function captureElements(els: HTMLElement[], scale: number): Promis
   for (const el of els) {
     // Hides node selection outlines while the clone reads computed styles.
     el.classList.add('is-rendering')
+    // Broken images (e.g. a missing asset) would fail the capture: draw them empty (lint reports them).
+    const broken = [...el.querySelectorAll('img')].filter((img) => img.complete && img.naturalWidth === 0)
+    const original = broken.map((img) => img.getAttribute('src'))
+    for (const img of broken) img.src = BROKEN_IMAGE
     try {
       shots.push(
         await toCanvas(el, {
           pixelRatio: scale,
           filter: keep,
+          // A broken image (e.g. a missing asset) shouldn't fail the whole render; lint reports it.
+          imagePlaceholder: BROKEN_IMAGE,
           // Canvas placement, selection outline and journey dimming aren't part of the screen. Static
           // ignores every inset (the cloned computed style also carries logical inset-* longhands).
           style: { position: 'static', transform: 'none', outline: 'none', boxShadow: 'none', opacity: '1' },
@@ -68,6 +80,7 @@ export async function captureElements(els: HTMLElement[], scale: number): Promis
       )
     } finally {
       el.classList.remove('is-rendering')
+      broken.forEach((img, i) => (original[i] == null ? img.removeAttribute('src') : img.setAttribute('src', original[i]!)))
     }
   }
 
@@ -102,7 +115,7 @@ export async function answerRender(
     await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ error: err instanceof Error ? err.message : String(err) }),
+      body: JSON.stringify({ error: errorText(err) }),
     }).catch(() => {})
   }
 }
@@ -157,7 +170,7 @@ export async function answerReview(
     await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ error: err instanceof Error ? err.message : String(err) }),
+      body: JSON.stringify({ error: errorText(err) }),
     }).catch(() => {})
   }
 }

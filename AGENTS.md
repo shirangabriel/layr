@@ -257,6 +257,14 @@ Use glyph names from the catalog (`ICON_NAMES` in `src/icons/glyphs.ts`); prefer
 `icon` / `leadingIcon` / `trailingIcon` props of `IconButton`, `TextField`, `ListItem`… Don't invent
 names (lint flags unknown ones); extend `glyphs.ts` if one is missing.
 
+## Assets
+
+Upload SVG icons, illustrations and sample photos with `layr_upload_asset { path }` (or drop images on the
+canvas), list them with `layr_list_assets`, and reference them as `asset:<name>`:
+`Image.src` / `Avatar.src` / `PhotoTile.src` for pictures, and any icon prop (`Icon.name`, `Button.icon`,
+`ListItem.leading`…) for a monochrome SVG glyph, which takes the tone colour like built-in icons. Lint
+reports `missing-asset`. Prefer a built-in glyph when one fits.
+
 ## Spacing
 
 Spacing comes from the `gap` / `padding` tokens, so it's on the 8pt rhythm by construction:

@@ -244,6 +244,22 @@ It never changes the user's page, platform, zoom or selection.
 | 503 | no canvas open in a browser |
 | 504 | the canvas did not answer within 15s |
 
+## Assets
+
+```http
+GET    /api/v1/assets                 → { assets: [{ name, ref, url, type, size }] }
+POST   /api/v1/assets?name=<file>     raw bytes: svg, png, jpg, webp, gif (10 MB)
+GET    /api/v1/assets/<name>
+DELETE /api/v1/assets/<name>
+```
+
+Stored in `.layr/projects/<id>/assets/` of the active project. Names are cleaned to `[a-z0-9._-]`
+(`Boiler Photo.jpg` → `boiler-photo.jpg`); content must match the extension, and SVGs with scripts or
+event handlers are rejected. Reference an asset as `asset:<name>` in `Image.src`, `Avatar.src`,
+`PhotoTile.src`, or any icon prop (SVG only, drawn as a mask in the icon colour). Lint: `missing-asset`,
+and `unknown-icon` for a non-SVG asset used as an icon. Dropping images on the canvas uploads them (and
+sets them on the selected Image / Avatar / PhotoTile, or Icon for an SVG).
+
 ## Export
 
 ```http

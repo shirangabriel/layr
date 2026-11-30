@@ -50,6 +50,8 @@ export interface LintContext {
   components?: ComponentDef[]
   /** The active design system's tokens: enables the accessibility rules (contrast, touch targets, text size). */
   tokens?: DesignTokens
+  /** File names in the project's assets folder (`asset:<name>` refs); undefined = don't check. */
+  assets?: string[]
 }
 
 export interface LintReport {
@@ -82,10 +84,13 @@ export const LINT_RULES: Record<string, { severity: LintSeverity; description: s
   'touch-target': { severity: 'warning', description: 'Tap target below the platform minimum on a mobile layout: Apple 44pt drawn; Material 48dp (controls drawn under 32px can\'t be padded to it).' },
   'small-text': { severity: 'warning', description: 'A text role is smaller than 14px (body) or 11px (anything) in the design system.' },
   'missing-alt': { severity: 'warning', description: 'Image or photo tile without alt text / label.' },
+  'missing-asset': { severity: 'error', description: 'An asset:<name> reference to a file that is not in the project\'s assets.' },
   'legacy-screen': { severity: 'info', description: 'Screen uses legacy absolute elements instead of a layout tree.' },
 }
 
 const ICONS = new Set<string>(ICON_NAMES)
+/** Project asset reference prefix (`asset:logo.svg`); see agent-protocol/assets.ts. */
+const ASSET = 'asset:'
 const LAYOUT_KEYS = new Set(['grow', 'align', 'span', 'maxWidth', 'position'])
 const MIN_INSET = 16
 /** Nodes that are meant to run edge to edge (they inset their own content). */
@@ -319,8 +324,16 @@ function lintVariant(screenId: string, root: string, screenNodes: NodeMap, v: Va
         add(id, 'unknown-tone', `${n.component}.tone "${value}" is not a known tone (${TONES.join(', ')}; ${toneHint})`)
       }
     }
+    const assetMissing = (ref: string) => ctx.assets !== undefined && !ctx.assets.includes(ref.slice(ASSET.length))
     for (const [prop, name] of iconRefs(n)) {
-      if (typeof name === 'string' && !ICONS.has(name)) add(id, 'unknown-icon', `${n.component}.${prop}: unknown icon "${name}"`)
+      if (typeof name !== 'string') continue
+      if (name.startsWith(ASSET)) {
+        if (!/\.svg$/i.test(name)) add(id, 'unknown-icon', `${n.component}.${prop}: "${name}" must be an SVG asset to use as an icon (use Image for photos)`)
+        else if (assetMissing(name)) add(id, 'missing-asset', `${n.component}.${prop}: "${name}" isn't in the project's assets (${ctx.assets!.length ? ctx.assets!.join(', ') : 'none uploaded'})`)
+      } else if (!ICONS.has(name)) add(id, 'unknown-icon', `${n.component}.${prop}: unknown icon "${name}"`)
+    }
+    if (typeof n.src === 'string' && n.src.startsWith(ASSET) && assetMissing(n.src)) {
+      add(id, 'missing-asset', `${n.component}.src: "${n.src}" isn't in the project's assets (${ctx.assets!.length ? ctx.assets!.join(', ') : 'none uploaded'})`)
     }
 
     const layout = n.layout ?? {}

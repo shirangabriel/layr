@@ -2945,3 +2945,21 @@ body.is-dragging-node * {
   border-radius: 28px;
   box-shadow: var(--screen-shadow);
 }
+
+/* Short status note (asset uploads), bottom centre above the canvas toolbar. */
+.app-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  z-index: 80;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--chrome-bg);
+  color: var(--chrome-text);
+  border: 1px solid var(--chrome-border);
+  backdrop-filter: blur(12px);
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}

@@ -31,7 +31,7 @@ import { ShortcutsPanel } from './ShortcutsPanel'
 import { WhatsNew } from './WhatsNew'
 import { PropertiesPanel } from './PropertiesPanel'
 import { JourneysPanel } from './JourneysPanel'
-import { EMPTY_SCENE, type Selection } from './scene/types'
+import { EMPTY_SCENE, type Scene, type Selection } from './scene/types'
 import { syncSelection } from './selectionSync'
 import {
   applyTheme,
@@ -111,7 +111,42 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
   const [importFile, setImportFile] = useState<File | null>(null)
   const [fileOver, setFileOver] = useState(false)
 
-  // Drop a Figma export (.json) anywhere on Layr to import it.
+  // Dropped images become project assets; the selected Image / Avatar / PhotoTile (or Icon, for an SVG) uses it.
+  const dropTarget = useRef<{ selection: Selection; scene: Scene; mutate: typeof mutate }>({ selection, scene, mutate })
+  dropTarget.current = { selection, scene, mutate }
+  const [assetNote, setAssetNote] = useState<string | null>(null)
+  const uploadAssets = useCallback(async (files: File[]) => {
+    const names: string[] = []
+    try {
+      for (const f of files) {
+        const r = await fetch(`/api/v1/assets?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f })
+        const body = (await r.json()) as { asset?: { name: string; ref: string }; error?: string }
+        if (!r.ok || !body.asset) throw new Error(body.error ?? 'Upload failed')
+        names.push(body.asset.ref)
+      }
+      const { selection: sel, scene: sc, mutate: m } = dropTarget.current
+      const node = sel?.kind === 'element' ? sc.screens.find((x) => x.id === sel.screenId)?.nodes?.[sel.elementId] : undefined
+      const ref = names[0]!
+      if (sel?.kind === 'element' && node) {
+        const prop = ['Image', 'Avatar', 'PhotoTile'].includes(node.component) ? 'src' : node.component === 'Icon' && ref.endsWith('.svg') ? 'name' : null
+        if (prop) {
+          await m({ op: 'updateNode', screenId: sel.screenId, nodeId: node.id, props: { [prop]: ref, ...(node.component === 'PhotoTile' ? { kind: 'photo' } : {}) } })
+          setAssetNote(`Added ${ref} to ${node.id}`)
+          return
+        }
+      }
+      setAssetNote(`Uploaded ${names.join(', ')}; reference it as ${names.length > 1 ? 'asset:<name>' : ref}`)
+    } catch (err) {
+      setAssetNote(err instanceof Error ? err.message : String(err))
+    }
+  }, [])
+  useEffect(() => {
+    if (!assetNote) return
+    const t = setTimeout(() => setAssetNote(null), 5000)
+    return () => clearTimeout(t)
+  }, [assetNote])
+
+  // Drop a Figma export (.json) anywhere on Layr to import it; images become assets.
   useEffect(() => {
     const isFileDrag = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')
     let depth = 0
@@ -133,7 +168,13 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
       e.preventDefault()
       depth = 0
       setFileOver(false)
-      const file = e.dataTransfer?.files[0]
+      const files = Array.from(e.dataTransfer?.files ?? [])
+      const images = files.filter((f) => /^image\/(svg\+xml|png|jpeg|webp|gif)$/.test(f.type))
+      if (images.length) {
+        void uploadAssets(images)
+        return
+      }
+      const file = files[0]
       if (!file) return
       setImportFile(file)
       setImportOpen(true)
@@ -148,7 +189,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
       window.removeEventListener('dragover', onOver)
       window.removeEventListener('drop', onDrop)
     }
-  }, [])
+  }, [uploadAssets])
   // Renders of another layout (web, mobile:landscape…) or a screen state go through the off-screen stage, one at a time.
   const [stageJobs, setStageJobs] = useState<RenderRequest[]>([])
   const { controller, releaseController } = useAgentProtocol((req) => {
@@ -372,7 +413,8 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
           setImportFile(null)
         }}
       />
-      {fileOver && !importOpen && <div className="app-drop-hint">Drop a Figma export to import it</div>}
+      {fileOver && !importOpen && <div className="app-drop-hint">Drop a Figma export to import it, or images to add them as assets</div>}
+      {assetNote && <div className="app-toast" role="status">{assetNote}</div>}
 
       <div className="app-main">
         <WhatsNew

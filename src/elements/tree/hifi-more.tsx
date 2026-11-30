@@ -4,7 +4,7 @@
  * Visuals come from the pack's tokens, like hifi.tsx.
  */
 import type { CSSProperties, ReactNode } from 'react'
-import { IconGlyph } from '../../icons'
+import { IconGlyph, assetUrl } from '../../icons'
 import type { TreeNode } from '../../scene/tree/types'
 import { deepTone, padding, space, textStyle, toneColor, type Ctx, type Frame, type Kids } from './shared'
 
@@ -332,7 +332,7 @@ export function renderHifiMore(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids):
         ) : (
           <>
             {p.src ? (
-              <img src={str(p.src)} alt={str(p.label)} draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+              <img src={assetUrl(str(p.src))} alt={str(p.label)} draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
             ) : (
               <IconGlyph name="image" size={28} color={t.color.imageCaption} />
             )}

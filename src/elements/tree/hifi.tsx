@@ -1,6 +1,6 @@
 /** Hi-fi renderers: visuals from the active design-system pack's tokens. */
 import type { CSSProperties, ReactNode } from 'react'
-import { IconGlyph } from '../../icons'
+import { IconGlyph, assetUrl } from '../../icons'
 import type { DesignTokens } from '../../design-system/types'
 import { renderHifiMore } from './hifi-more'
 import type { Align, Justify, TextRole, TreeNode } from '../../scene/tree/types'
@@ -121,7 +121,7 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
       const circle = p.shape === 'circle'
       return frame(
         p.src ? (
-          <img src={str(p.src)} alt={str(p.alt)} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+          <img src={assetUrl(str(p.src))} alt={str(p.alt)} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
         ) : (
           <span style={{ color: t.color.imageCaption, fontSize: 13, fontFamily: ctx.font, padding: 8, textAlign: 'center' }}>{str(p.alt, 'Image')}</span>
         ),
@@ -151,9 +151,10 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
         .join('')
         .slice(0, 2)
         .toUpperCase()
-      return frame(initials, {
+      return frame(p.src && !ctx.wire ? <img src={assetUrl(str(p.src))} alt={str(p.name)} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : initials, {
         width: size,
         height: size,
+        overflow: 'hidden',
         borderRadius: '50%',
         display: 'flex',
         alignItems: 'center',
