@@ -9,6 +9,9 @@ const TIMEOUT_MS = 15_000
 type Pending = {
   res: ServerResponse
   timer: ReturnType<typeof setTimeout>
+  /** SSE clients when asked: every open canvas tab answers, so errors wait for the rest. */
+  expected: number
+  errors: string[]
 }
 
 const pending = new Map<string, Pending>()
@@ -59,6 +62,11 @@ function resolveScreens(
   return ids
 }
 
+/** A canvas error: 409 when the screen is on another page ("switch with ..."), else 500. */
+function sendRenderError(res: ServerResponse, error: string) {
+  sendJson(res, /switch with/.test(error) ? 409 : 500, { error })
+}
+
 /** Handles render routes; returns false when the path isn't one. */
 export function handleRenderRoute(
   req: Connect.IncomingMessage,
@@ -81,10 +89,12 @@ export function handleRenderRoute(
       }
       const requestId = randomUUID()
       const timer = setTimeout(() => {
+        const entry = pending.get(requestId)
         pending.delete(requestId)
-        sendJson(res, 504, { error: 'Timed out waiting for the canvas to render' })
+        if (entry?.errors.length) sendRenderError(res, entry.errors[0]!)
+        else sendJson(res, 504, { error: 'Timed out waiting for the canvas to render' })
       }, TIMEOUT_MS)
-      pending.set(requestId, { res, timer })
+      pending.set(requestId, { res, timer, expected: sseClientCount(), errors: [] })
       res.on('close', () => {
         if (pending.delete(requestId)) clearTimeout(timer)
       })
@@ -110,26 +120,36 @@ export function handleRenderRoute(
       )
       return true
     }
-    // First reply wins: claim it before reading the body.
-    pending.delete(requestId)
-    clearTimeout(entry.timer)
+    const png = (req.headers['content-type'] ?? '').startsWith('image/png')
+    // First PNG wins: claim it before reading the body. A tab that can't see the screen
+    // (another page) must not beat one that is still capturing, so errors wait.
+    if (png) {
+      pending.delete(requestId)
+      clearTimeout(entry.timer)
+    }
     void readRaw(req)
       .then((body) => {
-        if ((req.headers['content-type'] ?? '').startsWith('image/png')) {
+        if (png) {
           entry.res.statusCode = 200
           entry.res.setHeader('Content-Type', 'image/png')
           entry.res.end(body)
-        } else {
+        } else if (pending.get(requestId) === entry) {
           const { error } = JSON.parse(body.toString('utf8') || '{}') as { error?: string }
-          // "switch with ..." means the screen is on another page: a conflict, not a failure.
-          sendJson(entry.res, /switch with/.test(error ?? '') ? 409 : 500, {
-            error: error ?? 'Render failed',
-          })
+          entry.errors.push(error ?? 'Render failed')
+          if (entry.errors.length >= entry.expected) {
+            pending.delete(requestId)
+            clearTimeout(entry.timer)
+            sendRenderError(entry.res, entry.errors[0]!)
+          }
         }
         sendJson(res, 200, { ok: true })
       })
       .catch((err) => {
-        sendJson(entry.res, 500, { error: String(err) })
+        if (pending.get(requestId) === entry || png) {
+          pending.delete(requestId)
+          clearTimeout(entry.timer)
+          sendJson(entry.res, 500, { error: String(err) })
+        }
         sendJson(res, 400, { error: String(err) })
       })
     return true

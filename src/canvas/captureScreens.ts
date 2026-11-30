@@ -43,15 +43,21 @@ export async function captureScreens(
   const shots: HTMLCanvasElement[] = []
   for (const id of screenIds) {
     const el = document.querySelector<HTMLElement>(`.mobile-screen[data-screen-id="${CSS.escape(id)}"]`)!
-    shots.push(
-      await toCanvas(el, {
-        pixelRatio: scale,
-        filter: keep,
-        // Canvas placement and selection outline aren't part of the screen. Static ignores
-        // every inset (the cloned computed style also carries logical inset-* longhands).
-        style: { position: 'static', transform: 'none', outline: 'none', boxShadow: 'none' },
-      }),
-    )
+    // Hides node selection outlines while the clone reads computed styles.
+    el.classList.add('is-rendering')
+    try {
+      shots.push(
+        await toCanvas(el, {
+          pixelRatio: scale,
+          filter: keep,
+          // Canvas placement, selection outline and journey dimming aren't part of the screen. Static
+          // ignores every inset (the cloned computed style also carries logical inset-* longhands).
+          style: { position: 'static', transform: 'none', outline: 'none', boxShadow: 'none', opacity: '1' },
+        }),
+      )
+    } finally {
+      el.classList.remove('is-rendering')
+    }
   }
 
   const gap = GAP * scale

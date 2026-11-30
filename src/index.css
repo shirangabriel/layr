@@ -2094,6 +2094,12 @@ button {
   outline-color: transparent;
 }
 
+/* Render API capture (src/canvas/captureScreens.ts): no selection outlines in the PNG. */
+.mobile-screen.is-rendering .tn,
+.mobile-screen.is-rendering .el {
+  outline-color: transparent !important;
+}
+
 .tn::-webkit-scrollbar {
   display: none;
 }
