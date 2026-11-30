@@ -78,6 +78,7 @@ npm run mcp
 | `layr_mutate_scene` | `POST /api/scene/mutate` (response includes `lint` for touched screens) |
 | `layr_get_catalog` | `GET /api/v1/catalog` |
 | `layr_lint` | `GET /api/v1/lint` |
+| `layr_render_screen` / `layr_render_screens` | `GET /api/v1/screens/:id/render.png`, `GET /api/v1/render.png`: PNG image content; `screenIds` or `journeyId` for several, `scale` 1-3 (default 1) |
 | `layr_get_project` | active project from `GET /api/projects` |
 | `layr_set_fidelity` | `POST /api/projects/fidelity` |
 | `layr_set_theme` | `POST /api/projects/theme` |
@@ -95,8 +96,9 @@ Chat-driven (no canvas command box):
 1. `layr_acquire_controller`
 2. `layr_get_catalog` once; `layr_get_selection` / `layr_get_scene` as needed
 3. `layr_mutate_scene` … and fix what its `lint` reports
-4. `layr_lint` before saying you're done
-5. `layr_release_controller` when idle
+4. `layr_render_screen` to look at what you built, then refine
+5. `layr_lint` before saying you're done
+6. `layr_release_controller` when idle
 
 `layr_claim_command` / complete are optional (for queue adapters only).
 

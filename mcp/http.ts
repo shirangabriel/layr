@@ -53,3 +53,15 @@ export async function layrFetch<T = unknown>(
     return text as T
   }
 }
+
+/** Like layrFetch, but returns the raw response bytes (for PNG renders). */
+export async function layrFetchBuffer(
+  config: LayrConfig,
+  path: string,
+): Promise<Buffer> {
+  const res = await fetch(`${config.baseUrl}${path}`, {
+    headers: { 'X-Layr-Agent-Id': config.agentId },
+  })
+  if (!res.ok) throw new LayrHttpError(res.status, (await res.text()) || res.statusText)
+  return Buffer.from(await res.arrayBuffer())
+}

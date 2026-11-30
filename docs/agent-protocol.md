@@ -161,6 +161,30 @@ Removing a screen removes it from journeys. Lint: `broken-link`, `self-link`, `j
 `POST /api/scene/mutate` responds with `lint` (same shape as `GET /api/v1/lint`) for the screens
 the call touched, so an agent sees mistakes immediately.
 
+## Render
+
+```http
+GET /api/v1/screens/:screenId/render.png[?scale=1..3]
+GET /api/v1/render.png[?screens=a,b,c | ?journey=<journeyId>][&scale=1..3]
+```
+
+Returns a PNG of the screen as the canvas draws it (design system, theme font, fidelity), without
+editor chrome, at its real size times `scale` (default 2; iphone-14 at 2 is 780x1688). Several
+screens are composited left to right on a light grey background with a 48px gap (the order given,
+a journey's steps, or with no parameters every screen on the active page).
+
+Screens are only drawn by the canvas, so the server asks an open canvas tab over the SSE stream
+(`event: render`, `{ requestId, screenIds, scale }`). The tab replies with
+`POST /api/v1/render/:requestId` (raw `image/png`, or `{ error }`); the first reply wins.
+It never changes the user's page, platform, zoom or selection.
+
+| Status | Meaning |
+| --- | --- |
+| 404 | unknown screen or journey (names the id) |
+| 409 | screen is on another page (`setActivePage` first), or the request was already answered |
+| 503 | no canvas open in a browser |
+| 504 | the canvas did not answer within 15s |
+
 ## Catalog and lint
 
 ```http

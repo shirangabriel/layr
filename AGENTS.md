@@ -24,7 +24,8 @@ Typical control loop (chat-driven — there is no canvas command box):
 1. User selects on the canvas and instructs you in chat.
 2. `POST /api/v1/controller/acquire` with your `agentId` (single controller lease).
 3. Read selection (`GET /api/v1/selection`) / scene; mutate via `POST /api/scene/mutate` with header `X-Layr-Agent-Id`.
-4. Heartbeat every ~30s while working; `POST /api/v1/controller/release` when idle.
+4. After building or changing a screen, render it, look, and refine: `layr_render_screen` / `layr_render_screens` (`GET /api/v1/screens/:id/render.png`). Needs the canvas open in a browser and the screen on the active page.
+5. Heartbeat every ~30s while working; `POST /api/v1/controller/release` when idle.
 
 The optional command queue (`/api/v1/commands`) is for adapters only — do not wait on it for normal chat work.
 

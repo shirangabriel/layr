@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as z from 'zod'
-import { layrFetch, loadConfig, type LayrConfig } from './http.js'
+import { layrFetch, layrFetchBuffer, loadConfig, type LayrConfig } from './http.js'
 
 const config = loadConfig()
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null
@@ -316,6 +316,51 @@ function createServer(): McpServer {
         const qs = q.toString()
         return layrFetch(config, `/api/v1/lint${qs ? `?${qs}` : ''}`)
       }),
+  )
+
+  const scaleSchema = z.number().int().min(1).max(3).optional().describe('Pixel ratio 1-3 (default 1)')
+  const renderResult = async (qs: string) => {
+    try {
+      const png = await layrFetchBuffer(config, `/api/v1/render.png?${qs}`)
+      return {
+        content: [{ type: 'image' as const, data: png.toString('base64'), mimeType: 'image/png' }],
+      }
+    } catch (err) {
+      return textResult({ error: err instanceof Error ? err.message : String(err) }, true)
+    }
+  }
+
+  server.registerTool(
+    'layr_render_screen',
+    {
+      description:
+        'Render one screen to a PNG so you can see it (no editor chrome). Needs the Layr canvas open in a browser, and the screen on the active page. Use it after building or changing a screen: look, then refine.',
+      inputSchema: {
+        screenId: z.string(),
+        scale: scaleSchema,
+      },
+    },
+    ({ screenId, scale }) =>
+      renderResult(`screens=${encodeURIComponent(screenId)}&scale=${scale ?? 1}`),
+  )
+
+  server.registerTool(
+    'layr_render_screens',
+    {
+      description:
+        "Render several screens side by side to one PNG, in the order given. Give screenIds, or journeyId for that journey's steps; with neither, every screen on the active page. Needs the Layr canvas open in a browser.",
+      inputSchema: {
+        screenIds: z.array(z.string()).optional(),
+        journeyId: z.string().optional(),
+        scale: scaleSchema,
+      },
+    },
+    ({ screenIds, journeyId, scale }) => {
+      const q = new URLSearchParams({ scale: String(scale ?? 1) })
+      if (journeyId) q.set('journey', journeyId)
+      else if (screenIds?.length) q.set('screens', screenIds.join(','))
+      return renderResult(q.toString())
+    },
   )
 
   server.registerTool(
