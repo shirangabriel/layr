@@ -1,4 +1,5 @@
 import { appleAdapter } from './adapters/apple'
+import { customAdapter } from './adapters/custom'
 import { materialAdapter } from './adapters/material'
 import { wireframeAdapter } from './adapters/wireframe'
 import { listDesignSystems, registerAdapter } from './registry'
@@ -11,6 +12,7 @@ export function bootstrapDesignSystems() {
   if (bootstrapped) return
   registerAdapter(materialAdapter)
   registerAdapter(appleAdapter)
+  registerAdapter(customAdapter) // default tokens = material; the canvas swaps in the project's tokens.json
   registerAdapter(wireframeAdapter)
   bootstrapped = true
   const registered = listDesignSystems().map((p) => p.id).filter((id) => id !== 'wireframe')

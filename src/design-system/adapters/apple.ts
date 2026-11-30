@@ -1,4 +1,4 @@
-import type { DesignSystemAdapter, DesignSystemPack, PrimarySwatch } from '../types'
+import type { DesignSystemAdapter, DesignSystemPack, PrimarySwatch } from '../types.js'
 
 /** Apple HIG system / accent colors for mockups. */
 const APPLE_PRIMARIES: PrimarySwatch[] = [
@@ -43,11 +43,40 @@ export const appleAdapter: DesignSystemAdapter = {
           imagePlaceholder: '#E5E5EA',
           imagePlaceholderBorder: '#C6C6C8',
           imageCaption: '#8E8E93',
+          secondary: '#8E8E93',
+          onSecondary: '#FFFFFF',
+          tertiary: '#AF52DE',
+          onTertiary: '#FFFFFF',
+          primaryContainer: '#D6E8FF',
+          onPrimaryContainer: '#003A80',
+          secondaryContainer: '#E5E5EA',
+          onSecondaryContainer: '#3C3C43',
+          surfaceContainerLow: '#FFFFFF',
+          surfaceContainer: '#FFFFFF',
+          surfaceContainerHigh: '#E5E5EA',
+          outlineVariant: '#E5E5EA',
+          error: '#D92D20',
+          onError: '#FFFFFF',
+          errorContainer: '#F9DEDC',
+          onErrorContainer: '#410E0B',
+          success: '#12B76A',
+          onSuccess: '#FFFFFF',
+          warning: '#F79009',
+          onWarning: '#000000',
         },
         radius: {
           button: 12,
           field: 10,
           image: 16,
+          card: 16,
+          chip: 16,
+          sheet: 12,
+        },
+        elevation: {
+          0: 'none',
+          1: '0 1px 3px rgba(0,0,0,.12)',
+          2: '0 4px 12px rgba(0,0,0,.12)',
+          3: '0 8px 24px rgba(0,0,0,.16)',
         },
         typography: {
           labelFontSize: 17,
@@ -73,7 +102,9 @@ export const appleAdapter: DesignSystemAdapter = {
         field: {
           height: 44,
           borderWidth: 0,
+          style: 'filled',
         },
+        card: { style: 'filled' },
       },
     }
   },

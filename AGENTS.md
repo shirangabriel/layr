@@ -24,7 +24,8 @@ Typical control loop (chat-driven — there is no canvas command box):
 1. User selects on the canvas and instructs you in chat.
 2. `POST /api/v1/controller/acquire` with your `agentId` (single controller lease).
 3. Read selection (`GET /api/v1/selection`) / scene; mutate via `POST /api/scene/mutate` with header `X-Layr-Agent-Id`.
-4. Heartbeat every ~30s while working; `POST /api/v1/controller/release` when idle.
+4. After building or changing a screen, render it, look, and refine: `layr_render_screen` / `layr_render_screens` (`GET /api/v1/screens/:id/render.png`). Needs the canvas open in a browser and the screen on the active page; pass `layout` (`web`, `mobile:landscape`…) to check another layout without changing the user's view.
+5. Heartbeat every ~30s while working; `POST /api/v1/controller/release` when idle.
 
 The optional command queue (`/api/v1/commands`) is for adapters only — do not wait on it for normal chat work.
 
@@ -88,6 +89,11 @@ Two separate settings:
 - **Theme** (hi-fi look, per project): design system (Material, Apple HIG), primary color and font.
   Set with `layr_set_theme` / `POST /api/projects/theme` when the user asks; read with `layr_get_project`.
   Each design system brings its own type scale, so `Text.role` is all you choose.
+- **Custom design system:** `designSystem: "custom"` renders through the project's `tokens.json`
+  (colours, type scale, radii, elevation, component styles), deep-merged onto Material or Apple.
+  Write it with `layr_set_tokens` / `POST /api/projects/tokens`, read the resolved values with
+  `layr_get_tokens`; the schema is in the catalog (`customTokens`). Invalid tokens return the failing path.
+  Custom roles in `color.custom` (e.g. per-status colours) are usable as `tone` on `Text`, `Icon` and `Badge`.
 
 The screen JSON is identical in both fidelities, so never write wireframe-specific content.
 

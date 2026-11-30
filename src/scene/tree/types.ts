@@ -94,7 +94,8 @@ export const CONTAINERS: ReadonlySet<ComponentName> = new Set([
 ])
 
 export type TextRole = 'display' | 'title' | 'headline' | 'body' | 'label' | 'caption'
-export type Tone = 'default' | 'muted' | 'primary' | 'danger' | 'success'
+/** Built-in tones, or a custom role from the project's tokens.json (`color.custom`, custom design system). */
+export type Tone = 'default' | 'muted' | 'primary' | 'danger' | 'success' | (string & {})
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'danger'
 export type Surface = 'default' | 'muted' | 'primary'
 
@@ -179,11 +180,12 @@ export type PropType =
   | 'percent'
   | 'index'
   | 'aspect'
+  | 'tone'
   | readonly string[]
 
 const ALIGNS = ['start', 'center', 'end', 'stretch'] as const
 const TEXT_ALIGN = ['start', 'center', 'end'] as const
-const TONES = ['default', 'muted', 'primary', 'danger', 'success'] as const
+export const TONES = ['default', 'muted', 'primary', 'danger', 'success'] as const
 const SIZES = ['sm', 'md', 'lg'] as const
 const SURFACES = ['default', 'muted', 'primary'] as const
 
@@ -204,11 +206,11 @@ export const PROPS: Record<ComponentName, Record<string, PropType>> = {
   Divider: {},
   Spacer: { size: 'space' },
   Overlay: {},
-  Text: { text: 'string', role: ['display', 'title', 'headline', 'body', 'label', 'caption'], tone: TONES, align: TEXT_ALIGN, maxLines: 'number' },
-  Icon: { name: 'icon', size: SIZES, tone: TONES },
+  Text: { text: 'string', role: ['display', 'title', 'headline', 'body', 'label', 'caption'], tone: 'tone', align: TEXT_ALIGN, maxLines: 'number' },
+  Icon: { name: 'icon', size: SIZES, tone: 'tone' },
   Image: { alt: 'string', src: 'string', aspect: 'aspect', height: 'number', width: 'number', shape: ['rounded', 'circle', 'square'] },
   Avatar: { name: 'string', src: 'string', size: SIZES },
-  Badge: { text: 'string', tone: TONES },
+  Badge: { text: 'string', tone: 'tone' },
   Button: { label: 'string', variant: ['primary', 'secondary', 'tertiary', 'danger'], size: SIZES, icon: 'icon', iconPosition: ['start', 'end'], disabled: 'boolean' },
   IconButton: { icon: 'icon', label: 'string', variant: ['primary', 'secondary', 'tertiary'] },
   TextField: { label: 'string', placeholder: 'string', value: 'string', kind: ['text', 'email', 'password', 'search', 'multiline'], helper: 'string', error: 'string', leadingIcon: 'icon', trailingIcon: 'icon' },

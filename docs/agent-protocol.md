@@ -161,6 +161,34 @@ Removing a screen removes it from journeys. Lint: `broken-link`, `self-link`, `j
 `POST /api/scene/mutate` responds with `lint` (same shape as `GET /api/v1/lint`) for the screens
 the call touched, so an agent sees mistakes immediately.
 
+## Render
+
+```http
+GET /api/v1/screens/:screenId/render.png[?scale=1..3][&layout=…]
+GET /api/v1/render.png[?screens=a,b,c | ?journey=<journeyId>][&scale=1..3][&layout=…]
+```
+
+Returns a PNG of the screen as the canvas draws it (design system, theme font, fidelity), without
+editor chrome, at its real size times `scale` (default 2; iphone-14 at 2 is 780x1688). Several
+screens are composited left to right on a light grey background with a 48px gap (the order given,
+a journey's steps, or with no parameters every screen on the active page).
+
+`layout` (`mobile`, `mobile:landscape`, `web`, `desktop`; a platform the project targets) renders that
+layout instead of what the canvas shows: the canvas mounts the screens off-screen in that layout, with
+their overrides applied, so it also works for screens on other pages. 400 for an invalid layout.
+
+Screens are only drawn by the canvas, so the server asks an open canvas tab over the SSE stream
+(`event: render`, `{ requestId, screenIds, scale, layout }`). The tab replies with
+`POST /api/v1/render/:requestId` (raw `image/png`, or `{ error }`); the first reply wins.
+It never changes the user's page, platform, zoom or selection.
+
+| Status | Meaning |
+| --- | --- |
+| 404 | unknown screen or journey (names the id) |
+| 409 | screen is on another page (`setActivePage` first), or the request was already answered |
+| 503 | no canvas open in a browser |
+| 504 | the canvas did not answer within 15s |
+
 ## Catalog and lint
 
 ```http
@@ -198,11 +226,22 @@ GET  /api/projects                    # each project: platforms, activePlatform,
 POST /api/projects/platform  { "activePlatform": "web" }
 POST /api/projects/fidelity  { "fidelity": "hifi" }
 POST /api/projects/theme     { "designSystem": "apple", "primaryColor": "#3B82F6", "font": "inter" }
+GET  /api/projects/tokens    # { tokens: <tokens.json or null>, resolved: <final DesignTokens> }
+POST /api/projects/tokens    { "tokens": { "extends": "material", "color": { "primary": "#0B6E4F" } } }   # null deletes
 ```
 
 All take an optional `projectId` (default: active). Theme fields are partial; `null` resets one
 to the design system's default. The theme is stored in `project.json`, so every browser and
-agent sees the same look. (`GET/PUT /api/design-system` still work and map to `theme.designSystem`.)
+agent sees the same look.
+
+`designSystem: "custom"` renders through the project's `tokens.json` (`.layr/projects/<id>/tokens.json`),
+deep-merged onto Material (or Apple with `"extends": "apple"`). Every key is optional; colours are `#RRGGBB`
+and a fill without its `on-` pair gets a contrast-derived one. Invalid tokens return 400 with the failing
+path (`color.primary: must be #RRGGBB`). The schema is in the catalog (`customTokens`).
+Each `color.custom` role (e.g. `paused`) is usable as `tone` on `Text`, `Icon` and `Badge`; lint reports
+`unknown-tone` for a tone that is neither built in nor a role of the active project's tokens.
+
+(`GET/PUT /api/design-system` still work and map to `theme.designSystem`.)
 
 ## Figma import
 

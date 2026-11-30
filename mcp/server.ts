@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as z from 'zod'
-import { layrFetch, loadConfig, type LayrConfig } from './http.js'
+import { layrFetch, layrFetchBuffer, loadConfig, type LayrConfig } from './http.js'
 
 const config = loadConfig()
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null
@@ -216,7 +216,7 @@ function createServer(): McpServer {
       description:
         'Set the active project\'s hi-fi look. Any subset of designSystem, primaryColor, font; null resets a field to the design-system default. Valid values are in layr_get_catalog (designSystems, fonts). Only visible in hi-fi fidelity.',
       inputSchema: {
-        designSystem: z.string().nullable().optional().describe('e.g. "material", "apple"'),
+        designSystem: z.string().nullable().optional().describe('"material", "apple" or "custom" (the project\'s tokens.json, see layr_set_tokens)'),
         primaryColor: z.string().nullable().optional().describe('#RRGGBB'),
         font: z.string().nullable().optional().describe('Google font id, e.g. "inter"; null = the system font'),
       },
@@ -226,6 +226,36 @@ function createServer(): McpServer {
         layrFetch(config, '/api/projects/theme', {
           method: 'POST',
           body: JSON.stringify(patch),
+        }),
+      ),
+  )
+
+  server.registerTool(
+    'layr_get_tokens',
+    {
+      description:
+        'Read the active project\'s custom design-system tokens: { tokens: <tokens.json or null>, resolved: <final merged DesignTokens> }.',
+    },
+    async () => safe(() => layrFetch(config, '/api/projects/tokens')),
+  )
+
+  server.registerTool(
+    'layr_set_tokens',
+    {
+      description:
+        'Write the active project\'s tokens.json for the "custom" design system (then layr_set_theme { designSystem: "custom" }). Every key optional, deep-merged onto the base pack; colours #RRGGBB. Schema: layr_get_catalog -> customTokens. Pass null to delete the file. Invalid tokens are rejected with the failing path.',
+      inputSchema: {
+        tokens: z
+          .record(z.string(), z.unknown())
+          .nullable()
+          .describe('e.g. { "extends": "material", "color": { "primary": "#0B6E4F" }, "radius": { "card": 16 } }'),
+      },
+    },
+    async ({ tokens }) =>
+      safe(() =>
+        layrFetch(config, '/api/projects/tokens', {
+          method: 'POST',
+          body: JSON.stringify({ tokens }),
         }),
       ),
   )
@@ -316,6 +346,61 @@ function createServer(): McpServer {
         const qs = q.toString()
         return layrFetch(config, `/api/v1/lint${qs ? `?${qs}` : ''}`)
       }),
+  )
+
+  const scaleSchema = z.number().int().min(1).max(3).optional().describe('Pixel ratio 1-3 (default 1)')
+  const layoutSchema = z
+    .string()
+    .optional()
+    .describe('Render this layout instead of what the canvas shows: "mobile", "mobile:landscape", "web", "desktop" (must be a platform the project targets). The user\'s view is not changed.')
+  const renderResult = async (qs: string) => {
+    try {
+      const png = await layrFetchBuffer(config, `/api/v1/render.png?${qs}`)
+      return {
+        content: [{ type: 'image' as const, data: png.toString('base64'), mimeType: 'image/png' }],
+      }
+    } catch (err) {
+      return textResult({ error: err instanceof Error ? err.message : String(err) }, true)
+    }
+  }
+
+  server.registerTool(
+    'layr_render_screen',
+    {
+      description:
+        'Render one screen to a PNG so you can see it (no editor chrome). Needs the Layr canvas open in a browser, and the screen on the active page. Use it after building or changing a screen: look, then refine.',
+      inputSchema: {
+        screenId: z.string(),
+        scale: scaleSchema,
+        layout: layoutSchema,
+      },
+    },
+    ({ screenId, scale, layout }) => {
+      const q = new URLSearchParams({ screens: screenId, scale: String(scale ?? 1) })
+      if (layout) q.set('layout', layout)
+      return renderResult(q.toString())
+    },
+  )
+
+  server.registerTool(
+    'layr_render_screens',
+    {
+      description:
+        "Render several screens side by side to one PNG, in the order given. Give screenIds, or journeyId for that journey's steps; with neither, every screen on the active page. Needs the Layr canvas open in a browser.",
+      inputSchema: {
+        screenIds: z.array(z.string()).optional(),
+        journeyId: z.string().optional(),
+        scale: scaleSchema,
+        layout: layoutSchema,
+      },
+    },
+    ({ screenIds, journeyId, scale, layout }) => {
+      const q = new URLSearchParams({ scale: String(scale ?? 1) })
+      if (layout) q.set('layout', layout)
+      if (journeyId) q.set('journey', journeyId)
+      else if (screenIds?.length) q.set('screens', screenIds.join(','))
+      return renderResult(q.toString())
+    },
   )
 
   server.registerTool(

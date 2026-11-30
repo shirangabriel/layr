@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { adaptCustomTokens } from './adapters/custom'
 import { normalizeHex, onPrimaryFor } from './color'
 import {
   ensureGoogleFontLoaded,
@@ -76,7 +77,8 @@ function withPrimary(
     (s) => normalizeHex(s.value) === normalizeHex(primary),
   )
   const onPrimary = onPrimaryFor(primary, swatch?.onPrimary)
-  const tintCaption = base.adapterId === 'material'
+  // Packs that tint the image caption with the primary (Material, custom on Material) keep doing so.
+  const tintCaption = normalizeHex(base.tokens.color.imageCaption) === normalizeHex(base.tokens.color.primary)
   return {
     ...base,
     tokens: {
@@ -91,6 +93,31 @@ function withPrimary(
   }
 }
 
+/** The project's `tokens.json` as a pack; reloads when projects change (agents edit it over the API). */
+function useCustomPack(projectId: string | undefined): DesignSystemPack | null {
+  const [pack, setPack] = useState<DesignSystemPack | null>(null)
+  useEffect(() => {
+    if (!projectId) return
+    let live = true
+    const load = () => {
+      fetch(`/api/projects/tokens?projectId=${encodeURIComponent(projectId)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((body: { tokens: unknown } | null) => {
+          if (live && body) setPack(adaptCustomTokens(body.tokens))
+        })
+        .catch(() => {})
+    }
+    load()
+    const hot = import.meta.hot
+    hot?.on('projects:update', load)
+    return () => {
+      live = false
+      hot?.off('projects:update', load)
+    }
+  }, [projectId])
+  return pack
+}
+
 /**
  * Wireframe is a fidelity, not a design system: its pack stays registered (it
  * drives legacy v1 elements in wireframe fidelity) but is hidden from the picker.
@@ -103,17 +130,23 @@ const WIREFRAME_PACK_ID = 'wireframe'
  * through `onThemeChange`; only the font preview (arrow-key browsing) is local.
  */
 export function DesignSystemProvider({
+  projectId,
   theme,
   onThemeChange,
   children,
 }: {
+  projectId?: string
   theme: ProjectTheme | undefined
   onThemeChange: (patch: ThemePatch) => void
   children: ReactNode
 }) {
+  const customPack = useCustomPack(projectId)
   const packs = useMemo(
-    () => listDesignSystems().filter((p) => p.id !== WIREFRAME_PACK_ID),
-    [],
+    () =>
+      listDesignSystems()
+        .filter((p) => p.id !== WIREFRAME_PACK_ID)
+        .map((p) => (p.id === 'custom' && customPack ? customPack : p)),
+    [customPack],
   )
   const defaultId = packs[0]?.id ?? 'material'
   const id =
@@ -124,7 +157,7 @@ export function DesignSystemProvider({
   const fontId: MockupFontId = theme?.font ?? 'pack'
   const [previewFontId, setPreviewFontId] = useState<MockupFontId | null>(null)
 
-  const basePack = getDesignSystem(id) ?? packs[0]!
+  const basePack = packs.find((p) => p.id === id) ?? packs[0]!
   const pack = useMemo(
     () => withPrimary(basePack, primaryOverride),
     [basePack, primaryOverride],

@@ -71,7 +71,10 @@ function scaleLayoutToDevice(
 ): PlatformLayout {
   const fromId = layout.deviceId
   if (fromId === nextDeviceId) {
-    return { ...layout, deviceId: nextDeviceId }
+    // Same device: keep the frame, but repair one saved without a size.
+    if (layout.width > 0 && layout.height > 0) return { ...layout, deviceId: nextDeviceId }
+    const orient = platform === 'mobile' ? (layout.orientation ?? 'portrait') : 'portrait'
+    return { ...layout, deviceId: nextDeviceId, ...frameForDevice(nextDeviceId, orient) }
   }
   const from = getDevice(fromId)
   const to = getDevice(nextDeviceId)

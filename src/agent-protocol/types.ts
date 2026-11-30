@@ -76,6 +76,7 @@ export type ProtocolEventType =
   | 'controller'
   | 'comment'
   | 'scene'
+  | 'render'
   | 'hello'
 
 export interface ProtocolEvent<T = unknown> {

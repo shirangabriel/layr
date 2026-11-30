@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Canvas } from './canvas/Canvas'
 import { useAgentProtocol } from './agent-protocol/useAgentProtocol'
+import { answerRender } from './canvas/captureScreens'
+import { RenderStage } from './canvas/RenderStage'
+import type { RenderRequest } from './agent-protocol/useAgentProtocol'
 import { ControllerChip } from './ControllerChip'
 import { DesignSystemBar } from './DesignSystemBar'
 import {
@@ -146,7 +149,14 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
       window.removeEventListener('drop', onDrop)
     }
   }, [])
-  const { controller, releaseController } = useAgentProtocol()
+  // Renders of another layout (web, mobile:landscape…) go through the off-screen stage, one at a time.
+  type StageJob = RenderRequest & { layout: NonNullable<RenderRequest['layout']> }
+  const [stageJobs, setStageJobs] = useState<StageJob[]>([])
+  const { controller, releaseController } = useAgentProtocol((req) => {
+    const layout = req.layout
+    if (layout) setStageJobs((jobs) => [...jobs, { ...req, layout }])
+    else void answerRender(scene, req)
+  })
 
   const activeJourneyId = activeJourneyByProject[activeId] ?? null
   const activeJourney = scene.journeys?.find((j) => j.id === activeJourneyId) ?? null
@@ -450,6 +460,17 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
 
         {error && <div className="scene-error">{error}</div>}
 
+        {stageJobs[0] && !loading && (
+          <RenderStage
+            key={stageJobs[0].requestId}
+            job={stageJobs[0]}
+            scene={scene}
+            platforms={platforms}
+            fidelity={fidelity}
+            onDone={() => setStageJobs((jobs) => jobs.slice(1))}
+          />
+        )}
+
         <Canvas
           scene={loading ? EMPTY_SCENE : scene}
           selection={selection}
@@ -628,7 +649,7 @@ export default function App() {
     if (legacy) onThemeChange(legacy)
   }, [activeThemeless, onThemeChange])
   return (
-    <DesignSystemProvider theme={activeProject?.theme} onThemeChange={onThemeChange}>
+    <DesignSystemProvider projectId={activeProject?.id} theme={activeProject?.theme} onThemeChange={onThemeChange}>
       <AppShell projectsApi={projectsApi} />
     </DesignSystemProvider>
   )

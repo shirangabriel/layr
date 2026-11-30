@@ -2094,6 +2094,24 @@ button {
   outline-color: transparent;
 }
 
+/* Render API off-screen stage (src/canvas/RenderStage.tsx): screens in a layout the canvas isn't showing. */
+.render-stage {
+  position: fixed;
+  left: -100000px;
+  top: 0;
+  pointer-events: none;
+}
+
+.render-stage-slot {
+  position: relative;
+}
+
+/* Render API capture (src/canvas/captureScreens.ts): no selection outlines in the PNG. */
+.mobile-screen.is-rendering .tn,
+.mobile-screen.is-rendering .el {
+  outline-color: transparent !important;
+}
+
 .tn::-webkit-scrollbar {
   display: none;
 }
