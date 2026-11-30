@@ -12,6 +12,8 @@ import type { Journey, MobileScreen, Scene } from '../types.ts'
 import { resolveNode } from './ops.ts'
 import { COLOR_KEYS } from '../../design-system/custom-tokens.ts'
 import { applyScreenState } from './states.ts'
+import { lintA11y } from './a11y.ts'
+import type { DesignTokens } from '../../design-system/types.ts'
 import { DEFAULT_SLOT, expandInstances, slotsOf, type ComponentDef } from './components.ts'
 import {
   CONTAINERS,
@@ -46,6 +48,8 @@ export interface LintContext {
   customTones?: string[]
   /** Project components (taken from the scene by lintScene). */
   components?: ComponentDef[]
+  /** The active design system's tokens: enables the accessibility rules (contrast, touch targets, text size). */
+  tokens?: DesignTokens
 }
 
 export interface LintReport {
@@ -74,6 +78,10 @@ export const LINT_RULES: Record<string, { severity: LintSeverity; description: s
   'instance-prop': { severity: 'error', description: "Instance prop or variant the component doesn't declare, or a value of the wrong type." },
   'slot-misuse': { severity: 'warning', description: "Slot outside a component, or an Instance child filling a slot the component doesn't have." },
   'bad-style': { severity: 'error', description: 'style uses an unknown key, a raw colour or an unknown colour role / radius / elevation (tokens only).' },
+  contrast: { severity: 'error', description: 'Text below WCAG AA contrast (4.5:1, large text 3:1) or an icon below 3:1, with the project\'s design tokens.' },
+  'touch-target': { severity: 'warning', description: 'Tap target below the platform minimum on a mobile layout: Apple 44pt drawn; Material 48dp (controls drawn under 32px can\'t be padded to it).' },
+  'small-text': { severity: 'warning', description: 'A text role is smaller than 14px (body) or 11px (anything) in the design system.' },
+  'missing-alt': { severity: 'warning', description: 'Image or photo tile without alt text / label.' },
   'legacy-screen': { severity: 'info', description: 'Screen uses legacy absolute elements instead of a layout tree.' },
 }
 
@@ -353,6 +361,7 @@ function lintVariant(screenId: string, root: string, screenNodes: NodeMap, v: Va
     }
   }
   walk(root, null, 0, false)
+  if (ctx.tokens) lintA11y(root, nodes, resolved, { tokens: ctx.tokens, touch: v.platform === 'mobile' }, add)
 
   if (primaries.length > 1) {
     add(primaries[1], 'multiple-primary', `${primaries.length} primary buttons (${primaries.join(', ')}); make the rest secondary or tertiary`)

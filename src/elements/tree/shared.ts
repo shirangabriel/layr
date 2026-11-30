@@ -119,6 +119,9 @@ export function interactionStyle(n: { component: string; state?: unknown }, ctx:
   return {}
 }
 
+/** Text / icon colour on a light tint of `c` (badges, status chips, banners): `c` deepened toward onSurface. */
+export const deepTone = (c: string, t: DesignTokens) => `color-mix(in srgb, ${c} 65%, ${t.color.onSurface})`
+
 export const TEXT_ROLE: Record<TextRole, { size: number; weight: number; lh: number }> = {
   display: { size: 34, weight: 700, lh: 1.15 },
   title: { size: 28, weight: 700, lh: 1.2 },

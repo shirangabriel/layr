@@ -25,6 +25,7 @@ import { CATALOG, COMPONENTS, CONTAINERS, PROPS, SPACE, STYLE_RADII } from './sr
 import { lintScene, type LintContext } from './src/scene/tree/lint.js'
 import { slotsOf } from './src/scene/tree/components.js'
 import { COLOR_KEYS } from './src/design-system/custom-tokens.js'
+import { resolvePack } from './src/design-system/resolve-pack.js'
 import { DEVICE_PRESETS, targetPlatformOf } from './src/scene/devices.js'
 import { ICON_NAMES } from './src/icons/glyphs.js'
 import { LINT_RULES } from './src/scene/tree/lint.js'
@@ -389,9 +390,12 @@ export function selectionSyncPlugin(): Plugin {
   const lintContextForActive = (): LintContext => {
     const { activeId } = readActive()
     const meta = activeId ? readProjectMeta(ws, activeId) : null
-    if (!activeId || meta?.theme?.designSystem !== 'custom') return {}
-    const tokens = readJson<{ color?: { custom?: Record<string, unknown> } } | null>(projectTokensPath(ws, activeId), null)
-    return { customTones: Object.keys(tokens?.color?.custom ?? {}) }
+    if (!activeId) return {}
+    const custom = meta?.theme?.designSystem === 'custom'
+    const file = custom ? readJson<{ color?: { custom?: Record<string, unknown> } } | null>(projectTokensPath(ws, activeId), null) : null
+    // The tokens the canvas renders with, so contrast and touch targets are checked against the real look.
+    const pack = resolvePack(meta?.theme, file)
+    return { customTones: custom ? Object.keys(file?.color?.custom ?? {}) : [], tokens: pack.tokens }
   }
 
   const mutationContextForActive = () => {

@@ -6,7 +6,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { IconGlyph } from '../../icons'
 import type { TreeNode } from '../../scene/tree/types'
-import { padding, space, textStyle, toneColor, type Ctx, type Frame, type Kids } from './shared'
+import { deepTone, padding, space, textStyle, toneColor, type Ctx, type Frame, type Kids } from './shared'
 
 const mix = (c: string, pct: number, base: string) => `color-mix(in srgb, ${c} ${pct}%, ${base})`
 
@@ -86,11 +86,11 @@ export function renderHifiMore(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids):
       const icon = str(p.icon) || (p.tone === 'danger' ? 'alert-circle' : p.tone === 'success' ? 'check-circle' : p.tone === 'warning' ? 'alert-circle' : 'info')
       return frame(
         <>
-          <IconGlyph name={icon} size={22} color={c} />
+          <IconGlyph name={icon} size={22} color={deepTone(c, t)} />
           <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
             {p.title ? <span style={{ ...textStyle('label', ctx), fontWeight: 600 }}>{str(p.title)}</span> : null}
             <span style={textStyle('label', ctx)}>{str(p.text)}</span>
-            {p.actionLabel ? <span style={{ ...textStyle('label', ctx), color: mix(c, 55, t.color.onSurface), fontWeight: 600, marginTop: 6 }}>{str(p.actionLabel)}</span> : null}
+            {p.actionLabel ? <span style={{ ...textStyle('label', ctx), color: deepTone(c, t), fontWeight: 600, marginTop: 6 }}>{str(p.actionLabel)}</span> : null}
           </span>
           {p.dismissible ? <IconGlyph name="x" size={18} color={t.color.onSurfaceVariant} /> : null}
         </>,
@@ -112,7 +112,7 @@ export function renderHifiMore(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids):
       const status = kind === 'status'
       const c = status ? (toneColor(p.tone ?? 'primary', t) ?? t.color.primary) : t.color.primary
       const style: CSSProperties = status
-        ? { background: mix(c, 14, t.color.surface), color: c, border: 'none' }
+        ? { background: mix(c, 14, t.color.surface), color: deepTone(c, t), border: 'none' }
         : on
           ? { background: t.color.secondaryContainer, color: t.color.onSecondaryContainer, border: `1px solid ${t.color.secondaryContainer}` }
           : { background: t.color.surface, color: t.color.onSurface, border: `1px solid ${t.color.outlineVariant}` }

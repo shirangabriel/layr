@@ -7,6 +7,7 @@ import type { Align, Justify, TextRole, TreeNode } from '../../scene/tree/types'
 import {
   ALIGN,
   JUSTIFY,
+  deepTone,
   iconSize,
   padding,
   space,
@@ -174,7 +175,7 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
         fontFamily: ctx.font,
         fontSize: 12,
         fontWeight: 600,
-        color: ctx.wire ? t.color.onSurface : c,
+        color: ctx.wire ? t.color.onSurface : deepTone(c, t),
         background: ctx.wire ? 'transparent' : `color-mix(in srgb, ${c} 14%, transparent)`,
         border: ctx.wire ? `1px solid ${t.color.outline}` : undefined,
       })
@@ -222,8 +223,8 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
       const variant = str(p.variant, 'tertiary')
       const filled = variant === 'primary'
       return frame(<IconGlyph name={str(p.icon, 'more-horizontal')} size={22} color="currentColor" title={str(p.label) || undefined} />, {
-        width: 44,
-        height: 44,
+        width: t.touchTarget,
+        height: t.touchTarget,
         borderRadius: filled && !ctx.wire ? 16 : 999,
         display: 'flex',
         alignItems: 'center',
@@ -293,7 +294,7 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
         display: 'flex',
         alignItems: 'center',
         gap: 12,
-        minHeight: 44,
+        minHeight: t.touchTarget,
       })
     }
     case 'Select':

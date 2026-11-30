@@ -263,6 +263,15 @@ Spacing comes from the `gap` / `padding` tokens, so it's on the 8pt rhythm by co
 `lg` (24) for screen padding, `sm` (8) between a label and its field or a title and its subtitle,
 `md`–`lg` between groups. Keep padding even on both sides.
 
+## Accessibility lint
+
+Lint checks every screen against the project's real tokens (theme, primary, tokens.json):
+`contrast` (WCAG AA: text 4.5:1, large text 3:1, icons 3:1), `touch-target` (mobile: Apple 44pt drawn;
+Material 48dp, which pads controls drawn at 32px or more), `small-text` (body under 14px, anything under
+11px in the type scale), `missing-alt` (images and photo tiles), and `missing-label` (icon-only buttons).
+Fix contrast in the tokens (a darker custom role, a different primary) rather than per screen, since the
+app will use the same colours.
+
 ## Visual craft
 
 - One clear primary CTA; secondary quieter

@@ -56,7 +56,7 @@ export const materialAdapter: DesignSystemAdapter = {
           onError: '#FFFFFF',
           errorContainer: '#F9DEDC',
           onErrorContainer: '#410E0B',
-          success: '#12B76A',
+          success: '#1B7F45',
           onSuccess: '#FFFFFF',
           warning: '#F79009',
           onWarning: '#000000',
@@ -92,6 +92,7 @@ export const materialAdapter: DesignSystemAdapter = {
             caption: { size: 12, weight: 400, lineHeight: 16, letterSpacing: 0.4 },
           },
         },
+        touchTarget: 48,
         button: {
           height: 40,
           borderWidth: 0,

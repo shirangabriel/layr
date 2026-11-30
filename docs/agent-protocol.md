@@ -274,6 +274,11 @@ landscape, web, desktop) after applying overrides:
 `multiple-primary`, `bar-placement`, `edge-inset`, `wide-form`, `uniform-span`, `broken-link`,
 `self-link`, `journey-gap`, `legacy-screen`.
 
+
+Accessibility rules use the active project's resolved tokens (design system, primary override, custom
+tokens): `contrast` (error), `touch-target`, `small-text`, `missing-alt` (warnings). Tinted components
+(Badge, status Chip, Banner) draw their text in the tone deepened toward `onSurface` (65%), and lint checks
+that colour.
 ## Project settings
 
 ```http

@@ -86,6 +86,7 @@ export const wireframeAdapter: DesignSystemAdapter = {
             caption: { size: 12, weight: 400, lineHeight: 16 },
           },
         },
+        touchTarget: 44,
         button: {
           height: 44,
           borderWidth: 1.5,

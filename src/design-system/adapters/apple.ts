@@ -59,7 +59,7 @@ export const appleAdapter: DesignSystemAdapter = {
           onError: '#FFFFFF',
           errorContainer: '#F9DEDC',
           onErrorContainer: '#410E0B',
-          success: '#12B76A',
+          success: '#1B7F45',
           onSuccess: '#FFFFFF',
           warning: '#F79009',
           onWarning: '#000000',
@@ -95,6 +95,7 @@ export const appleAdapter: DesignSystemAdapter = {
             caption: { size: 12, weight: 400, lineHeight: 16 },
           },
         },
+        touchTarget: 44,
         button: {
           height: 50,
           borderWidth: 0,
