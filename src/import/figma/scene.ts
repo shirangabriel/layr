@@ -42,7 +42,7 @@ export interface BuiltImport {
  */
 export function buildImportScene(
   result: FigmaImport,
-  opts: { base?: Scene; platforms: TargetPlatform[]; activePlatform: TargetPlatform; source?: { fileKey: string } },
+  opts: { base?: Scene; platforms: TargetPlatform[]; activePlatform: TargetPlatform; source?: { fileKey: string; importId?: string } },
 ): BuiltImport {
   const base: Scene = opts.base ?? { version: 1, pages: [], activePageId: '', screens: [] }
   const takenScreens = new Set(base.screens.map((s) => s.id))
@@ -83,7 +83,7 @@ export function buildImportScene(
       fix(root)
       const prefixed = id === s.id ? root : reprefix(root, s.id, id)
       screen = projectScreen(replaceTree(screen, prefixed), opts.activePlatform)
-      if (opts.source) screen.source = { figma: { fileKey: opts.source.fileKey, nodeId: s.figmaId } }
+      if (opts.source) screen.source = { figma: { fileKey: opts.source.fileKey, nodeId: s.figmaId, ...(opts.source.importId ? { importId: opts.source.importId } : {}) } }
       screens.push(screen)
       x += screen.width + GAP
       rowHeight = Math.max(rowHeight, screen.height)

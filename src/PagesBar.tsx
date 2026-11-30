@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { ContextMenu } from './ContextMenu'
 import type { SceneMutation } from './scene/mutations'
 import type { Scene, ScenePage } from './scene/types'
+import { figmaImportOfPage, type FigmaImportGroup } from './import/figma/groups'
 
 interface Props {
   scene: Scene
@@ -78,6 +79,20 @@ export function PagesBar({ scene, mutate, onActivePageChange, allActive = false,
     onActivePageChange?.(result.activePageId)
   }
 
+  /** Remove every page one Figma import added (one undo step). */
+  const removeImport = async (group: FigmaImportGroup) => {
+    const n = group.pageIds.length
+    if (
+      !window.confirm(
+        `Remove this Figma import? ${n} ${n === 1 ? 'page' : 'pages'} and ${group.screens} ${group.screens === 1 ? 'screen' : 'screens'} will be removed. You can undo this.`,
+      )
+    ) {
+      return
+    }
+    const result = await mutate(group.pageIds.map((pageId) => ({ op: 'removePage' as const, pageId })))
+    onActivePageChange?.(result.activePageId)
+  }
+
   const movePage = async (pageId: string, dir: -1 | 1) => {
     const idx = pages.findIndex((p) => p.id === pageId)
     if (idx < 0) return
@@ -96,6 +111,9 @@ export function PagesBar({ scene, mutate, onActivePageChange, allActive = false,
 
   const menuPage = menu ? pages.find((p) => p.id === menu.pageId) : null
   const menuIdx = menu ? pages.findIndex((p) => p.id === menu.pageId) : -1
+  const menuImport = menuPage ? figmaImportOfPage(scene, menuPage.id) : undefined
+  // Removing every page isn't possible; a project that is all import is deleted from the projects list.
+  const importIsAll = !!menuImport && menuImport.pageIds.length >= pages.length
 
   return (
     <div className="pages-bar" role="tablist" aria-label="Pages">
@@ -198,12 +216,25 @@ export function PagesBar({ scene, mutate, onActivePageChange, allActive = false,
               danger: true,
               disabled: pages.length <= 1,
             },
+            ...(menuImport
+              ? [
+                  {
+                    id: 'remove-import',
+                    label: importIsAll
+                      ? 'Remove Figma import (delete the project instead)'
+                      : `Remove Figma import (${menuImport.pageIds.length} ${menuImport.pageIds.length === 1 ? 'page' : 'pages'})`,
+                    danger: true,
+                    disabled: importIsAll,
+                  },
+                ]
+              : []),
           ]}
           onAction={(id) => {
             if (id === 'rename') startRename(menuPage)
             if (id === 'move-left') void movePage(menuPage.id, -1)
             if (id === 'move-right') void movePage(menuPage.id, 1)
             if (id === 'delete') void deletePage(menuPage.id)
+            if (id === 'remove-import' && menuImport) void removeImport(menuImport)
           }}
           onClose={() => setMenu(null)}
         />

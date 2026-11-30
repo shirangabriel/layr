@@ -704,10 +704,11 @@ export function selectionSyncPlugin(): Plugin {
 
               let projectId: string
               let built: ReturnType<typeof buildImportScene>
+              const importId = `figma-${Date.now().toString(36)}`
               const now = new Date().toISOString()
               if (body.into === 'active') {
                 const ctx = mutationContextForActive()
-                built = buildImportScene(result, { base: readScene(), platforms: ctx.platforms, activePlatform: ctx.platform, source: { fileKey } })
+                built = buildImportScene(result, { base: readScene(), platforms: ctx.platforms, activePlatform: ctx.platform, source: { fileKey, importId } })
                 writeScene(built.scene)
                 projectId = readActive().activeId
               } else {
@@ -715,7 +716,7 @@ export function selectionSyncPlugin(): Plugin {
                 const activePlatform = preferredActivePlatform(platforms)
                 const name = (body.name || result.name || 'Figma import').trim()
                 projectId = uniqueProjectId(name)
-                built = buildImportScene(result, { platforms, activePlatform, source: { fileKey } })
+                built = buildImportScene(result, { platforms, activePlatform, source: { fileKey, importId } })
                 const theme = mergeTheme(undefined, {
                   ...(result.theme.designSystem ? { designSystem: result.theme.designSystem } : {}),
                   ...(result.theme.primaryColor ? { primaryColor: result.theme.primaryColor } : {}),
@@ -739,6 +740,8 @@ export function selectionSyncPlugin(): Plugin {
               const report = {
                 source: body.url ? { url: body.url.replace(/[?#].*$/, ''), fileKey } : { file: true, ...(fileKey !== 'local' ? { fileKey } : {}) },
                 importedAt: now,
+                importId,
+                into: body.into === 'active' ? 'active' : 'new',
                 projectId,
                 pages: built.pageIds,
                 screens: result.pages.flatMap((p) => p.screens.map((s) => ({ id: rename(s.id), name: s.name, figmaId: s.figmaId, platform: s.platform, deviceId: s.deviceId }))),
