@@ -18,6 +18,27 @@ import type { NodeMap, TreeNode } from './tree/types.ts'
 import { detachInstance, validateComponentDef, type ComponentDef } from './tree/components.ts'
 import { validateScreenState, type ScreenState } from './tree/states.ts'
 import { DEFAULT_PAGE_ID } from './types.ts'
+import { ROW_Y_TOLERANCE, SCREEN_GAP } from './layout.ts'
+
+const FIRST_SCREEN_AT = 80
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+/**
+ * A screen added without `x` / `y` goes after the last screen on its page, in that
+ * screen's row, like the canvas does; the first screen on a page goes where a new project's does.
+ */
+function placeNewScreen(screen: MobileScreen, pageScreens: MobileScreen[]): MobileScreen {
+  if (isNum(screen.x) && isNum(screen.y)) return screen
+  const last = pageScreens[pageScreens.length - 1]
+  const y = isNum(screen.y) ? screen.y : last ? last.y : FIRST_SCREEN_AT
+  const row = pageScreens.filter((s) => Math.abs(s.y - y) <= ROW_Y_TOLERANCE)
+  const x = isNum(screen.x)
+    ? screen.x
+    : row.length
+      ? Math.max(...row.map((s) => s.x + s.width)) + SCREEN_GAP
+      : FIRST_SCREEN_AT
+  return { ...screen, x, y }
+}
 
 /** Which element list to mutate. Defaults to portrait `elements`. */
 export type ElementSlot = 'elements' | 'landscapeElements'
@@ -296,7 +317,8 @@ export function applyMutation(
         normalizeScreen({ ...mutation.screen, pageId }, platforms),
         platform,
       )
-      return { ...base, screens: [...base.screens, screen] }
+      const placed = placeNewScreen(screen, base.screens.filter((s) => s.pageId === pageId))
+      return { ...base, screens: [...base.screens, placed] }
     }
 
     case 'updateScreen': {

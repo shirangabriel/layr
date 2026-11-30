@@ -42,6 +42,8 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
       [`Hold ${ALT.replace('+', '')}`, 'Inspect spacing'],
       [isMac ? '⌃G' : 'Ctrl+G', 'Show / hide layout grid'],
       [`${SHIFT}F`, 'Show / hide all flow arrows'],
+      [`${SHIFT}L`, 'Full-length screens'],
+      [`${SHIFT}S`, 'Screen states side by side'],
       ['?', 'Show / hide shortcuts'],
     ],
   },

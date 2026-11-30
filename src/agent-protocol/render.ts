@@ -148,6 +148,9 @@ export function handleRenderRoute(
           }
         : undefined
       const scale = Math.min(3, Math.max(1, Math.round(Number(params.get('scale')) || 2)))
+      // Full length: the frame grows to fit its content (scroll regions expand) instead of
+      // stopping at the device height.
+      const fullLength = ['1', 'true'].includes(params.get('fullLength') ?? '')
       if (sseClientCount() === 0) {
         sendJson(res, 503, { error: 'Open the Layr canvas in a browser to render' })
         return true
@@ -166,7 +169,7 @@ export function handleRenderRoute(
       publishEvent({
         type: 'render',
         at: new Date().toISOString(),
-        data: { requestId, screenIds, scale, layout, items, mode: isReview ? 'review' : 'png' },
+        data: { requestId, screenIds, scale, layout, items, fullLength, mode: isReview ? 'review' : 'png' },
       })
     } catch (err) {
       const status = (err as { status?: number }).status ?? 400

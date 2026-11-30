@@ -359,6 +359,8 @@ export function renderHifiMore(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids):
       )
     }
     case 'Stepper': {
+      const STEP_R = 14
+      const STEP_GAP = 4
       const steps: string[] = Array.isArray(p.steps) ? p.steps.map(String) : []
       const cur = Math.round(num(p.current, 0))
       return frame(
@@ -367,10 +369,12 @@ export function renderHifiMore(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids):
           const active = i === cur
           return (
             <span key={i} style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, position: 'relative' }}>
-              {i > 0 && <span style={{ position: 'absolute', top: 13, right: '50%', width: '100%', height: 2, background: done || active ? t.color.primary : hairline }} />}
+              {/* Connector from the previous circle's edge to this one's, with a gap at each end. */}
+              {i > 0 && <span style={{ position: 'absolute', top: 13, right: `calc(50% + ${STEP_R + STEP_GAP}px)`, width: `calc(100% - ${2 * (STEP_R + STEP_GAP)}px)`, height: 2, borderRadius: 1, background: done || active ? t.color.primary : hairline }} />}
               <span
                 style={{
                   position: 'relative',
+                  zIndex: 1,
                   width: 28,
                   height: 28,
                   borderRadius: '50%',

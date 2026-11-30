@@ -20,6 +20,8 @@ export interface Ctx {
   font: string
   wire: boolean
   gridColumns: number
+  /** Full-length view: the screen grows to fit its content, so scroll regions expand instead. */
+  fullLength?: boolean
 }
 
 export const space = (v: unknown, fallback: SpaceToken = 'none') =>
@@ -171,9 +173,12 @@ export function placement(layout: NodeLayout | undefined, parent: ParentKind, ct
   return s
 }
 
-/** Scroll behaviour for a Stack: only an explicit `scroll` makes its own scroll region. */
-export function stackScroll(scroll: unknown): CSSProperties {
-  return scroll ? { overflow: 'auto', scrollbarWidth: 'none', flex: '1 1 0', minHeight: 160 } : {}
+/**
+ * Scroll behaviour for a Stack: only an explicit `scroll` makes its own scroll region
+ * (not in the full-length view, where the region expands to its content).
+ */
+export function stackScroll(scroll: unknown, ctx: Ctx): CSSProperties {
+  return scroll && !ctx.fullLength ? { overflow: 'auto', scrollbarWidth: 'none', flex: '1 1 0', minHeight: 160 } : {}
 }
 
 export type Frame = (content: ReactNode, style?: CSSProperties, extraClass?: string) => ReactNode

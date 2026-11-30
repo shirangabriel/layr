@@ -24,7 +24,7 @@ Typical control loop (chat-driven — there is no canvas command box):
 1. User selects on the canvas and instructs you in chat.
 2. `POST /api/v1/controller/acquire` with your `agentId` (single controller lease).
 3. Read selection (`GET /api/v1/selection`) / scene; mutate via `POST /api/scene/mutate` with header `X-Layr-Agent-Id`.
-4. After building or changing a screen, render it, look, and refine: `layr_render_screen` / `layr_render_screens` (`GET /api/v1/screens/:id/render.png`). Needs the canvas open in a browser and the screen on the active page; pass `layout` (`web`, `mobile:landscape`…) to check another layout and `state` (`loading`, `all`) for screen states, without changing the user's view.
+4. After building or changing a screen, render it, look, and refine: `layr_render_screen` / `layr_render_screens` (`GET /api/v1/screens/:id/render.png`). Needs the canvas open in a browser and the screen on the active page; pass `layout` (`web`, `mobile:landscape`…) to check another layout, `state` (`loading`, `all`) for screen states and `fullLength` to see all of a scrolling screen, without changing the user's view.
 5. Heartbeat every ~30s while working; `POST /api/v1/controller/release` when idle.
 
 The optional command queue (`/api/v1/commands`) is for adapters only — do not wait on it for normal chat work.
@@ -148,7 +148,11 @@ Full design: [docs/architecture-v2.md](docs/architecture-v2.md). Catalog: `src/s
   override `columns` per layout (`mobile:landscape: { columns: 6 }`, `web: { columns: 3 }`).
   Use `span` only for uneven items.
 - Content taller than the frame scrolls (it never collapses), but a landscape or web screen that
-  needs scrolling usually wants its own layout via overrides.
+  needs scrolling usually wants its own layout via overrides. Children of a `scroll` Stack keep their
+  size, and `scroll` wins over `layout.grow` (the region fills the space and scrolls).
+- Reviewers can switch the canvas to **full length** (⇧L: frames grow to fit their content) and
+  **states side by side** (⇧S: each screen's states inline to its right); neighbours move out of the way
+  on screen only, stored positions don't change.
 - The tree fills the area between the status bar and home indicator, so safe areas are automatic.
   Pin a CTA or TabBar to the bottom with a `Spacer` that has `layout.grow: true` (or root `justify: "between"`).
 - Build a whole screen in one `replaceTree` with inline children; then use `addNode` / `updateNode` /
@@ -247,6 +251,7 @@ Build repeated UI once as a **project component** (`JobCard`, `StatusChip`, `Otp
   `hidden: true` in a patch removes a node for that option.
 - Slots: a `Slot` node (`name`, default `content`) in the tree; instance children fill it (`slot` picks one).
 - Place: `{ "component": "Instance", "of": "JobCard", "props": { "title": "Fix boiler" }, "variant": { "status": "paused" } }`.
+  The instance's `layout`, `style`, `action` and `hidden` apply to the component's root.
 - Edit with `updateComponent { name, props }`, remove with `removeComponent { name, detach? }`, or
   `detachInstance { screenId, nodeId }` for a one-off. The catalog lists `projectComponents`.
 
@@ -298,7 +303,8 @@ app will use the same colours.
 
 ## Mutation ops (`POST /api/scene/mutate`)
 
-- `addScreen` / `updateScreen` / `removeScreen` (`addScreen` uses `screen.pageId` or `activePageId`)
+- `addScreen` / `updateScreen` / `removeScreen` (`addScreen` uses `screen.pageId` or `activePageId`;
+  without `x` / `y` the screen goes after the last screen on its page, in that row)
 - `addPage` / `updatePage` / `removePage` / `reorderPages` / `setActivePage`
 - `setOrientation` `{ screenId, orientation }` / `setDevice` `{ deviceId, screenId? }`
 - `addJourney` / `updateJourney` / `removeJourney` (node tap actions go through `updateNode`)

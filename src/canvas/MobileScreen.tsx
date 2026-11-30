@@ -1,7 +1,9 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
@@ -11,6 +13,7 @@ import { TreeView } from '../elements/tree/TreeView'
 import { useDesignSystem } from '../design-system/DesignSystemContext'
 import type { Fidelity, TargetPlatform } from '../projects/types'
 import { getDevice } from '../scene/devices'
+import { SCREEN_GAP, type ScreenExtent } from '../scene/layout'
 import { LayoutGridOverlay } from './LayoutGridOverlay'
 import {
   elementsForOrientation,
@@ -66,6 +69,12 @@ interface Props {
   onScreenInserted?: (screenId: string) => void
   /** Draw this screen state (render stage); hides the state switcher. */
   forcedState?: string
+  /** Grow the frame to fit its content (scroll regions expand) instead of the device height. */
+  fullLength?: boolean
+  /** Show every screen state inline to the right of the screen (each screen can still toggle). */
+  showStates?: boolean
+  /** How much room the screen takes on the canvas (frame plus inline states), for reflow. */
+  onExtent?: (screenId: string, extent: ScreenExtent) => void
 }
 
 function isDarkHex(hex?: string): boolean {
@@ -102,6 +111,9 @@ export function MobileScreen({
   mutate,
   onScreenInserted,
   forcedState,
+  fullLength = false,
+  showStates = false,
+  onExtent,
 }: Props) {
   const { pack, fontFamily } = useDesignSystem()
   const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null)
@@ -128,11 +140,15 @@ export function MobileScreen({
       ? device.platform
       : 'ios'
 
-  // Screen states: preview one on the frame, or show every state side by side below it.
+  // Screen states: preview one on the frame, or show every state inline to its right.
+  // The canvas setting is the default; a screen's own toggle wins until the setting changes.
   const states = useMemo(() => screen.states ?? [], [screen.states])
   const [previewState, setPreviewState] = useState<string>(DEFAULT_STATE)
-  const [allStates, setAllStates] = useState(false)
-  const shownState = forcedState ?? (states.some((x) => x.name === previewState) ? previewState : DEFAULT_STATE)
+  const [statesToggle, setStatesToggle] = useState<{ base: boolean; on: boolean } | null>(null)
+  const allStates = statesToggle && statesToggle.base === showStates ? statesToggle.on : showStates
+  const inlineStates = hasTree && allStates && !forcedState && states.length > 0
+  const shownState =
+    forcedState ?? (!inlineStates && states.some((x) => x.name === previewState) ? previewState : DEFAULT_STATE)
   const nodesIn = useCallback(
     (name: string) => (screen.nodes ? applyScreenState(screen.nodes, findState(states, name)) : {}),
     [screen.nodes, states],
@@ -142,6 +158,30 @@ export function MobileScreen({
   const bodyCallbackRef = useCallback((node: HTMLDivElement | null) => {
     setBodyEl(node)
   }, [])
+
+  // Report the room this screen takes (full-length frames and inline states grow it).
+  const frameRef = useRef<HTMLDivElement>(null)
+  const stripRef = useRef<HTMLDivElement>(null)
+  const onExtentRef = useRef(onExtent)
+  useLayoutEffect(() => {
+    onExtentRef.current = onExtent
+  })
+  useLayoutEffect(() => {
+    const frame = frameRef.current
+    if (!frame || !onExtentRef.current) return
+    const measure = () => {
+      const strip = stripRef.current
+      onExtentRef.current?.(screen.id, {
+        width: strip ? strip.offsetLeft + strip.offsetWidth : screen.width,
+        height: Math.max(frame.offsetHeight, strip?.offsetHeight ?? 0),
+      })
+    }
+    const ro = new ResizeObserver(measure)
+    ro.observe(frame)
+    if (stripRef.current) ro.observe(stripRef.current)
+    measure()
+    return () => ro.disconnect()
+  }, [screen.id, screen.width, inlineStates, fullLength])
 
   useEffect(() => {
     if (!inspectMode) setInspectHoverId(null)
@@ -181,13 +221,17 @@ export function MobileScreen({
     onScreenInserted?.(result.screenId)
   }
 
+  const barsTop = showStatusBar ? STATUS_BAR_HEIGHT : 0
+  const barsBottom = showHomeIndicator ? HOME_INDICATOR_HEIGHT : 0
   const treeContent = (nodes: typeof shownNodes, grid: boolean) => (
     <div
       className="tree-content"
-      style={{
-        top: showStatusBar ? STATUS_BAR_HEIGHT : 0,
-        bottom: showHomeIndicator ? HOME_INDICATOR_HEIGHT : 0,
-      }}
+      style={
+        fullLength
+          ? // In flow: the frame grows with the content, never shorter than the device.
+            { marginTop: barsTop, marginBottom: barsBottom, minHeight: screen.height - barsTop - barsBottom }
+          : { top: barsTop, bottom: barsBottom }
+      }
     >
       <TreeView
         root={screen.root!}
@@ -196,6 +240,7 @@ export function MobileScreen({
         platform={activePlatform}
         orientation={orientation}
         fidelity={fidelity}
+        fullLength={fullLength}
         frameWidth={screen.width}
         selectedId={selectedElementId}
         onSelect={(nodeId) => onSelectElement(screen.id, nodeId)}
@@ -211,7 +256,8 @@ export function MobileScreen({
 
   return (
     <div
-      className={`mobile-screen ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'} ${isEmpty ? 'is-empty' : ''} ${inspectMode ? 'is-inspecting' : ''} ${fidelity === 'wireframe' ? 'is-sketch' : ''} ${dimmed ? 'is-dimmed' : ''}`}
+      ref={frameRef}
+      className={`mobile-screen ${fullLength && hasTree ? 'is-full-length' : ''} ${screenSelected ? 'screen-selected' : ''} ${showChrome ? 'has-chrome' : ''} ${orientation === 'landscape' ? 'is-landscape' : 'is-portrait'} ${isEmpty ? 'is-empty' : ''} ${inspectMode ? 'is-inspecting' : ''} ${fidelity === 'wireframe' ? 'is-sketch' : ''} ${dimmed ? 'is-dimmed' : ''}`}
       data-design-system={pack.id}
       data-screen-id={screen.id}
       data-device={deviceId}
@@ -219,7 +265,7 @@ export function MobileScreen({
         left: screen.x,
         top: screen.y,
         width: screen.width,
-        height: screen.height,
+        ...(fullLength && hasTree ? { minHeight: screen.height } : { height: screen.height }),
         background: screen.background ?? pack.tokens.color.surface,
         fontFamily,
       }}
@@ -378,37 +424,45 @@ export function MobileScreen({
 
       {hasTree && states.length > 0 && !forcedState && (
         <div className="screen-states-bar" role="group" aria-label="Screen states" onClick={stop} onPointerDown={stop}>
-          {[DEFAULT_STATE, ...states.map((x) => x.name)].map((name) => (
-            <button
-              key={name}
-              type="button"
-              className={`screen-state-chip ${shownState === name ? 'is-active' : ''}`}
-              title={states.find((x) => x.name === name)?.description ?? (name === DEFAULT_STATE ? 'The screen as designed' : name)}
-              aria-pressed={shownState === name}
-              onClick={() => setPreviewState(name)}
-            >
-              {name}
-            </button>
-          ))}
+          {!inlineStates &&
+            [DEFAULT_STATE, ...states.map((x) => x.name)].map((name) => (
+              <button
+                key={name}
+                type="button"
+                className={`screen-state-chip ${shownState === name ? 'is-active' : ''}`}
+                title={states.find((x) => x.name === name)?.description ?? (name === DEFAULT_STATE ? 'The screen as designed' : name)}
+                aria-pressed={shownState === name}
+                onClick={() => setPreviewState(name)}
+              >
+                {name}
+              </button>
+            ))}
           <button
             type="button"
             className={`screen-state-chip screen-state-all ${allStates ? 'is-active' : ''}`}
-            title="Show every state side by side below this screen"
+            title={allStates ? 'Show one state at a time' : 'Show every state beside this screen'}
             aria-pressed={allStates}
-            onClick={() => setAllStates((v) => !v)}
+            onClick={() => setStatesToggle({ base: showStates, on: !allStates })}
           >
             ⧉ side by side
           </button>
         </div>
       )}
-      {hasTree && allStates && !forcedState && states.length > 0 && (
-        <div className="screen-states-strip" style={{ top: screen.height + 84 }}>
-          {[DEFAULT_STATE, ...states.map((x) => x.name)].map((name) => (
+      {inlineStates && (
+        // Inline to the right, as frames in the row; the canvas reflows neighbours around them.
+        <div ref={stripRef} className="screen-states-strip" style={{ left: screen.width + SCREEN_GAP, gap: SCREEN_GAP }}>
+          {states.map(({ name, description }) => (
             <div key={name} className="screen-state-frame-wrap">
-              <div className="screen-state-frame-label">{name}</div>
+              <div className="screen-state-frame-label" title={description}>
+                {screen.name} · {name}
+              </div>
               <div
                 className="screen-state-frame mobile-screen-body"
-                style={{ width: screen.width, height: screen.height, background: screen.background ?? pack.tokens.color.surface }}
+                style={{
+                  width: screen.width,
+                  ...(fullLength ? { minHeight: screen.height } : { height: screen.height }),
+                  background: screen.background ?? pack.tokens.color.surface,
+                }}
               >
                 {showStatusBar && <DeviceStatusBar platform={statusPlatform} light={statusLight} />}
                 {treeContent(nodesIn(name), false)}

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type PointerEvent,
@@ -23,7 +24,7 @@ import {
   type UIElement,
 } from '../scene/types'
 import { computeSections } from '../scene/sections'
-import { ROW_Y_TOLERANCE, SCREEN_GAP } from '../scene/layout'
+import { ROW_Y_TOLERANCE, SCREEN_GAP, reflowForExtents, type ScreenExtent } from '../scene/layout'
 import { TEXT_PROP } from '../scene/tree/edit'
 import { useTreeEditing } from './useTreeEditing'
 import type { Journey, MobileScreen as MobileScreenData } from '../scene/types'
@@ -48,6 +49,12 @@ interface Props {
   journey?: Journey | null
   /** "All" view: every page as a titled section on one canvas. */
   allPages?: boolean
+  /** All view without section panels: every page's screens, one after another. */
+  allFlat?: boolean
+  /** Screens grow to fit their content instead of stopping at the device height. */
+  fullLength?: boolean
+  /** Every screen state inline to the right of its screen, by default. */
+  showStates?: boolean
   /** Open a page from its section title (All view). */
   onOpenPage?: (pageId: string) => void
 }
@@ -106,6 +113,9 @@ export function Canvas({
   showFlows = false,
   journey = null,
   allPages = false,
+  allFlat = false,
+  fullLength = false,
+  showStates = false,
   onOpenPage,
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
@@ -566,13 +576,25 @@ export function Canvas({
     return () => window.removeEventListener('keydown', onKey)
   }, [onSelect])
 
-  const sections = allPages ? computeSections(scene) : []
+  // Screens drawn bigger than their frame (full length, inline states) report their size;
+  // neighbours move out of the way on screen only (stored coordinates stay as they are).
+  const [extents, setExtents] = useState<Record<string, ScreenExtent>>({})
+  const onExtent = useCallback((id: string, e: ScreenExtent) => {
+    setExtents((m) => (m[id]?.width === e.width && m[id]?.height === e.height ? m : { ...m, [id]: e }))
+  }, [])
+  const extentOf = useCallback((s: MobileScreenData) => extents[s.id], [extents])
+  const laidOut = useMemo(
+    () => ({ ...scene, screens: reflowForExtents(scene.screens, extentOf) }),
+    [scene, extentOf],
+  )
+
+  const sections = allPages ? computeSections(laidOut, { extentOf, flat: allFlat }) : []
   const visible: { screen: MobileScreenData; scene: Scene }[] = allPages
     ? sections.flatMap((sec) => {
         const pageScene = sceneForScreenPage(scene, sec.page.id)
         return sec.screens.map((s) => ({ screen: { ...s, y: s.y + sec.dy }, scene: pageScene }))
       })
-    : screensOnActivePage(scene).map((s) => ({ screen: s, scene }))
+    : screensOnActivePage(laidOut).map((s) => ({ screen: s, scene }))
 
   return (
     <div
@@ -600,7 +622,7 @@ export function Canvas({
       >
         <div className="canvas-grid" aria-hidden />
         <SketchPackOverride active={fidelity === 'wireframe'}>
-        {allPages &&
+        {allPages && !allFlat &&
           sections.map((sec) => (
             <section
               key={sec.page.id}
@@ -657,6 +679,9 @@ export function Canvas({
             }
             mutate={mutate}
             onScreenInserted={onScreenInserted}
+            fullLength={fullLength}
+            showStates={showStates}
+            onExtent={onExtent}
           />
         ))}
         </SketchPackOverride>

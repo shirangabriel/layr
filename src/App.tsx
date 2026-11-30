@@ -83,6 +83,14 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
   useEffect(() => {
     localStorage.setItem('layr-layout-grid', String(layoutGrid))
   }, [layoutGrid])
+  // Review views (view-only, remembered per browser): screens at full content length (⇧L),
+  // every screen state inline to the right of its screen (⇧S).
+  const [fullLength, setFullLength] = useState(() => localStorage.getItem('layr-full-length') === 'true')
+  const [showStates, setShowStates] = useState(() => localStorage.getItem('layr-show-states') === 'true')
+  useEffect(() => {
+    localStorage.setItem('layr-full-length', String(fullLength))
+    localStorage.setItem('layr-show-states', String(showStates))
+  }, [fullLength, showStates])
   const [historyNote, setHistoryNote] = useState<string | null>(null)
   const {
     pack,
@@ -194,7 +202,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
   // Renders of another layout (web, mobile:landscape…) or a screen state go through the off-screen stage, one at a time.
   const [stageJobs, setStageJobs] = useState<RenderRequest[]>([])
   const { controller, releaseController } = useAgentProtocol((req) => {
-    if (needsStage(req)) setStageJobs((jobs) => [...jobs, req])
+    if (needsStage(req, fullLength)) setStageJobs((jobs) => [...jobs, req])
     else void answerRender(scene, req)
   })
 
@@ -221,6 +229,11 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
   const [allPagesByKey, setAllPagesByKey] = useState<Record<string, boolean>>({})
   const allPages =
     (allPagesByKey[allPagesKey] ?? localStorage.getItem(allPagesKey) === 'true') && scene.pages.length > 1
+  const [allFlat, setAllFlat] = useState(() => localStorage.getItem('layr-all-flat') === 'true')
+  const toggleAllFlat = () => {
+    localStorage.setItem('layr-all-flat', String(!allFlat))
+    setAllFlat(!allFlat)
+  }
   const setAllPages = (on: boolean) => {
     localStorage.setItem(allPagesKey, String(on))
     setAllPagesByKey((m) => ({ ...m, [allPagesKey]: on }))
@@ -265,6 +278,12 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
       } else if (e.shiftKey && !mod && !e.altKey && k === 'f') {
         e.preventDefault()
         setShowFlows((f) => !f)
+      } else if (e.shiftKey && !mod && !e.altKey && k === 'l') {
+        e.preventDefault()
+        setFullLength((f) => !f)
+      } else if (e.shiftKey && !mod && !e.altKey && k === 's') {
+        e.preventDefault()
+        setShowStates((v) => !v)
       } else if (e.ctrlKey && !e.metaKey && !e.altKey && k === 'g') {
         e.preventDefault()
         setLayoutGrid((g) => !g)
@@ -528,8 +547,11 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
           fidelity={fidelity}
           layoutGrid={layoutGrid}
           showFlows={showFlows}
+          fullLength={fullLength}
+          showStates={showStates}
           journey={activeJourney}
           allPages={allPages}
+          allFlat={allFlat}
           onOpenPage={(pageId) => {
             setAllPages(false)
             if (pageId !== scene.activePageId) void mutate({ op: 'setActivePage', pageId })
@@ -547,6 +569,8 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
             mutate={mutate}
             allActive={allPages}
             onShowAll={() => setAllPages(true)}
+            allFlat={allFlat}
+            onToggleFlat={toggleAllFlat}
             onActivePageChange={(pageId) => {
               setAllPages(false)
               const stillVisible =
@@ -610,6 +634,26 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
                 onClick={() => setShowFlows((f) => !f)}
               >
                 ⇢
+              </button>
+              <button
+                type="button"
+                className={`chrome-btn ${fullLength ? 'is-on' : ''}`}
+                title={`${fullLength ? 'Clip screens to the device height' : 'Show screens at full length'} (⇧L)`}
+                aria-label="Full-length screens"
+                aria-pressed={fullLength}
+                onClick={() => setFullLength((f) => !f)}
+              >
+                ↕
+              </button>
+              <button
+                type="button"
+                className={`chrome-btn ${showStates ? 'is-on' : ''}`}
+                title={`${showStates ? 'Hide' : 'Show'} screen states beside each screen (⇧S)`}
+                aria-label="Screen states side by side"
+                aria-pressed={showStates}
+                onClick={() => setShowStates((v) => !v)}
+              >
+                ⧉
               </button>
               <button
                 type="button"

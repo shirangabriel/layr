@@ -77,6 +77,7 @@ export function RenderStage({
               activePlatform={job.layout?.platform ?? activePlatform}
               fidelity={fidelity}
               forcedState={state}
+              fullLength={Boolean(job.fullLength)}
               onSelectScreen={noop}
               onSelectElement={noop}
               onScreenContextMenu={noop}

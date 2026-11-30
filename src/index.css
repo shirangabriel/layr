@@ -391,6 +391,20 @@ button {
   color: var(--chrome-text);
 }
 
+.pages-tab-flat {
+  margin: 0 4px 0 2px;
+  padding: 2px 8px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--chrome-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.pages-tab-flat.is-on {
+  color: var(--chrome-text);
+}
+
 .pages-tab.is-active .pages-tab-btn {
   background: var(--chrome-btn-hover, rgba(127, 127, 127, 0.18));
   color: var(--chrome-text);
@@ -2050,6 +2064,27 @@ button {
   overflow: visible !important;
 }
 
+/* Full-length view: the frame grows to fit its content (never shorter than the device);
+   bars stay pinned to the top and bottom of the grown frame. */
+.mobile-screen.is-full-length .mobile-screen-body {
+  height: auto;
+  min-height: inherit;
+  display: flex;
+  flex-direction: column;
+}
+.mobile-screen.is-full-length .screen-state-frame {
+  display: flex;
+  flex-direction: column;
+}
+.mobile-screen.is-full-length .tree-content {
+  position: relative;
+  flex: 1 0 auto;
+  overflow: visible;
+}
+.mobile-screen.is-full-length .tree-root {
+  overflow: visible;
+}
+
 /* "More below" cue for screens whose content scrolls. */
 .tree-overflow {
   position: absolute;
@@ -2925,18 +2960,21 @@ body.is-dragging-node * {
 .screen-state-all {
   margin-left: 6px;
 }
+/* Inline to the right of the screen, top-aligned with it, as frames in its row. */
 .screen-states-strip {
   position: absolute;
-  left: 0;
+  top: 0;
   display: flex;
-  gap: 48px;
+  align-items: flex-start;
 }
 .screen-state-frame-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  position: relative;
 }
 .screen-state-frame-label {
+  position: absolute;
+  left: 0;
+  top: -28px;
+  white-space: nowrap;
   font-size: 12px;
   font-weight: 500;
   color: var(--chrome-muted);

@@ -85,3 +85,45 @@ export function reflowAllRows(screens: MobileScreen[]): MobileScreen[] {
   const byId = new Map(out.map((s) => [s.id, s]))
   return screens.map((s) => byId.get(s.id) ?? s)
 }
+
+/** Room a screen takes on the canvas as drawn: a full-length frame, plus inline states. */
+export type ScreenExtent = { width: number; height: number }
+
+/**
+ * Display-only reflow for screens drawn bigger than their stored frame (full-length screens,
+ * inline states). Rows keep their order: a wider screen pushes the rest of its row right, and a
+ * taller row pushes every row below it down. Stored coordinates are untouched; this returns
+ * moved copies. Screens are grouped per page.
+ */
+export function reflowForExtents(
+  screens: MobileScreen[],
+  extentOf: (s: MobileScreen) => ScreenExtent | undefined,
+): MobileScreen[] {
+  const moved = new Map<string, { x: number; y: number }>()
+  const pages = new Set(screens.map((s) => s.pageId))
+  for (const pageId of pages) {
+    const byY = screens.filter((s) => s.pageId === pageId).sort((a, b) => a.y - b.y || a.x - b.x)
+    const rows: MobileScreen[][] = []
+    for (const s of byY) {
+      const row = rows.find((r) => Math.abs(r[0]!.y - s.y) <= ROW_Y_TOLERANCE)
+      if (row) row.push(s)
+      else rows.push([s])
+    }
+    let dy = 0
+    for (const row of rows) {
+      let dx = 0
+      let extraH = 0
+      for (const s of row.sort((a, b) => a.x - b.x)) {
+        const e = extentOf(s)
+        moved.set(s.id, { x: s.x + dx, y: s.y + dy })
+        dx += Math.max(0, (e?.width ?? s.width) - s.width)
+        extraH = Math.max(extraH, (e?.height ?? s.height) - s.height)
+      }
+      dy += extraH
+    }
+  }
+  return screens.map((s) => {
+    const m = moved.get(s.id)
+    return m && (m.x !== s.x || m.y !== s.y) ? { ...s, ...m } : s
+  })
+}
