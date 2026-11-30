@@ -1,7 +1,7 @@
 import { onPrimaryFor } from '../color.js'
 import { GOOGLE_FONTS } from '../font-list.js'
 import { parseCustomTokens, type ColorKey, type CustomTokens } from '../custom-tokens.js'
-import type { DesignSystemAdapter, DesignSystemPack, DesignTokens, TypeRole } from '../types.js'
+import type { DesignSystemAdapter, DesignSystemPack, DesignTokens, PrimarySwatch, TypeRole } from '../types.js'
 import { appleAdapter } from './apple.js'
 import { materialAdapter } from './material.js'
 
@@ -67,8 +67,16 @@ export function adaptCustomTokens(source?: unknown): DesignSystemPack {
     name: t.name ?? 'Custom',
     adapterId: 'custom',
     tokens,
-    recommendedPrimaries: base.recommendedPrimaries,
+    recommendedPrimaries: primariesWithDefault(base.recommendedPrimaries, color.primary, color.onPrimary),
   }
+}
+
+/** The picker treats the first swatch as the default, so lead with the tokens' primary. */
+function primariesWithDefault(base: PrimarySwatch[], primary: string, onPrimary: string): PrimarySwatch[] {
+  const same = (s: PrimarySwatch) => s.value.toUpperCase() === primary.toUpperCase()
+  const match = base.find(same)
+  const lead = match ?? { id: 'brand', label: 'Brand', value: primary, onPrimary }
+  return [lead, ...base.filter((s) => !same(s))]
 }
 
 export const customAdapter: DesignSystemAdapter = {

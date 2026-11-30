@@ -77,7 +77,8 @@ function withPrimary(
     (s) => normalizeHex(s.value) === normalizeHex(primary),
   )
   const onPrimary = onPrimaryFor(primary, swatch?.onPrimary)
-  const tintCaption = base.adapterId === 'material'
+  // Packs that tint the image caption with the primary (Material, custom on Material) keep doing so.
+  const tintCaption = normalizeHex(base.tokens.color.imageCaption) === normalizeHex(base.tokens.color.primary)
   return {
     ...base,
     tokens: {
