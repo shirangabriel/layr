@@ -10,9 +10,17 @@ import type { TargetPlatform } from '../../projects/types.ts'
 import { ICON_NAMES } from '../../icons/glyphs.ts'
 import type { Journey, MobileScreen, Scene } from '../types.ts'
 import { resolveNode } from './ops.ts'
+import { COLOR_KEYS } from '../../design-system/custom-tokens.ts'
+import { applyScreenState } from './states.ts'
+import { lintA11y } from './a11y.ts'
+import type { DesignTokens } from '../../design-system/types.ts'
+import { DEFAULT_SLOT, expandInstances, slotsOf, type ComponentDef } from './components.ts'
 import {
   CONTAINERS,
+  MODALS,
   NODE_KEYS,
+  STYLE_KEYS,
+  STYLE_RADII,
   PROPS,
   TONES,
   SPACE,
@@ -32,6 +40,18 @@ export interface LintIssue {
   message: string
   /** Variants the issue appears in (`mobile:landscape`, `web`, …); absent = all. */
   where?: string[]
+}
+
+/** What lint knows besides the scene: the active project's design system and files. */
+export interface LintContext {
+  /** Custom roles valid as `tone` (tokens.json `color.custom` when the theme is custom). */
+  customTones?: string[]
+  /** Project components (taken from the scene by lintScene). */
+  components?: ComponentDef[]
+  /** The active design system's tokens: enables the accessibility rules (contrast, touch targets, text size). */
+  tokens?: DesignTokens
+  /** File names in the project's assets folder (`asset:<name>` refs); undefined = don't check. */
+  assets?: string[]
 }
 
 export interface LintReport {
@@ -56,14 +76,25 @@ export const LINT_RULES: Record<string, { severity: LintSeverity; description: s
   'broken-link': { severity: 'error', description: 'A node action navigates to a screen that does not exist.' },
   'self-link': { severity: 'warning', description: 'A node action navigates to its own screen.' },
   'journey-gap': { severity: 'warning', description: 'Consecutive journey steps with no navigate action (or back) connecting them.' },
+  'unknown-instance': { severity: 'error', description: 'Instance of a project component that does not exist.' },
+  'instance-prop': { severity: 'error', description: "Instance prop or variant the component doesn't declare, or a value of the wrong type." },
+  'slot-misuse': { severity: 'warning', description: "Slot outside a component, or an Instance child filling a slot the component doesn't have." },
+  'bad-style': { severity: 'error', description: 'style uses an unknown key, a raw colour or an unknown colour role / radius / elevation (tokens only).' },
+  contrast: { severity: 'error', description: 'Text below WCAG AA contrast (4.5:1, large text 3:1) or an icon below 3:1, with the project\'s design tokens.' },
+  'touch-target': { severity: 'warning', description: 'Tap target below the platform minimum on a mobile layout: Apple 44pt drawn; Material 48dp (controls drawn under 32px can\'t be padded to it).' },
+  'small-text': { severity: 'warning', description: 'A text role is smaller than 14px (body) or 11px (anything) in the design system.' },
+  'missing-alt': { severity: 'warning', description: 'Image or photo tile without alt text / label.' },
+  'missing-asset': { severity: 'error', description: 'An asset:<name> reference to a file that is not in the project\'s assets.' },
   'legacy-screen': { severity: 'info', description: 'Screen uses legacy absolute elements instead of a layout tree.' },
 }
 
 const ICONS = new Set<string>(ICON_NAMES)
+/** Project asset reference prefix (`asset:logo.svg`); see agent-protocol/assets.ts. */
+const ASSET = 'asset:'
 const LAYOUT_KEYS = new Set(['grow', 'align', 'span', 'maxWidth', 'position'])
 const MIN_INSET = 16
 /** Nodes that are meant to run edge to edge (they inset their own content). */
-const FULL_BLEED = new Set(['TopBar', 'TabBar', 'Tabs', 'Divider', 'Image', 'List', 'ListItem', 'Spacer', 'Overlay'])
+const FULL_BLEED = new Set(['TopBar', 'TabBar', 'Tabs', 'Divider', 'Image', 'List', 'ListItem', 'Spacer', 'Overlay', 'BottomSheet', 'Dialog', 'MapPreview', 'Stepper'])
 const FORM_FIELDS = new Set(['TextField', 'Select'])
 
 type Variant = { platform: TargetPlatform; orientation: 'portrait' | 'landscape'; key: string }
@@ -158,10 +189,16 @@ function insetOf(n: TreeNode): number {
 }
 
 /** Checks that don't depend on the variant (raw node props and override keys). */
-function lintStatic(screenId: string, nodes: NodeMap, screenIds?: Set<string>): LintIssue[] {
+function lintStatic(screenId: string, nodes: NodeMap, screenIds: Set<string> | undefined, ctx: LintContext): LintIssue[] {
   const out: LintIssue[] = []
   for (const node of Object.values(nodes)) {
     if (!isComponent(node.component)) continue
+    out.push(...lintInstance(screenId, node, nodes, ctx.components ?? []))
+    for (const [where, layer] of [['', node], ...Object.entries(node.overrides ?? {}).map(([k, l]) => [`Override "${k}": `, l])] as [string, Record<string, unknown>][]) {
+      for (const msg of styleErrors(layer?.style, ctx.customTones ?? [])) {
+        out.push({ screenId, nodeId: node.id, rule: 'bad-style', severity: 'error', message: `${where}${msg}` })
+      }
+    }
     const a = node.action
     if (a?.type === 'navigate') {
       if (a.to === screenId) {
@@ -194,11 +231,80 @@ function lintStatic(screenId: string, nodes: NodeMap, screenIds?: Set<string>): 
   return out
 }
 
-/** Checks on the tree as rendered in one variant. */
-function lintVariant(screenId: string, root: string, nodes: NodeMap, v: Variant): LintIssue[] {
+const COLOR_ROLES = new Set<string>(COLOR_KEYS)
+
+/** Problems with a node's `style` (tokens only). */
+export function styleErrors(style: unknown, customTones: string[]): string[] {
+  if (style === undefined) return []
+  if (!style || typeof style !== 'object' || Array.isArray(style)) return ['style must be an object { background?, border?, text?, radius?, elevation? }']
+  const out: string[] = []
+  const roles = `a colour role (${['primary', 'primaryContainer', 'secondaryContainer', 'surfaceContainerHigh', 'error', '…'].join(', ')}${customTones.length ? `, or custom: ${customTones.join(', ')}` : ''})`
+  for (const [k, v] of Object.entries(style)) {
+    if (!(STYLE_KEYS as readonly string[]).includes(k)) out.push(`style has no key "${k}" (${STYLE_KEYS.join(', ')})`)
+    else if (k === 'radius') {
+      if (!(STYLE_RADII as readonly string[]).includes(String(v))) out.push(`style.radius must be one of ${STYLE_RADII.map((r) => `'${r}'`).join(', ')} (got ${JSON.stringify(v)})`)
+    } else if (k === 'elevation') {
+      if (![0, 1, 2, 3].includes(v as number)) out.push(`style.elevation must be 0, 1, 2 or 3 (got ${JSON.stringify(v)})`)
+    } else if (typeof v !== 'string') out.push(`style.${k} must be ${roles}`)
+    else if (/^(#|rgb|hsl|color-mix)/i.test(v)) out.push(`style.${k} "${v}" is a raw colour; use ${roles}`)
+    else if (!COLOR_ROLES.has(v) && !customTones.includes(v)) out.push(`style.${k} "${v}" is not ${roles}`)
+  }
+  return out
+}
+
+/** Instance / Slot checks against the project's components. */
+function lintInstance(screenId: string, node: TreeNode, nodes: NodeMap, components: ComponentDef[]): LintIssue[] {
   const out: LintIssue[] = []
+  const add = (rule: string, message: string) => out.push({ screenId, nodeId: node.id, rule, severity: LINT_RULES[rule]!.severity, message })
+  if (node.component === 'Slot') add('slot-misuse', "Slot only belongs in a project component's tree")
+  if (node.component !== 'Instance') return out
+  const def = components.find((c) => c.name === node.of)
+  if (!def) {
+    const names = components.map((c) => c.name)
+    add('unknown-instance', `Instance of "${String(node.of)}", which isn't a project component${names.length ? ` (have: ${names.join(', ')})` : ' (define it with defineComponent)'}`)
+    return out
+  }
+  const layers = [node, ...Object.values(node.overrides ?? {})] as Record<string, unknown>[]
+  for (const layer of layers) {
+    for (const [k, v] of Object.entries((layer.props ?? {}) as Record<string, unknown>)) {
+      const spec = def.props?.[k]
+      if (!spec) add('instance-prop', `${def.name} has no prop "${k}" (props: ${Object.keys(def.props ?? {}).join(', ') || 'none'})`)
+      else {
+        const err = v == null ? null : typeError(spec.type, v)
+        if (err) add('instance-prop', `${def.name}.props.${k} ${err} (got ${JSON.stringify(v)})`)
+      }
+    }
+    for (const [axis, opt] of Object.entries((layer.variant ?? {}) as Record<string, unknown>)) {
+      const a = def.variants?.[axis]
+      if (!a) add('instance-prop', `${def.name} has no variant "${axis}" (variants: ${Object.keys(def.variants ?? {}).join(', ') || 'none'})`)
+      else if (typeof opt !== 'string' || !a.options.includes(opt)) add('instance-prop', `${def.name}.variant.${axis} must be one of ${a.options.map((o) => `'${o}'`).join(', ')} (got ${JSON.stringify(opt)})`)
+    }
+  }
+  const slots = slotsOf(def)
+  for (const c of node.children ?? []) {
+    const slot = nodes[c]?.slot ?? DEFAULT_SLOT
+    if (!slots.includes(String(slot))) {
+      add('slot-misuse', slots.length ? `${c} fills slot "${String(slot)}", but ${def.name} has slots: ${slots.join(', ')}` : `${def.name} has no slots, so child ${c} isn't shown`)
+    }
+  }
+  return out
+}
+
+/** Checks on the tree as rendered in one variant (instances expanded into their components). */
+function lintVariant(screenId: string, root: string, screenNodes: NodeMap, v: Variant, ctx: LintContext): LintIssue[] {
+  const out: LintIssue[] = []
+  const { nodes, owner, origin } = expandInstances(root, screenNodes, ctx.components, v.platform, v.orientation)
+  // Issues inside an instance land on the instance node, naming the component's node.
   const add = (nodeId: string | undefined, rule: string, message: string) =>
-    out.push({ screenId, nodeId, rule, severity: LINT_RULES[rule]!.severity, message })
+    out.push({
+      screenId,
+      nodeId: nodeId && owner[nodeId] ? owner[nodeId] : nodeId,
+      rule,
+      severity: LINT_RULES[rule]!.severity,
+      message: nodeId && origin[nodeId] ? `${origin[nodeId]}: ${message}` : message,
+    })
+  const knownTones = new Set<string>([...TONES, ...(ctx.customTones ?? [])])
+  const toneHint = ctx.customTones?.length ? `custom roles: ${ctx.customTones.join(', ')}` : 'custom roles need the custom design system with color.custom in tokens.json'
   const resolved = (id: string) => resolveNode(nodes[id]!, v.platform, v.orientation)
   const wide = v.platform !== 'mobile'
   const primaries: string[] = []
@@ -206,7 +312,7 @@ function lintVariant(screenId: string, root: string, nodes: NodeMap, v: Variant)
 
   const walk = (id: string, parent: TreeNode | null, inset: number, capped: boolean) => {
     const n = resolved(id)
-    if (!isComponent(n.component)) return
+    if (!isComponent(n.component) || n.hidden) return
     const spec = PROPS[n.component]
 
     for (const [prop, type] of Object.entries(spec)) {
@@ -214,9 +320,20 @@ function lintVariant(screenId: string, root: string, nodes: NodeMap, v: Variant)
       if (value == null) continue
       const err = typeError(type, value)
       if (err) add(id, 'prop-type', `${n.component}.${prop} ${err} (got ${JSON.stringify(value)})`)
+      else if (type === 'tone' && typeof value === 'string' && !knownTones.has(value)) {
+        add(id, 'unknown-tone', `${n.component}.tone "${value}" is not a known tone (${TONES.join(', ')}; ${toneHint})`)
+      }
     }
+    const assetMissing = (ref: string) => ctx.assets !== undefined && !ctx.assets.includes(ref.slice(ASSET.length))
     for (const [prop, name] of iconRefs(n)) {
-      if (typeof name === 'string' && !ICONS.has(name)) add(id, 'unknown-icon', `${n.component}.${prop}: unknown icon "${name}"`)
+      if (typeof name !== 'string') continue
+      if (name.startsWith(ASSET)) {
+        if (!/\.svg$/i.test(name)) add(id, 'unknown-icon', `${n.component}.${prop}: "${name}" must be an SVG asset to use as an icon (use Image for photos)`)
+        else if (assetMissing(name)) add(id, 'missing-asset', `${n.component}.${prop}: "${name}" isn't in the project's assets (${ctx.assets!.length ? ctx.assets!.join(', ') : 'none uploaded'})`)
+      } else if (!ICONS.has(name)) add(id, 'unknown-icon', `${n.component}.${prop}: unknown icon "${name}"`)
+    }
+    if (typeof n.src === 'string' && n.src.startsWith(ASSET) && assetMissing(n.src)) {
+      add(id, 'missing-asset', `${n.component}.src: "${n.src}" isn't in the project's assets (${ctx.assets!.length ? ctx.assets!.join(', ') : 'none uploaded'})`)
     }
 
     const layout = n.layout ?? {}
@@ -236,7 +353,7 @@ function lintVariant(screenId: string, root: string, nodes: NodeMap, v: Variant)
     if (n.component === 'Button' && !n.label) add(id, 'missing-label', 'Button has no label')
     if (n.component === 'IconButton' && !n.label) add(id, 'missing-label', 'IconButton has no label (its accessible name)')
     if (n.component === 'Text' && (n.text == null || n.text === '')) add(id, 'missing-label', 'Text is empty')
-    if (CONTAINERS.has(n.component) && !n.children?.length) add(id, 'empty-container', `${n.component} has no children`)
+    if (CONTAINERS.has(n.component) && n.component !== 'Instance' && !n.children?.length) add(id, 'empty-container', `${n.component} has no children`)
     if (n.component === 'Button' && (n.variant ?? 'primary') === 'primary' && !n.disabled) primaries.push(id)
 
     const floating = parent?.component === 'Overlay' && layout.position != null
@@ -257,6 +374,7 @@ function lintVariant(screenId: string, root: string, nodes: NodeMap, v: Variant)
     }
   }
   walk(root, null, 0, false)
+  if (ctx.tokens) lintA11y(root, nodes, resolved, { tokens: ctx.tokens, touch: v.platform === 'mobile' }, add)
 
   if (primaries.length > 1) {
     add(primaries[1], 'multiple-primary', `${primaries.length} primary buttons (${primaries.join(', ')}); make the rest secondary or tertiary`)
@@ -267,7 +385,8 @@ function lintVariant(screenId: string, root: string, nodes: NodeMap, v: Variant)
   }
 
   const rootNode = resolved(root)
-  const kids = (rootNode.children ?? []).filter((c) => nodes[c])
+  // Sheets and dialogs open over the screen, so they may follow the TabBar.
+  const kids = (rootNode.children ?? []).filter((c) => nodes[c] && !MODALS.has(nodes[c]!.component))
   const bars = (name: string) => Object.keys(nodes).filter((id) => nodes[id]!.component === name)
   const tops = bars('TopBar')
   const tabs = bars('TabBar')
@@ -278,7 +397,7 @@ function lintVariant(screenId: string, root: string, nodes: NodeMap, v: Variant)
   return out
 }
 
-export function lintScreen(screen: MobileScreen, platforms: TargetPlatform[], screenIds?: Set<string>): LintIssue[] {
+export function lintScreen(screen: MobileScreen, platforms: TargetPlatform[], screenIds?: Set<string>, ctx: LintContext = {}): LintIssue[] {
   if (!screen.root || !screen.nodes) {
     return screen.elements?.length || screen.landscapeElements?.length
       ? [{ screenId: screen.id, rule: 'legacy-screen', severity: 'info', message: 'Legacy absolute elements; rebuild with replaceTree' }]
@@ -286,19 +405,24 @@ export function lintScreen(screen: MobileScreen, platforms: TargetPlatform[], sc
   }
   const { root, nodes } = screen
   const variants = variantsFor(platforms.length ? platforms : ['mobile'])
+  // Each layout variant, in the default state and every screen state.
+  const states = [{ name: 'default', nodes }, ...(screen.states ?? []).map((st) => ({ name: st.name, nodes: applyScreenState(nodes, st) }))]
   const merged = new Map<string, LintIssue & { seen: string[] }>()
-  for (const v of variants) {
-    for (const issue of lintVariant(screen.id, root, nodes, v)) {
-      const key = `${issue.rule}|${issue.nodeId}|${issue.message}`
-      const prev = merged.get(key)
-      if (prev) prev.seen.push(v.key)
-      else merged.set(key, { ...issue, seen: [v.key] })
+  for (const st of states) {
+    for (const v of variants) {
+      const where = st.name === 'default' ? v.key : `${v.key} · ${st.name}`
+      for (const issue of lintVariant(screen.id, root, st.nodes, v, ctx)) {
+        const key = `${issue.rule}|${issue.nodeId}|${issue.message}`
+        const prev = merged.get(key)
+        if (prev) prev.seen.push(where)
+        else merged.set(key, { ...issue, seen: [where] })
+      }
     }
   }
   const variantIssues = [...merged.values()].map(({ seen, ...issue }) =>
-    seen.length === variants.length ? issue : { ...issue, where: seen },
+    seen.length === variants.length * states.length ? issue : { ...issue, where: seen },
   )
-  return [...lintStatic(screen.id, nodes, screenIds), ...variantIssues]
+  return [...lintStatic(screen.id, nodes, screenIds, ctx), ...variantIssues]
 }
 
 /** Where screen `from` can go: navigate targets of its nodes, and whether it has a back action. */
@@ -343,30 +467,14 @@ function lintJourneys(scene: Scene): LintIssue[] {
 
 const ORDER: Record<LintSeverity, number> = { error: 0, warning: 1, info: 2 }
 
-/** Tones that are neither built in nor custom roles (`customTones`), in the base node and every override. */
-function lintTones(screen: MobileScreen, customTones: string[]): LintIssue[] {
-  const known = new Set<string>([...TONES, ...customTones])
-  const hint = customTones.length ? `custom roles: ${customTones.join(', ')}` : 'custom roles need the custom design system with color.custom in tokens.json'
-  const out: LintIssue[] = []
-  for (const n of Object.values(screen.nodes ?? {})) {
-    const values = [n.tone, ...Object.values(n.overrides ?? {}).map((o) => (o as { tone?: unknown }).tone)]
-    for (const tone of new Set(values)) {
-      if (typeof tone === 'string' && !known.has(tone)) {
-        out.push({ screenId: screen.id, nodeId: n.id, rule: 'unknown-tone', severity: LINT_RULES['unknown-tone']!.severity, message: `${n.component}.tone "${tone}" is not a known tone (${TONES.join(', ')}; ${hint})` })
-      }
-    }
-  }
-  return out
-}
-
-/** `customTones`: the active project's custom roles (tokens.json `color.custom`), valid as `tone`. */
-export function lintScene(scene: Scene, platforms: TargetPlatform[], screenIds?: string[], customTones: string[] = []): LintReport {
+/** `ctx`: what the server knows about the active project (custom tones, …); components come from the scene. */
+export function lintScene(scene: Scene, platforms: TargetPlatform[], screenIds?: string[], ctx: LintContext = {}): LintReport {
+  const full: LintContext = { ...ctx, components: scene.components ?? [] }
   const screens = screenIds ? scene.screens.filter((s) => screenIds.includes(s.id)) : scene.screens
   const ids = new Set(scene.screens.map((s) => s.id))
   const inScope = new Set(screens.map((s) => s.id))
   const issues = [
-    ...screens.flatMap((s) => lintScreen(s, platforms, ids)),
-    ...screens.flatMap((s) => lintTones(s, customTones)),
+    ...screens.flatMap((s) => lintScreen(s, platforms, ids, full)),
     ...lintJourneys(scene).filter((i) => inScope.has(i.screenId)),
   ].sort((a, b) => ORDER[a.severity] - ORDER[b.severity])
   const count = (s: LintSeverity) => issues.filter((i) => i.severity === s).length

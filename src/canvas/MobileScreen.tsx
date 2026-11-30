@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
@@ -22,6 +23,7 @@ import {
   type InsertSide,
 } from '../scene/insert-screen'
 import type { SceneMutation } from '../scene/mutations'
+import { DEFAULT_STATE, applyScreenState, findState } from '../scene/tree/states'
 import {
   type MobileScreen as MobileScreenData,
   type Scene,
@@ -62,6 +64,8 @@ interface Props {
   mutate: (mutations: SceneMutation | SceneMutation[]) => Promise<unknown>
   /** Called after a blank screen is inserted beside this one */
   onScreenInserted?: (screenId: string) => void
+  /** Draw this screen state (render stage); hides the state switcher. */
+  forcedState?: string
 }
 
 function isDarkHex(hex?: string): boolean {
@@ -97,6 +101,7 @@ export function MobileScreen({
   onElementContextMenu,
   mutate,
   onScreenInserted,
+  forcedState,
 }: Props) {
   const { pack, fontFamily } = useDesignSystem()
   const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null)
@@ -122,6 +127,17 @@ export function MobileScreen({
     device.platform === 'ios' || device.platform === 'android'
       ? device.platform
       : 'ios'
+
+  // Screen states: preview one on the frame, or show every state side by side below it.
+  const states = useMemo(() => screen.states ?? [], [screen.states])
+  const [previewState, setPreviewState] = useState<string>(DEFAULT_STATE)
+  const [allStates, setAllStates] = useState(false)
+  const shownState = forcedState ?? (states.some((x) => x.name === previewState) ? previewState : DEFAULT_STATE)
+  const nodesIn = useCallback(
+    (name: string) => (screen.nodes ? applyScreenState(screen.nodes, findState(states, name)) : {}),
+    [screen.nodes, states],
+  )
+  const shownNodes = useMemo(() => nodesIn(shownState), [nodesIn, shownState])
 
   const bodyCallbackRef = useCallback((node: HTMLDivElement | null) => {
     setBodyEl(node)
@@ -164,6 +180,34 @@ export function MobileScreen({
     await mutate(result.mutations)
     onScreenInserted?.(result.screenId)
   }
+
+  const treeContent = (nodes: typeof shownNodes, grid: boolean) => (
+    <div
+      className="tree-content"
+      style={{
+        top: showStatusBar ? STATUS_BAR_HEIGHT : 0,
+        bottom: showHomeIndicator ? HOME_INDICATOR_HEIGHT : 0,
+      }}
+    >
+      <TreeView
+        root={screen.root!}
+        nodes={nodes}
+        components={scene.components}
+        platform={activePlatform}
+        orientation={orientation}
+        fidelity={fidelity}
+        frameWidth={screen.width}
+        selectedId={selectedElementId}
+        onSelect={(nodeId) => onSelectElement(screen.id, nodeId)}
+        onContextMenu={(nodeId, x, y) =>
+          onElementContextMenu(screen.id, nodeId, x, y)
+        }
+      />
+      {grid && <LayoutGridOverlay width={screen.width} />}
+    </div>
+  )
+
+  const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
 
   return (
     <div
@@ -309,30 +353,7 @@ export function MobileScreen({
             Ask your agent to design this screen
           </div>
         )}
-        {hasTree && (
-          <div
-            className="tree-content"
-            style={{
-              top: showStatusBar ? STATUS_BAR_HEIGHT : 0,
-              bottom: showHomeIndicator ? HOME_INDICATOR_HEIGHT : 0,
-            }}
-          >
-            <TreeView
-              root={screen.root!}
-              nodes={screen.nodes!}
-              platform={activePlatform}
-              orientation={orientation}
-              fidelity={fidelity}
-              frameWidth={screen.width}
-              selectedId={selectedElementId}
-              onSelect={(nodeId) => onSelectElement(screen.id, nodeId)}
-              onContextMenu={(nodeId, x, y) =>
-                onElementContextMenu(screen.id, nodeId, x, y)
-              }
-            />
-            {layoutGrid && <LayoutGridOverlay width={screen.width} />}
-          </div>
-        )}
+        {hasTree && treeContent(shownNodes, layoutGrid)}
         {!hasTree && visibleElements.map((el) => (
           <ElementView
             key={el.id}
@@ -354,6 +375,49 @@ export function MobileScreen({
           active={inspectMode}
         />
       </div>
+
+      {hasTree && states.length > 0 && !forcedState && (
+        <div className="screen-states-bar" role="group" aria-label="Screen states" onClick={stop} onPointerDown={stop}>
+          {[DEFAULT_STATE, ...states.map((x) => x.name)].map((name) => (
+            <button
+              key={name}
+              type="button"
+              className={`screen-state-chip ${shownState === name ? 'is-active' : ''}`}
+              title={states.find((x) => x.name === name)?.description ?? (name === DEFAULT_STATE ? 'The screen as designed' : name)}
+              aria-pressed={shownState === name}
+              onClick={() => setPreviewState(name)}
+            >
+              {name}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={`screen-state-chip screen-state-all ${allStates ? 'is-active' : ''}`}
+            title="Show every state side by side below this screen"
+            aria-pressed={allStates}
+            onClick={() => setAllStates((v) => !v)}
+          >
+            ⧉ side by side
+          </button>
+        </div>
+      )}
+      {hasTree && allStates && !forcedState && states.length > 0 && (
+        <div className="screen-states-strip" style={{ top: screen.height + 84 }}>
+          {[DEFAULT_STATE, ...states.map((x) => x.name)].map((name) => (
+            <div key={name} className="screen-state-frame-wrap">
+              <div className="screen-state-frame-label">{name}</div>
+              <div
+                className="screen-state-frame mobile-screen-body"
+                style={{ width: screen.width, height: screen.height, background: screen.background ?? pack.tokens.color.surface }}
+              >
+                {showStatusBar && <DeviceStatusBar platform={statusPlatform} light={statusLight} />}
+                {treeContent(nodesIn(name), false)}
+                {showHomeIndicator && <DeviceHomeIndicator platform={statusPlatform} light={statusLight} />}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

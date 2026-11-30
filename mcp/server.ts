@@ -353,6 +353,10 @@ function createServer(): McpServer {
     .string()
     .optional()
     .describe('Render this layout instead of what the canvas shows: "mobile", "mobile:landscape", "web", "desktop" (must be a platform the project targets). The user\'s view is not changed.')
+  const stateSchema = z
+    .string()
+    .optional()
+    .describe('Screen state to render ("loading", "empty"…), or "all" for the default and every state side by side')
   const renderResult = async (qs: string) => {
     try {
       const png = await layrFetchBuffer(config, `/api/v1/render.png?${qs}`)
@@ -373,11 +377,13 @@ function createServer(): McpServer {
         screenId: z.string(),
         scale: scaleSchema,
         layout: layoutSchema,
+        state: stateSchema,
       },
     },
-    ({ screenId, scale, layout }) => {
+    ({ screenId, scale, layout, state }) => {
       const q = new URLSearchParams({ screens: screenId, scale: String(scale ?? 1) })
       if (layout) q.set('layout', layout)
+      if (state) q.set('state', state)
       return renderResult(q.toString())
     },
   )
@@ -392,14 +398,117 @@ function createServer(): McpServer {
         journeyId: z.string().optional(),
         scale: scaleSchema,
         layout: layoutSchema,
+        state: stateSchema,
       },
     },
-    ({ screenIds, journeyId, scale, layout }) => {
+    ({ screenIds, journeyId, scale, layout, state }) => {
       const q = new URLSearchParams({ scale: String(scale ?? 1) })
       if (layout) q.set('layout', layout)
+      if (state) q.set('state', state)
       if (journeyId) q.set('journey', journeyId)
       else if (screenIds?.length) q.set('screens', screenIds.join(','))
       return renderResult(q.toString())
+    },
+  )
+
+  server.registerTool(
+    'layr_upload_asset',
+    {
+      description:
+        'Upload an image file (svg, png, jpg, webp, gif; 10 MB) into the active project\'s assets. Reference it as "asset:<name>": Image.src / Avatar.src / PhotoTile.src for photos and illustrations, or any icon prop (Icon.name, Button.icon, ListItem.leading…) for a monochrome SVG glyph. Uploading the same name replaces it.',
+      inputSchema: {
+        path: z.string().describe('Local file path (relative to the working directory)'),
+        name: z.string().optional().describe('Asset name (default: the file name, lowercased)'),
+      },
+    },
+    async ({ path: file, name }) => {
+      try {
+        const abs = path.resolve(file)
+        const body = fs.readFileSync(abs)
+        const r = await layrFetch(config, `/api/v1/assets?name=${encodeURIComponent(name ?? path.basename(abs))}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body,
+        })
+        return textResult(r)
+      } catch (err) {
+        return textResult({ error: err instanceof Error ? err.message : String(err) }, true)
+      }
+    },
+  )
+
+  server.registerTool(
+    'layr_list_assets',
+    { description: 'List the active project\'s assets with their "asset:<name>" refs.', inputSchema: {} },
+    async () => {
+      try {
+        return textResult(await layrFetch(config, '/api/v1/assets'))
+      } catch (err) {
+        return textResult({ error: err instanceof Error ? err.message : String(err) }, true)
+      }
+    },
+  )
+
+  server.registerTool(
+    'layr_export_tokens',
+    {
+      description:
+        'Export the active project\'s design tokens for handover, from the same resolved theme the canvas renders: "css" (custom properties) or "compose" (Jetpack Compose Color.kt, Type.kt, Shape.kt, Theme.kt). Pass outDir to write the files (relative to the working directory); otherwise their contents are returned.',
+      inputSchema: {
+        format: z.enum(['css', 'compose']),
+        package: z.string().optional().describe('Kotlin package for compose (default com.example.ui.theme)'),
+        outDir: z.string().optional(),
+      },
+    },
+    async ({ format, package: pkg, outDir }) => {
+      try {
+        const q = new URLSearchParams({ format })
+        if (pkg) q.set('package', pkg)
+        const r = await layrFetch<{ files: Record<string, string> }>(config, `/api/v1/export/tokens?${q}`)
+        if (!outDir) return textResult(r)
+        const dir = path.resolve(outDir)
+        fs.mkdirSync(dir, { recursive: true })
+        const written = Object.entries(r.files).map(([name, text]) => {
+          const file = path.join(dir, name)
+          fs.writeFileSync(file, text)
+          return file
+        })
+        return textResult({ ok: true, written })
+      } catch (err) {
+        return textResult({ error: err instanceof Error ? err.message : String(err) }, true)
+      }
+    },
+  )
+
+  server.registerTool(
+    'layr_export_review',
+    {
+      description:
+        'Static HTML review export for stakeholders: every screen of a journey, a page or a list, with tap actions as clickable hotspots and a print stylesheet (Print → Save as PDF: one screen per page). Self-contained file. Needs the canvas open in a browser.',
+      inputSchema: {
+        journeyId: z.string().optional(),
+        pageId: z.string().optional().describe('Default: the active page'),
+        screenIds: z.array(z.string()).optional(),
+        state: z.string().optional().describe('Screen state to export (default: each screen as designed)'),
+        scale: z.number().int().min(1).max(3).optional().describe('Pixel ratio (default 2)'),
+        outFile: z.string().describe('Where to write the .html (relative to the working directory)'),
+      },
+    },
+    async ({ journeyId, pageId, screenIds, state, scale, outFile }) => {
+      try {
+        const q = new URLSearchParams({ scale: String(scale ?? 2) })
+        if (journeyId) q.set('journey', journeyId)
+        else if (screenIds?.length) q.set('screens', screenIds.join(','))
+        else if (pageId) q.set('pageId', pageId)
+        if (state) q.set('state', state)
+        const html = await layrFetchBuffer(config, `/api/v1/export/review.html?${q}`)
+        const file = path.resolve(outFile)
+        fs.mkdirSync(path.dirname(file), { recursive: true })
+        fs.writeFileSync(file, html)
+        return textResult({ ok: true, file, bytes: html.length })
+      } catch (err) {
+        return textResult({ error: err instanceof Error ? err.message : String(err) }, true)
+      }
     },
   )
 
@@ -568,7 +677,7 @@ function createServer(): McpServer {
     'layr_mutate_scene',
     {
       description:
-        'Apply scene mutation(s) to the active project. Requires controller when a lease is held. Screen content (preferred, scene v2 layout tree): replaceTree {screenId, root (node with inline children)}, addNode {screenId, parentId, node, index?}, updateNode {screenId, nodeId, props}, moveNode {screenId, nodeId, parentId, index?}, removeNode {screenId, nodeId}. Frames: setOrientation {screenId, orientation}, setDevice {deviceId, screenId?}. Flows: node tap actions via updateNode {action: {type:"navigate", to: screenId} | {type:"back"} | null}; journeys via addJourney {journey:{name, steps:[screenIds]}}, updateJourney {journeyId, props}, removeJourney {journeyId}. Screens/pages: addScreen, updateScreen, removeScreen, addPage, updatePage, removePage, reorderPages, setActivePage, replaceScene. Legacy absolute elements: addElement, updateElement, removeElement. Canvas shows activePageId only; get_scene returns all pages. The response includes `lint` for the screens touched.',
+        'Apply scene mutation(s) to the active project. Requires controller when a lease is held. Screen content (preferred, scene v2 layout tree): replaceTree {screenId, root (node with inline children)}, addNode {screenId, parentId, node, index?}, updateNode {screenId, nodeId, props}, moveNode {screenId, nodeId, parentId, index?}, removeNode {screenId, nodeId}. Frames: setOrientation {screenId, orientation}, setDevice {deviceId, screenId?}. Flows: node tap actions via updateNode {action: {type:"navigate", to: screenId} | {type:"back"} | null}; journeys via addJourney {journey:{name, steps:[screenIds]}}, updateJourney {journeyId, props}, removeJourney {journeyId}. Screen states (no duplicate screens): setScreenState {screenId, state:{name, description?, nodes:{<nodeId>: props}}}, removeScreenState {screenId, name}. Project components (reusable, with props/variants/slots; see projectComponents + componentsHowTo in the catalog): defineComponent {component:{name, props?, variants?, root}}, updateComponent {name, props} (every instance updates), removeComponent {name, detach?}, detachInstance {screenId, nodeId}; place one with an Instance node {component:"Instance", of, props, variant}. Screens/pages: addScreen, updateScreen, removeScreen, addPage, updatePage, removePage, reorderPages, setActivePage, replaceScene. Legacy absolute elements: addElement, updateElement, removeElement. Canvas shows activePageId only; get_scene returns all pages. The response includes `lint` for the screens touched.',
       inputSchema: {
         mutations: z
           .any()

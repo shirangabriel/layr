@@ -93,6 +93,8 @@ export interface DesignTokens {
     style: 'filled' | 'outlined'
   }
   card: { style: 'elevated' | 'filled' | 'outlined' }
+  /** Minimum touch target in px (Material 48dp, Apple 44pt). Icon buttons and toggles use it. */
+  touchTarget: number
 }
 
 export interface DesignSystemPack {

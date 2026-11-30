@@ -2419,7 +2419,7 @@ body.is-dragging-node * {
   color: rgba(255, 59, 48, 0.7);
 }
 .chrome-btn.is-on {
-  color: var(--chrome-accent, #2f6feb);
+  color: var(--selection);
 }
 
 /* —— Properties panel (selected node; edits all layouts or the current one) —— */
@@ -2882,4 +2882,84 @@ body.is-dragging-node * {
 
 .whats-new-link:hover {
   text-decoration: underline;
+}
+
+/* Sheets and dialogs (src/elements/tree/TreeView.tsx): over the screen content, under the bars' chrome. */
+.tree-modal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  z-index: 2;
+}
+.tree-modal > .tn {
+  flex: 0 0 auto;
+}
+
+/* Screen states (src/canvas/MobileScreen.tsx): switcher under the frame, and the side-by-side strip. */
+.screen-states-bar {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 12px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  z-index: 2;
+}
+.screen-state-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--chrome-border);
+  background: var(--chrome-bg);
+  color: var(--chrome-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.screen-state-chip.is-active {
+  background: var(--selection);
+  border-color: var(--selection);
+  color: #fff;
+}
+.screen-state-all {
+  margin-left: 6px;
+}
+.screen-states-strip {
+  position: absolute;
+  left: 0;
+  display: flex;
+  gap: 48px;
+}
+.screen-state-frame-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.screen-state-frame-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--chrome-muted);
+}
+.screen-state-frame {
+  border-radius: 28px;
+  box-shadow: var(--screen-shadow);
+}
+
+/* Short status note (asset uploads), bottom centre above the canvas toolbar. */
+.app-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  z-index: 80;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--chrome-bg);
+  color: var(--chrome-text);
+  border: 1px solid var(--chrome-border);
+  backdrop-filter: blur(12px);
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }

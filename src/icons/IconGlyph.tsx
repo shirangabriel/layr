@@ -1,3 +1,4 @@
+import { ASSET_PREFIX, assetUrl } from './asset-url'
 import {
   GLYPHS,
   isIconName,
@@ -48,6 +49,34 @@ export function IconGlyph({
   className,
   title,
 }: Props) {
+  // A project SVG (`asset:logo.svg`): drawn as a mask so it takes the icon colour like built-in glyphs.
+  // Only SVGs work as glyphs (a photo would mask to a solid square); others fall back to help-circle (lint flags them).
+  if (name.startsWith(ASSET_PREFIX) && /\.svg$/i.test(name)) {
+    const url = `url("${assetUrl(name)}")`
+    return (
+      <span
+        className={className}
+        role={title ? 'img' : undefined}
+        aria-label={title}
+        aria-hidden={title ? undefined : true}
+        style={{
+          display: 'inline-block',
+          flexShrink: 0,
+          width: size,
+          height: size,
+          backgroundColor: color,
+          maskImage: url,
+          WebkitMaskImage: url,
+          maskSize: 'contain',
+          WebkitMaskSize: 'contain',
+          maskRepeat: 'no-repeat',
+          WebkitMaskRepeat: 'no-repeat',
+          maskPosition: 'center',
+          WebkitMaskPosition: 'center',
+        }}
+      />
+    )
+  }
   const key: IconName = isIconName(name) ? name : 'help-circle'
   const shapes = GLYPHS[key]
 

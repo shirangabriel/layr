@@ -5,7 +5,7 @@ import { GOOGLE_FONTS } from './font-list.js'
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be #RRGGBB')
 
 /** Every colour role of `DesignTokens['color']` that a file may set. */
-const COLOR_KEYS = [
+export const COLOR_KEYS = [
   'primary', 'onPrimary', 'secondary', 'onSecondary', 'tertiary', 'onTertiary',
   'primaryContainer', 'onPrimaryContainer', 'secondaryContainer', 'onSecondaryContainer',
   'surface', 'onSurface', 'onSurfaceVariant', 'surfaceContainerLow', 'surfaceContainer',

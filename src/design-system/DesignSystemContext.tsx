@@ -8,7 +8,8 @@ import {
   type ReactNode,
 } from 'react'
 import { adaptCustomTokens } from './adapters/custom'
-import { normalizeHex, onPrimaryFor } from './color'
+import { withPrimary } from './resolve-pack'
+import { normalizeHex } from './color'
 import {
   ensureGoogleFontLoaded,
   findGoogleFont,
@@ -61,36 +62,6 @@ function resolveFontFamily(pack: DesignSystemPack, fontId: MockupFontId): string
     if (opt) ensureGoogleFontLoaded(opt)
   }
   return pack.tokens.fontFamily
-}
-
-function withPrimary(
-  base: DesignSystemPack,
-  primaryOverride: string | null,
-): DesignSystemPack {
-  const primary = primaryOverride
-    ? normalizeHex(primaryOverride)
-    : base.tokens.color.primary
-  if (normalizeHex(primary) === normalizeHex(base.tokens.color.primary)) {
-    return base
-  }
-  const swatch = base.recommendedPrimaries.find(
-    (s) => normalizeHex(s.value) === normalizeHex(primary),
-  )
-  const onPrimary = onPrimaryFor(primary, swatch?.onPrimary)
-  // Packs that tint the image caption with the primary (Material, custom on Material) keep doing so.
-  const tintCaption = normalizeHex(base.tokens.color.imageCaption) === normalizeHex(base.tokens.color.primary)
-  return {
-    ...base,
-    tokens: {
-      ...base.tokens,
-      color: {
-        ...base.tokens.color,
-        primary,
-        onPrimary,
-        imageCaption: tintCaption ? primary : base.tokens.color.imageCaption,
-      },
-    },
-  }
 }
 
 /** The project's `tokens.json` as a pack; reloads when projects change (agents edit it over the API). */

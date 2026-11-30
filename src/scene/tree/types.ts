@@ -81,6 +81,22 @@ export const COMPONENTS = [
   'ProgressBar',
   'ProgressRing',
   'Pagination',
+  // more primitives
+  'BottomSheet',
+  'Dialog',
+  'Snackbar',
+  'Banner',
+  'Chip',
+  'FAB',
+  'OtpInput',
+  'Rating',
+  'Skeleton',
+  'MapPreview',
+  'PhotoTile',
+  'Stepper',
+  // project components (see components.ts)
+  'Instance',
+  'Slot',
 ] as const
 export type ComponentName = (typeof COMPONENTS)[number]
 
@@ -91,11 +107,17 @@ export const CONTAINERS: ReadonlySet<ComponentName> = new Set([
   'Card',
   'List',
   'Overlay',
+  'Instance',
+  'BottomSheet',
+  'Dialog',
 ])
+
+/** Containers drawn above the screen with a scrim (a sheet or dialog open over it). */
+export const MODALS: ReadonlySet<ComponentName> = new Set(['BottomSheet', 'Dialog'])
 
 export type TextRole = 'display' | 'title' | 'headline' | 'body' | 'label' | 'caption'
 /** Built-in tones, or a custom role from the project's tokens.json (`color.custom`, custom design system). */
-export type Tone = 'default' | 'muted' | 'primary' | 'danger' | 'success' | (string & {})
+export type Tone = 'default' | 'muted' | 'primary' | 'danger' | 'success' | 'warning' | (string & {})
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'danger'
 export type Surface = 'default' | 'muted' | 'primary'
 
@@ -122,6 +144,12 @@ export interface TreeNode {
   children?: string[]
   layout?: NodeLayout
   action?: NodeAction
+  /** Not rendered (handy in overrides, variant patches and screen states). */
+  hidden?: boolean
+  /** Child of an Instance: which slot of the component it fills (default 'content'). */
+  slot?: string
+  /** Emphasis from design tokens only (no raw colours): see `NodeStyle`. */
+  style?: NodeStyle
   overrides?: Partial<Record<OverrideKey, Partial<Omit<TreeNode, 'id' | 'component' | 'children' | 'action' | 'overrides'>>>>
   [prop: string]: unknown
 }
@@ -142,7 +170,7 @@ export const CATALOG: Record<ComponentName, { group: string; props: string; cont
   Image: { group: 'content', props: "alt (caption for placeholder), src?, aspect: '1:1'|'4:3'|'16:9'|'3:4' or height px, shape: 'rounded'|'circle'|'square'" },
   Avatar: { group: 'content', props: "name (initials), src?, size: 'sm'|'md'|'lg'" },
   Badge: { group: 'content', props: 'text, tone' },
-  Button: { group: 'inputs', props: "label, variant: 'primary'|'secondary'|'tertiary'|'danger' (primary), size: 'sm'|'md'|'lg', icon?, iconPosition: 'start'|'end', disabled" },
+  Button: { group: 'inputs', props: "state?: 'default'|'disabled'|'focused'|'pressed'|'error' (any input; preview a component state), label, variant: 'primary'|'secondary'|'tertiary'|'danger' (primary), size: 'sm'|'md'|'lg', icon?, iconPosition: 'start'|'end', disabled" },
   IconButton: { group: 'inputs', props: "icon, label (a11y), variant: 'primary'|'secondary'|'tertiary' (tertiary)" },
   TextField: { group: 'inputs', props: "label?, placeholder?, value?, kind: 'text'|'email'|'password'|'search'|'multiline', helper?, error?, leadingIcon?, trailingIcon? (password → eye)" },
   Checkbox: { group: 'inputs', props: 'label, checked' },
@@ -159,6 +187,20 @@ export const CATALOG: Record<ComponentName, { group: string; props: string; cont
   ProgressBar: { group: 'feedback', props: 'value: 0–1, label?' },
   ProgressRing: { group: 'feedback', props: "value: 0–1, label?, size: 'sm'|'md'|'lg'" },
   Pagination: { group: 'feedback', props: 'steps, current (1-based)' },
+  BottomSheet: { group: 'overlays', container: true, props: 'title?, handle (true), scrim (true), gap, padding (lg). Opens over the screen from the bottom; put it last in the root' },
+  Dialog: { group: 'overlays', container: true, props: 'title?, text?, scrim (true), gap, padding (lg). Centered over the screen; children are its body and actions (a row Stack of Buttons)' },
+  Snackbar: { group: 'feedback', props: 'text, actionLabel?, tone. In flow: pin it near the bottom with a grow Spacer above, or float it in an Overlay' },
+  Banner: { group: 'feedback', props: "text, title?, tone ('primary' info, 'success', 'warning', 'danger' or a custom role), icon?, actionLabel?, dismissible" },
+  Chip: { group: 'inputs', props: "label, kind: 'assist'|'filter'|'status' (assist), selected (filter), icon?, tone (status)" },
+  FAB: { group: 'inputs', props: "icon (plus), label? (extended FAB), size: 'sm'|'md'|'lg', variant: 'primary'|'surface'. Float it in an Overlay with layout.position" },
+  OtpInput: { group: 'inputs', props: 'length (6, 4–8), value?, label?, error?' },
+  Rating: { group: 'inputs', props: "value, max (5), kind: 'stars'|'scale' (scale = numbered 1..max), label?, size" },
+  Skeleton: { group: 'feedback', props: "kind: 'text'|'title'|'avatar'|'image'|'button'|'listItem'|'card' (text), lines (text: 3). Loading placeholder" },
+  MapPreview: { group: 'content', props: 'height px (160), pins (1), route (false), label?' },
+  PhotoTile: { group: 'inputs', props: "kind: 'add'|'photo' (add), src?, label?, aspect ('1:1'), removable. Grid of photos + one add tile" },
+  Stepper: { group: 'navigation', props: 'steps: string[], current: index. Progress header for multi-step flows' },
+  Instance: { group: 'project', container: true, props: "of: project component name, props: { <prop>: value }, variant: { <axis>: option }. Children fill the component's slots (child `slot`: slot name, default 'content'). See projectComponents in the catalog" },
+  Slot: { group: 'project', props: "name (default 'content'). Only inside a project component's tree: where an instance's children go" },
 }
 
 /**
@@ -181,13 +223,18 @@ export type PropType =
   | 'index'
   | 'aspect'
   | 'tone'
+  | 'record'
   | readonly string[]
 
 const ALIGNS = ['start', 'center', 'end', 'stretch'] as const
 const TEXT_ALIGN = ['start', 'center', 'end'] as const
-export const TONES = ['default', 'muted', 'primary', 'danger', 'success'] as const
+export const TONES = ['default', 'muted', 'primary', 'danger', 'success', 'warning'] as const
 const SIZES = ['sm', 'md', 'lg'] as const
 const SURFACES = ['default', 'muted', 'primary'] as const
+/** Interaction states a component can be previewed in (`state` prop). */
+export const INTERACTION_STATES = ['default', 'disabled', 'focused', 'pressed', 'error'] as const
+/** Components drawn with their own focused / error look (a field border), not a generic ring. */
+export const FIELD_LIKE: ReadonlySet<string> = new Set(['TextField', 'Select', 'OtpInput'])
 
 export const PROPS: Record<ComponentName, Record<string, PropType>> = {
   Stack: {
@@ -211,27 +258,58 @@ export const PROPS: Record<ComponentName, Record<string, PropType>> = {
   Image: { alt: 'string', src: 'string', aspect: 'aspect', height: 'number', width: 'number', shape: ['rounded', 'circle', 'square'] },
   Avatar: { name: 'string', src: 'string', size: SIZES },
   Badge: { text: 'string', tone: 'tone' },
-  Button: { label: 'string', variant: ['primary', 'secondary', 'tertiary', 'danger'], size: SIZES, icon: 'icon', iconPosition: ['start', 'end'], disabled: 'boolean' },
-  IconButton: { icon: 'icon', label: 'string', variant: ['primary', 'secondary', 'tertiary'] },
-  TextField: { label: 'string', placeholder: 'string', value: 'string', kind: ['text', 'email', 'password', 'search', 'multiline'], helper: 'string', error: 'string', leadingIcon: 'icon', trailingIcon: 'icon' },
-  Checkbox: { label: 'string', checked: 'boolean' },
-  Switch: { label: 'string', checked: 'boolean' },
-  Radio: { label: 'string', checked: 'boolean' },
-  Select: { label: 'string', value: 'string', placeholder: 'string' },
-  Slider: { value: 'percent', label: 'string' },
-  SegmentedControl: { options: 'strings', selected: 'index' },
+  Button: { label: 'string', variant: ['primary', 'secondary', 'tertiary', 'danger'], size: SIZES, icon: 'icon', iconPosition: ['start', 'end'], disabled: 'boolean', state: INTERACTION_STATES },
+  IconButton: { icon: 'icon', label: 'string', variant: ['primary', 'secondary', 'tertiary'], state: INTERACTION_STATES },
+  TextField: { label: 'string', placeholder: 'string', value: 'string', kind: ['text', 'email', 'password', 'search', 'multiline'], helper: 'string', error: 'string', leadingIcon: 'icon', trailingIcon: 'icon', state: INTERACTION_STATES },
+  Checkbox: { label: 'string', checked: 'boolean', state: INTERACTION_STATES },
+  Switch: { label: 'string', checked: 'boolean', state: INTERACTION_STATES },
+  Radio: { label: 'string', checked: 'boolean', state: INTERACTION_STATES },
+  Select: { label: 'string', value: 'string', placeholder: 'string', state: INTERACTION_STATES },
+  Slider: { value: 'percent', label: 'string', state: INTERACTION_STATES },
+  SegmentedControl: { options: 'strings', selected: 'index', state: INTERACTION_STATES },
   TopBar: { title: 'string', leading: 'icon', trailing: 'icons', large: 'boolean' },
   TabBar: { items: 'tabItems', selected: 'index' },
   Tabs: { items: 'strings', selected: 'index' },
-  Link: { text: 'string', align: TEXT_ALIGN },
-  ListItem: { title: 'string', subtitle: 'string', leading: 'icon', trailing: 'string', checked: 'boolean' },
+  Link: { text: 'string', align: TEXT_ALIGN, state: INTERACTION_STATES },
+  ListItem: { title: 'string', subtitle: 'string', leading: 'icon', trailing: 'string', checked: 'boolean', state: INTERACTION_STATES },
   ProgressBar: { value: 'unit', label: 'string' },
   ProgressRing: { value: 'unit', label: 'string', size: SIZES },
   Pagination: { steps: 'number', current: 'number' },
+  BottomSheet: { title: 'string', handle: 'boolean', scrim: 'boolean', gap: 'space', padding: 'padding' },
+  Dialog: { title: 'string', text: 'string', scrim: 'boolean', gap: 'space', padding: 'padding' },
+  Snackbar: { text: 'string', actionLabel: 'string', tone: 'tone' },
+  Banner: { text: 'string', title: 'string', tone: 'tone', icon: 'icon', actionLabel: 'string', dismissible: 'boolean' },
+  Chip: { label: 'string', kind: ['assist', 'filter', 'status'], selected: 'boolean', icon: 'icon', tone: 'tone', state: INTERACTION_STATES },
+  FAB: { icon: 'icon', label: 'string', size: SIZES, variant: ['primary', 'surface'], state: INTERACTION_STATES },
+  OtpInput: { length: 'number', value: 'string', label: 'string', error: 'string', state: INTERACTION_STATES },
+  Rating: { value: 'number', max: 'number', kind: ['stars', 'scale'], label: 'string', size: SIZES },
+  Skeleton: { kind: ['text', 'title', 'avatar', 'image', 'button', 'listItem', 'card'], lines: 'number' },
+  MapPreview: { height: 'number', pins: 'number', route: 'boolean', label: 'string' },
+  PhotoTile: { kind: ['add', 'photo'], src: 'string', label: 'string', aspect: 'aspect', removable: 'boolean' },
+  Stepper: { steps: 'strings', current: 'index' },
+  Instance: { of: 'string', props: 'record', variant: 'record' },
+  Slot: { name: 'string' },
 }
 
 /** Keys every node may carry besides its component props. */
-export const NODE_KEYS = ['id', 'component', 'children', 'layout', 'action', 'overrides'] as const
+export const NODE_KEYS = ['id', 'component', 'children', 'layout', 'action', 'overrides', 'hidden', 'slot', 'style'] as const
+
+/** Corner radius tokens for `style.radius`: the design system's own radii, plus none / full. */
+export const STYLE_RADII = ['none', 'chip', 'button', 'field', 'card', 'sheet', 'full'] as const
+export const STYLE_KEYS = ['background', 'border', 'text', 'radius', 'elevation'] as const
+
+/**
+ * Limited style override on any node, from tokens only: colour roles of the design system
+ * (`primaryContainer`, `surfaceContainerHigh`, `error`, … or a custom role from tokens.json),
+ * a radius token and an elevation level. `text` defaults to the background's on- colour.
+ */
+export interface NodeStyle {
+  background?: string
+  border?: string
+  text?: string
+  radius?: (typeof STYLE_RADII)[number]
+  elevation?: 0 | 1 | 2 | 3
+}
 
 export function isComponent(name: unknown): name is ComponentName {
   return typeof name === 'string' && (COMPONENTS as readonly string[]).includes(name)

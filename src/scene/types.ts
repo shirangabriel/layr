@@ -1,4 +1,6 @@
 import type { TargetPlatform } from '../projects/types.ts'
+import type { ComponentDef } from './tree/components.ts'
+import type { ScreenState } from './tree/states.ts'
 import type { NodeMap } from './tree/types.ts'
 
 export type ElementType =
@@ -151,6 +153,8 @@ export interface MobileScreen {
    */
   root?: string
   nodes?: NodeMap
+  /** Named states (`loading`, `empty`, `error`…) that patch nodes of the tree; see tree/states.ts. */
+  states?: ScreenState[]
   /** Where the screen came from (e.g. a Figma import), for traceability. */
   source?: { figma?: { fileKey: string; nodeId: string; /** One id per import run, so an import can be removed as a whole. */ importId?: string } }
 }
@@ -197,6 +201,8 @@ export interface Scene {
   screens: MobileScreen[]
   /** User journeys (flows) through the screens. */
   journeys?: Journey[]
+  /** Project components (reusable trees with props, variants, slots); placed with `Instance` nodes. */
+  components?: ComponentDef[]
 }
 
 export const EMPTY_SCENE: Scene = {

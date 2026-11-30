@@ -5,20 +5,23 @@
  * Fidelity picks the renderer: `hifi` draws through the active design-system
  * pack (hifi.tsx); `wireframe` draws rough sketches (sketch.tsx). Same JSON.
  */
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { useDesignSystem } from '../../design-system/DesignSystemContext'
 import type { Fidelity, TargetPlatform } from '../../projects/types'
 import { resolveNode } from '../../scene/tree/ops'
-import type { NodeMap } from '../../scene/tree/types'
+import { FIELD_LIKE, MODALS, type NodeMap } from '../../scene/tree/types'
+import { expandInstances, type ComponentDef } from '../../scene/tree/components'
 import { renderHifi } from './hifi'
 import { gridFor } from '../../scene/grid'
-import { placement, type Ctx, type ParentKind } from './shared'
+import { interactionStyle, nodeStyle, placement, type Ctx, type ParentKind } from './shared'
 import { renderSketch } from './sketch'
 import { SKETCH_INK } from './sketch-tokens'
 
 interface Props {
   root: string
   nodes: NodeMap
+  /** Project components; Instance nodes are drawn as their component's tree. */
+  components?: ComponentDef[]
   platform: TargetPlatform
   orientation: 'portrait' | 'landscape'
   fidelity: Fidelity
@@ -31,7 +34,8 @@ interface Props {
 
 export function TreeView({
   root,
-  nodes,
+  nodes: screenNodes,
+  components,
   platform,
   orientation,
   fidelity,
@@ -51,6 +55,11 @@ export function TreeView({
     gridColumns: gridFor(frameWidth).columns,
   }
   const renderComponent = sketch ? renderSketch : renderHifi
+  // Instances drawn as their component; a click inside one selects the instance.
+  const { nodes, owner } = useMemo(
+    () => expandInstances(root, screenNodes, components, platform, orientation),
+    [root, screenNodes, components, platform, orientation],
+  )
 
   // Content taller than the frame scrolls; show how much is below the fold.
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -70,26 +79,33 @@ export function TreeView({
     return () => ro.disconnect()
   }, [measure, root, nodes, platform, orientation, fidelity])
 
+  // Sheets and dialogs open over the screen: drawn in a layer above the content, with a scrim.
+  const modals: ReactNode[] = []
   const render = (id: string, parent: ParentKind): ReactNode => {
     const raw = nodes[id]
     if (!raw) return null
     const n = resolveNode(raw, platform, orientation)
+    if (n.hidden) return null
+    const selectable = owner[id] ?? id
     const frame = (content: ReactNode, style: CSSProperties = {}, extraClass = '') => (
       <div
         key={id}
-        data-el-id={id}
+        data-el-id={owner[id] ? undefined : id}
+        data-in-instance={owner[id]}
+        data-nav={n.action?.type === 'navigate' ? n.action.to : undefined}
+        data-back={n.action?.type === 'back' ? '' : undefined}
         data-component={n.component}
         className={`tn tn-${n.component} ${extraClass} ${selectedId === id ? 'tn-selected' : ''}`}
-        style={{ ...style, ...placement(n.layout, parent, ctx) }}
+        style={{ ...style, ...nodeStyle(n.style, ctx), ...interactionStyle(n, ctx, FIELD_LIKE.has(n.component)), ...placement(n.layout, parent, ctx) }}
         onClick={(e: MouseEvent) => {
           e.stopPropagation()
-          onSelect(id)
+          onSelect(selectable)
         }}
         onContextMenu={(e: MouseEvent) => {
           e.preventDefault()
           e.stopPropagation()
-          onSelect(id)
-          onContextMenu(id, e.clientX, e.clientY)
+          onSelect(selectable)
+          onContextMenu(selectable, e.clientX, e.clientY)
         }}
       >
         {content}
@@ -99,8 +115,29 @@ export function TreeView({
       (n.children ?? []).flatMap((c, i) =>
         divider && i > 0 ? [divider(`${c}-div`), render(c, kind)] : [render(c, kind)],
       )
-    return renderComponent(n, ctx, frame, kids, parent)
+    const drawn = renderComponent(n, ctx, frame, kids, parent)
+    if (!MODALS.has(n.component)) return drawn
+    const sheet = n.component === 'BottomSheet'
+    modals.push(
+      <div
+        key={`modal-${id}`}
+        className="tree-modal"
+        style={{
+          justifyContent: sheet ? 'flex-end' : 'center',
+          alignItems: sheet ? 'stretch' : 'center',
+          padding: sheet ? 0 : 24,
+          background: n.scrim === false ? 'transparent' : sketch ? 'rgba(43, 42, 39, 0.12)' : 'rgba(0, 0, 0, 0.32)',
+          // Outside .tree-root, so set what it would inherit from there.
+          color: sketch ? SKETCH_INK : t.color.onSurface,
+          fontFamily,
+        }}
+      >
+        {drawn}
+      </div>,
+    )
+    return null
   }
+  const content = render(root, 'column')
 
   return (
     <>
@@ -110,8 +147,9 @@ export function TreeView({
         style={{ color: sketch ? SKETCH_INK : t.color.onSurface, fontFamily }}
         onScroll={measure}
       >
-        {render(root, 'column')}
+        {content}
       </div>
+      {modals}
       {hidden > 0 && (
         <div className="tree-overflow" aria-hidden>
           <span>↓ {hidden}px more · select the screen and scroll</span>

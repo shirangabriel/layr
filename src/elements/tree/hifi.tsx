@@ -1,11 +1,13 @@
 /** Hi-fi renderers: visuals from the active design-system pack's tokens. */
 import type { CSSProperties, ReactNode } from 'react'
-import { IconGlyph } from '../../icons'
+import { IconGlyph, assetUrl } from '../../icons'
 import type { DesignTokens } from '../../design-system/types'
+import { renderHifiMore } from './hifi-more'
 import type { Align, Justify, TextRole, TreeNode } from '../../scene/tree/types'
 import {
   ALIGN,
   JUSTIFY,
+  deepTone,
   iconSize,
   padding,
   space,
@@ -119,7 +121,7 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
       const circle = p.shape === 'circle'
       return frame(
         p.src ? (
-          <img src={str(p.src)} alt={str(p.alt)} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+          <img src={assetUrl(str(p.src))} alt={str(p.alt)} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
         ) : (
           <span style={{ color: t.color.imageCaption, fontSize: 13, fontFamily: ctx.font, padding: 8, textAlign: 'center' }}>{str(p.alt, 'Image')}</span>
         ),
@@ -149,9 +151,10 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
         .join('')
         .slice(0, 2)
         .toUpperCase()
-      return frame(initials, {
+      return frame(p.src && !ctx.wire ? <img src={assetUrl(str(p.src))} alt={str(p.name)} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : initials, {
         width: size,
         height: size,
+        overflow: 'hidden',
         borderRadius: '50%',
         display: 'flex',
         alignItems: 'center',
@@ -173,7 +176,7 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
         fontFamily: ctx.font,
         fontSize: 12,
         fontWeight: 600,
-        color: ctx.wire ? t.color.onSurface : c,
+        color: ctx.wire ? t.color.onSurface : deepTone(c, t),
         background: ctx.wire ? 'transparent' : `color-mix(in srgb, ${c} 14%, transparent)`,
         border: ctx.wire ? `1px solid ${t.color.outline}` : undefined,
       })
@@ -221,8 +224,8 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
       const variant = str(p.variant, 'tertiary')
       const filled = variant === 'primary'
       return frame(<IconGlyph name={str(p.icon, 'more-horizontal')} size={22} color="currentColor" title={str(p.label) || undefined} />, {
-        width: 44,
-        height: 44,
+        width: t.touchTarget,
+        height: t.touchTarget,
         borderRadius: filled && !ctx.wire ? 16 : 999,
         display: 'flex',
         alignItems: 'center',
@@ -237,7 +240,10 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
       const error = str(p.error)
       const trailing = str(p.trailingIcon) || (kind === 'password' ? 'eye' : '')
       const leading = str(p.leadingIcon) || (kind === 'search' ? 'search' : '')
-      const border = error ? t.color.error : t.color.outline
+      const focused = p.state === 'focused'
+      const bad = Boolean(error) || p.state === 'error'
+      const border = bad ? t.color.error : focused ? t.color.primary : t.color.outline
+      const bw = focused || bad ? 2 : t.field.borderWidth
       const value = str(p.value)
       const shown = value ? (kind === 'password' ? '•'.repeat(Math.min(value.length, 12)) : value) : str(p.placeholder)
       return frame(
@@ -252,8 +258,8 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
               padding: kind === 'multiline' ? '12px 14px' : '0 14px',
               borderRadius: kind === 'search' && !ctx.wire ? 999 : t.radius.field,
               background: t.color.fieldBackground,
-              border: t.field.borderWidth > 0 ? `${t.field.borderWidth}px solid ${border}` : undefined,
-              boxShadow: t.field.borderWidth === 0 ? `inset 0 -1px 0 ${border}` : undefined,
+              border: t.field.borderWidth > 0 ? `${bw}px solid ${border}` : undefined,
+              boxShadow: t.field.borderWidth === 0 ? `inset 0 -${focused || bad ? 2 : 1}px 0 ${border}` : undefined,
             }}
           >
             {leading && <IconGlyph name={leading} size={18} color={t.color.placeholder} />}
@@ -289,14 +295,18 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
         display: 'flex',
         alignItems: 'center',
         gap: 12,
-        minHeight: 44,
+        minHeight: t.touchTarget,
       })
     }
     case 'Select':
       return frame(
         <>
           {p.label ? <span style={{ ...textStyle('label', ctx), color: t.color.onSurface }}>{str(p.label)}</span> : null}
-          <div style={{ height: t.field.height, display: 'flex', alignItems: 'center', padding: '0 14px', gap: 8, borderRadius: t.radius.field, background: t.color.fieldBackground, border: t.field.borderWidth > 0 ? `${t.field.borderWidth}px solid ${t.color.outline}` : undefined, boxShadow: t.field.borderWidth === 0 ? `inset 0 -1px 0 ${t.color.outline}` : undefined }}>
+          <div style={{ height: t.field.height, display: 'flex', alignItems: 'center', padding: '0 14px', gap: 8, borderRadius: t.radius.field, background: t.color.fieldBackground, ...(() => {
+            const c = p.state === 'error' ? t.color.error : p.state === 'focused' ? t.color.primary : t.color.outline
+            const w = p.state === 'error' || p.state === 'focused' ? 2 : 1
+            return t.field.borderWidth > 0 ? { border: `${p.state === 'error' || p.state === 'focused' ? 2 : t.field.borderWidth}px solid ${c}` } : { boxShadow: `inset 0 -${w}px 0 ${c}` }
+          })() }}>
             <span style={{ flex: 1, fontFamily: ctx.font, fontSize: t.typography.fieldFontSize, color: p.value ? t.color.onSurface : t.color.placeholder }}>{str(p.value) || str(p.placeholder, 'Select')}</span>
             <IconGlyph name="chevron-down" size={18} color={t.color.placeholder} />
           </div>
@@ -448,6 +458,17 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
         { display: 'flex', justifyContent: 'center', gap: 8, padding: '8px 0' },
       )
     }
+
+    case 'Instance':
+    case 'Slot':
+      return frame(
+        <span style={{ fontFamily: ctx.font, fontSize: 12 }}>
+          {n.component === 'Instance' ? `Missing component “${str(p.of, '?')}”` : `Slot: ${str(p.name, 'content')}`}
+        </span>,
+        { padding: 12, border: `1px dashed ${n.component === 'Instance' ? t.color.error : t.color.outline}`, color: n.component === 'Instance' ? t.color.error : t.color.onSurfaceVariant, borderRadius: 8 },
+      )
   }
+  const more = renderHifiMore(n, ctx, frame, kids)
+  if (more !== undefined) return more
   return frame(<span style={{ fontSize: 12, color: t.color.onSurfaceVariant }}>Unknown: {String(n.component)}</span>, { padding: 8, border: `1px dashed ${t.color.outline}` })
 }

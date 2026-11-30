@@ -57,11 +57,70 @@ export function toneColor(tone: unknown, t: DesignTokens): string | undefined {
       return t.color.error
     case 'success':
       return t.color.success
+    case 'warning':
+      return t.color.warning
     default:
       // A custom role from tokens.json (custom design system); otherwise inherit.
       return typeof tone === 'string' ? t.color.custom?.[tone]?.color : undefined
   }
 }
+
+/** A colour role of the pack (`primaryContainer`, …) or a custom role; undefined when unknown. */
+export function roleColor(role: unknown, t: DesignTokens): string | undefined {
+  if (typeof role !== 'string') return undefined
+  const builtIn = (t.color as unknown as Record<string, unknown>)[role]
+  if (typeof builtIn === 'string') return builtIn
+  return t.color.custom?.[role]?.color
+}
+
+/** Text colour that pairs with a background role: its `on…` role, or a custom role's `on`. */
+function onRole(role: string, t: DesignTokens): string | undefined {
+  const c = t.color as unknown as Record<string, unknown>
+  const on = `on${role[0]!.toUpperCase()}${role.slice(1)}`
+  if (typeof c[on] === 'string') return c[on] as string
+  if (t.color.custom?.[role]) return t.color.custom[role]!.on
+  if (role.startsWith('surface')) return t.color.onSurface
+  return undefined
+}
+
+/** CSS for a node's `style` (hi-fi only; wireframes stay neutral). */
+export function nodeStyle(style: unknown, ctx: Ctx): CSSProperties {
+  if (ctx.sketch || !style || typeof style !== 'object') return {}
+  const s = style as Record<string, unknown>
+  const t = ctx.t
+  const out: CSSProperties = {}
+  const bg = roleColor(s.background, t)
+  if (bg) out.background = bg
+  const text = roleColor(s.text, t) ?? (bg && typeof s.background === 'string' ? onRole(s.background, t) : undefined)
+  if (text) out.color = text
+  const border = roleColor(s.border, t)
+  if (border) out.border = `1px solid ${border}`
+  if (typeof s.radius === 'string') {
+    const r = s.radius
+    out.borderRadius = r === 'none' ? 0 : r === 'full' ? 999 : (t.radius as Record<string, number>)[r]
+  }
+  if (typeof s.elevation === 'number' && s.elevation >= 0 && s.elevation <= 3) {
+    out.boxShadow = t.elevation[Math.round(s.elevation) as 0 | 1 | 2 | 3]
+  }
+  return out
+}
+
+/** Generic look for a component's `state` prop (fields draw focus / error themselves). */
+export function interactionStyle(n: { component: string; state?: unknown }, ctx: Ctx, fieldLike: boolean): CSSProperties {
+  const st = n.state
+  if (st === 'disabled') return { opacity: 0.38 }
+  if (st === 'pressed') {
+    return { boxShadow: `inset 0 0 0 999px ${ctx.sketch ? 'rgba(43,42,39,0.08)' : `color-mix(in srgb, ${ctx.t.color.onSurface} 12%, transparent)`}` }
+  }
+  if ((st === 'focused' || st === 'error') && !fieldLike) {
+    const c = st === 'error' ? ctx.t.color.error : ctx.t.color.primary
+    return { outline: `2px ${ctx.sketch ? 'dashed' : 'solid'} ${ctx.sketch ? '#2B2A27' : c}`, outlineOffset: 2 }
+  }
+  return {}
+}
+
+/** Text / icon colour on a light tint of `c` (badges, status chips, banners): `c` deepened toward onSurface. */
+export const deepTone = (c: string, t: DesignTokens) => `color-mix(in srgb, ${c} 65%, ${t.color.onSurface})`
 
 export const TEXT_ROLE: Record<TextRole, { size: number; weight: number; lh: number }> = {
   display: { size: 34, weight: 700, lh: 1.15 },

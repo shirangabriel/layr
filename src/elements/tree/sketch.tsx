@@ -10,6 +10,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { IconGlyph } from '../../icons'
 import type { Align, Justify, TextRole, TreeNode } from '../../scene/tree/types'
 import { Check, Rough, Toggle } from './SketchParts'
+import { renderSketchMore } from './sketch-more'
 import {
   HATCH,
   PENCIL,
@@ -432,5 +433,7 @@ export function renderSketch(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pa
       )
     }
   }
+  const more = renderSketchMore(n, ctx, frame, kids)
+  if (more !== undefined) return more
   return frame(<span style={ink('caption')}>?? {String(n.component)}</span>, { padding: 8, outline: `1px dashed ${PENCIL}` })
 }

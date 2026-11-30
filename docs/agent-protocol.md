@@ -156,6 +156,58 @@ active page; the device must belong to the active platform. Neighbouring screens
 live in `scene.journeys` (`{ id, name, description?, steps }`); ids are slugged from the name.
 Removing a screen removes it from journeys. Lint: `broken-link`, `self-link`, `journey-gap`.
 
+### Project components
+
+Reusable trees built from catalog primitives, stored in `scene.components` and shared by every page.
+
+```json
+{ "op": "defineComponent", "component": {
+  "name": "JobCard",
+  "props": { "title": { "type": "string", "default": "Job" } },
+  "variants": { "status": { "options": ["accepted", "paused"],
+    "patches": { "paused": { "chip": { "text": "Paused", "tone": "paused" } } } } },
+  "root": { "id": "root", "component": "Card", "children": [
+    { "id": "title", "component": "Text", "role": "headline", "text": { "$prop": "title" } },
+    { "id": "chip", "component": "Badge", "text": "Accepted" },
+    { "id": "body", "component": "Slot" } ] } } }
+{ "op": "addNode", "screenId": "home", "parentId": "home/list", "node":
+  { "id": "home/job1", "component": "Instance", "of": "JobCard", "props": { "title": "Fix boiler" }, "variant": { "status": "paused" } } }
+{ "op": "updateComponent", "name": "JobCard", "props": { "variants": { … } } }
+{ "op": "removeComponent", "name": "JobCard", "detach": true }
+{ "op": "detachInstance", "screenId": "home", "nodeId": "home/job1" }
+```
+
+- A node in the component reads a prop with `{ "$prop": "<name>" }` as a value. Prop types are the catalog's prop types.
+- `patches[option][nodeId]` are partial props for that option; `hidden: true` drops a node.
+- A `Slot` (`name`, default `content`) is where the instance's children go; a child picks a slot with `slot`.
+- Instances are drawn and linted as their component's tree, so `updateComponent` changes them all.
+  Instance overrides (`web`, `mobile:landscape`) may change `props` / `variant` per layout.
+- `removeComponent` refuses while instances exist unless `detach: true`. A rename retargets instances.
+- Lint: `unknown-instance`, `instance-prop`, `slot-misuse`; issues inside an instance are reported on the
+  instance node as `Component›node: …`. The catalog lists `projectComponents` (props, variants, slots).
+
+### Screen states
+
+```json
+{ "op": "setScreenState", "screenId": "jobs", "state": { "name": "loading", "description": "First load",
+  "nodes": { "jobs/list": { "hidden": true }, "jobs/skeleton": { "hidden": false } } } }
+{ "op": "removeScreenState", "screenId": "jobs", "name": "loading" }
+```
+
+States live in `screen.states` (`{ name, description?, nodes }`); `name` is lowercase-kebab and not
+`default`. Patches are partial props (`layout` / `style` merge, `null` removes) on existing nodes; they
+can't change `id`, `component` or `children`. Removing a node drops its patches. Lint runs on every state;
+an issue in only some states lists them in `where` (`mobile · loading`).
+
+Inputs also take `state: 'default' | 'disabled' | 'focused' | 'pressed' | 'error'` to preview a
+component state.
+
+Any node may set `style` (tokens only): `background` / `border` / `text` colour roles of the design system
+or custom roles, `radius` (`none`, `chip`, `button`, `field`, `card`, `sheet`, `full`), `elevation` 0–3.
+Raw colours are rejected by lint (`bad-style`). Hi-fi only.
+
+Any node may set `hidden: true` (also in an override or a variant patch) to leave it out.
+
 ### Lint in mutate responses
 
 `POST /api/scene/mutate` responds with `lint` (same shape as `GET /api/v1/lint`) for the screens
@@ -164,8 +216,8 @@ the call touched, so an agent sees mistakes immediately.
 ## Render
 
 ```http
-GET /api/v1/screens/:screenId/render.png[?scale=1..3][&layout=…]
-GET /api/v1/render.png[?screens=a,b,c | ?journey=<journeyId>][&scale=1..3][&layout=…]
+GET /api/v1/screens/:screenId/render.png[?scale=1..3][&layout=…][&state=…]
+GET /api/v1/render.png[?screens=a,b,c | ?journey=<journeyId>][&scale=1..3][&layout=…][&state=…]
 ```
 
 Returns a PNG of the screen as the canvas draws it (design system, theme font, fidelity), without
@@ -176,6 +228,9 @@ a journey's steps, or with no parameters every screen on the active page).
 `layout` (`mobile`, `mobile:landscape`, `web`, `desktop`; a platform the project targets) renders that
 layout instead of what the canvas shows: the canvas mounts the screens off-screen in that layout, with
 their overrides applied, so it also works for screens on other pages. 400 for an invalid layout.
+
+`state` renders a screen state (`loading`…; every listed screen must have it, 404 otherwise), or `all`
+for each screen's default followed by each of its states. Off-screen too, like `layout`.
 
 Screens are only drawn by the canvas, so the server asks an open canvas tab over the SSE stream
 (`event: render`, `{ requestId, screenIds, scale, layout }`). The tab replies with
@@ -188,6 +243,41 @@ It never changes the user's page, platform, zoom or selection.
 | 409 | screen is on another page (`setActivePage` first), or the request was already answered |
 | 503 | no canvas open in a browser |
 | 504 | the canvas did not answer within 15s |
+
+## Assets
+
+```http
+GET    /api/v1/assets                 → { assets: [{ name, ref, url, type, size }] }
+POST   /api/v1/assets?name=<file>     raw bytes: svg, png, jpg, webp, gif (10 MB)
+GET    /api/v1/assets/<name>
+DELETE /api/v1/assets/<name>
+```
+
+Stored in `.layr/projects/<id>/assets/` of the active project. Names are cleaned to `[a-z0-9._-]`
+(`Boiler Photo.jpg` → `boiler-photo.jpg`); content must match the extension, and SVGs with scripts or
+event handlers are rejected. Reference an asset as `asset:<name>` in `Image.src`, `Avatar.src`,
+`PhotoTile.src`, or any icon prop (SVG only, drawn as a mask in the icon colour). Lint: `missing-asset`,
+and `unknown-icon` for a non-SVG asset used as an icon. Dropping images on the canvas uploads them (and
+sets them on the selected Image / Avatar / PhotoTile, or Icon for an SVG).
+
+## Export
+
+```http
+GET /api/v1/export/review.html[?journey=<id> | ?pageId=<id> | ?screens=a,b][&state=…][&scale=1..3]
+GET /api/v1/export/tokens?format=css|compose[&package=com.example.ui.theme][&prefix=layr][&raw=1]
+```
+
+The review export goes through the canvas like a render (SSE `render` event with `mode: "review"`; the tab
+replies with JSON `{ screens: [{ id, name, width, height, png, hotspots }] }`) and returns one
+self-contained HTML file: screens as images, nodes with tap actions as hotspots (navigate jumps to the
+target if it's in the export, back goes back), a "Show tap targets" toggle and a print stylesheet
+(one screen per page, for Save as PDF). Default: the active page. Timeout 90s.
+
+The token export returns `{ format, designSystem, files: { name: text } }` (`raw=1` with css returns the
+stylesheet itself): `tokens.css`, or `Color.kt`, `Type.kt`, `Shape.kt`, `Theme.kt` for Compose. Layr roles
+map to Material 3 slots (display → displaySmall, title → headlineMedium, headline → titleLarge, body →
+bodyLarge, label → labelLarge, caption → bodySmall); success, warning and custom roles go in
+`ExtendedColors` (`MaterialTheme.extendedColors`).
 
 ## Catalog and lint
 
@@ -219,6 +309,11 @@ landscape, web, desktop) after applying overrides:
 `multiple-primary`, `bar-placement`, `edge-inset`, `wide-form`, `uniform-span`, `broken-link`,
 `self-link`, `journey-gap`, `legacy-screen`.
 
+
+Accessibility rules use the active project's resolved tokens (design system, primary override, custom
+tokens): `contrast` (error), `touch-target`, `small-text`, `missing-alt` (warnings). Tinted components
+(Badge, status Chip, Banner) draw their text in the tone deepened toward `onSurface` (65%), and lint checks
+that colour.
 ## Project settings
 
 ```http
