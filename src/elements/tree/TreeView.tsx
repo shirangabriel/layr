@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { useDesignSystem } from '../../design-system/DesignSystemContext'
 import type { Fidelity, TargetPlatform } from '../../projects/types'
 import { resolveNode } from '../../scene/tree/ops'
-import type { NodeMap } from '../../scene/tree/types'
+import { MODALS, type NodeMap } from '../../scene/tree/types'
 import { expandInstances, type ComponentDef } from '../../scene/tree/components'
 import { renderHifi } from './hifi'
 import { gridFor } from '../../scene/grid'
@@ -79,6 +79,8 @@ export function TreeView({
     return () => ro.disconnect()
   }, [measure, root, nodes, platform, orientation, fidelity])
 
+  // Sheets and dialogs open over the screen: drawn in a layer above the content, with a scrim.
+  const modals: ReactNode[] = []
   const render = (id: string, parent: ParentKind): ReactNode => {
     const raw = nodes[id]
     if (!raw) return null
@@ -111,8 +113,29 @@ export function TreeView({
       (n.children ?? []).flatMap((c, i) =>
         divider && i > 0 ? [divider(`${c}-div`), render(c, kind)] : [render(c, kind)],
       )
-    return renderComponent(n, ctx, frame, kids, parent)
+    const drawn = renderComponent(n, ctx, frame, kids, parent)
+    if (!MODALS.has(n.component)) return drawn
+    const sheet = n.component === 'BottomSheet'
+    modals.push(
+      <div
+        key={`modal-${id}`}
+        className="tree-modal"
+        style={{
+          justifyContent: sheet ? 'flex-end' : 'center',
+          alignItems: sheet ? 'stretch' : 'center',
+          padding: sheet ? 0 : 24,
+          background: n.scrim === false ? 'transparent' : sketch ? 'rgba(43, 42, 39, 0.12)' : 'rgba(0, 0, 0, 0.32)',
+          // Outside .tree-root, so set what it would inherit from there.
+          color: sketch ? SKETCH_INK : t.color.onSurface,
+          fontFamily,
+        }}
+      >
+        {drawn}
+      </div>,
+    )
+    return null
   }
+  const content = render(root, 'column')
 
   return (
     <>
@@ -122,8 +145,9 @@ export function TreeView({
         style={{ color: sketch ? SKETCH_INK : t.color.onSurface, fontFamily }}
         onScroll={measure}
       >
-        {render(root, 'column')}
+        {content}
       </div>
+      {modals}
       {hidden > 0 && (
         <div className="tree-overflow" aria-hidden>
           <span>↓ {hidden}px more · select the screen and scroll</span>

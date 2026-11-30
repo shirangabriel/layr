@@ -12,6 +12,7 @@ const CHROME = [
   'mobile-screen-empty-hint',
   'inspect-overlay',
   'layout-grid-overlay',
+  'tree-overflow',
 ]
 
 const keep = (node: HTMLElement) =>

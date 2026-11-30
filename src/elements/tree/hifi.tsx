@@ -2,6 +2,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { IconGlyph } from '../../icons'
 import type { DesignTokens } from '../../design-system/types'
+import { renderHifiMore } from './hifi-more'
 import type { Align, Justify, TextRole, TreeNode } from '../../scene/tree/types'
 import {
   ALIGN,
@@ -458,5 +459,7 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
         { padding: 12, border: `1px dashed ${n.component === 'Instance' ? t.color.error : t.color.outline}`, color: n.component === 'Instance' ? t.color.error : t.color.onSurfaceVariant, borderRadius: 8 },
       )
   }
+  const more = renderHifiMore(n, ctx, frame, kids)
+  if (more !== undefined) return more
   return frame(<span style={{ fontSize: 12, color: t.color.onSurfaceVariant }}>Unknown: {String(n.component)}</span>, { padding: 8, border: `1px dashed ${t.color.outline}` })
 }

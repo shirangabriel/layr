@@ -81,6 +81,19 @@ export const COMPONENTS = [
   'ProgressBar',
   'ProgressRing',
   'Pagination',
+  // more primitives
+  'BottomSheet',
+  'Dialog',
+  'Snackbar',
+  'Banner',
+  'Chip',
+  'FAB',
+  'OtpInput',
+  'Rating',
+  'Skeleton',
+  'MapPreview',
+  'PhotoTile',
+  'Stepper',
   // project components (see components.ts)
   'Instance',
   'Slot',
@@ -95,11 +108,16 @@ export const CONTAINERS: ReadonlySet<ComponentName> = new Set([
   'List',
   'Overlay',
   'Instance',
+  'BottomSheet',
+  'Dialog',
 ])
+
+/** Containers drawn above the screen with a scrim (a sheet or dialog open over it). */
+export const MODALS: ReadonlySet<ComponentName> = new Set(['BottomSheet', 'Dialog'])
 
 export type TextRole = 'display' | 'title' | 'headline' | 'body' | 'label' | 'caption'
 /** Built-in tones, or a custom role from the project's tokens.json (`color.custom`, custom design system). */
-export type Tone = 'default' | 'muted' | 'primary' | 'danger' | 'success' | (string & {})
+export type Tone = 'default' | 'muted' | 'primary' | 'danger' | 'success' | 'warning' | (string & {})
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'danger'
 export type Surface = 'default' | 'muted' | 'primary'
 
@@ -167,6 +185,18 @@ export const CATALOG: Record<ComponentName, { group: string; props: string; cont
   ProgressBar: { group: 'feedback', props: 'value: 0–1, label?' },
   ProgressRing: { group: 'feedback', props: "value: 0–1, label?, size: 'sm'|'md'|'lg'" },
   Pagination: { group: 'feedback', props: 'steps, current (1-based)' },
+  BottomSheet: { group: 'overlays', container: true, props: 'title?, handle (true), scrim (true), gap, padding (lg). Opens over the screen from the bottom; put it last in the root' },
+  Dialog: { group: 'overlays', container: true, props: 'title?, text?, scrim (true), gap, padding (lg). Centered over the screen; children are its body and actions (a row Stack of Buttons)' },
+  Snackbar: { group: 'feedback', props: 'text, actionLabel?, tone. In flow: pin it near the bottom with a grow Spacer above, or float it in an Overlay' },
+  Banner: { group: 'feedback', props: "text, title?, tone ('primary' info, 'success', 'warning', 'danger' or a custom role), icon?, actionLabel?, dismissible" },
+  Chip: { group: 'inputs', props: "label, kind: 'assist'|'filter'|'status' (assist), selected (filter), icon?, tone (status)" },
+  FAB: { group: 'inputs', props: "icon (plus), label? (extended FAB), size: 'sm'|'md'|'lg', variant: 'primary'|'surface'. Float it in an Overlay with layout.position" },
+  OtpInput: { group: 'inputs', props: 'length (6, 4–8), value?, label?, error?' },
+  Rating: { group: 'inputs', props: "value, max (5), kind: 'stars'|'scale' (scale = numbered 1..max), label?, size" },
+  Skeleton: { group: 'feedback', props: "kind: 'text'|'title'|'avatar'|'image'|'button'|'listItem'|'card' (text), lines (text: 3). Loading placeholder" },
+  MapPreview: { group: 'content', props: 'height px (160), pins (1), route (false), label?' },
+  PhotoTile: { group: 'inputs', props: "kind: 'add'|'photo' (add), src?, label?, aspect ('1:1'), removable. Grid of photos + one add tile" },
+  Stepper: { group: 'navigation', props: 'steps: string[], current: index. Progress header for multi-step flows' },
   Instance: { group: 'project', container: true, props: "of: project component name, props: { <prop>: value }, variant: { <axis>: option }. Children fill the component's slots (child `slot`: slot name, default 'content'). See projectComponents in the catalog" },
   Slot: { group: 'project', props: "name (default 'content'). Only inside a project component's tree: where an instance's children go" },
 }
@@ -196,7 +226,7 @@ export type PropType =
 
 const ALIGNS = ['start', 'center', 'end', 'stretch'] as const
 const TEXT_ALIGN = ['start', 'center', 'end'] as const
-export const TONES = ['default', 'muted', 'primary', 'danger', 'success'] as const
+export const TONES = ['default', 'muted', 'primary', 'danger', 'success', 'warning'] as const
 const SIZES = ['sm', 'md', 'lg'] as const
 const SURFACES = ['default', 'muted', 'primary'] as const
 
@@ -239,6 +269,18 @@ export const PROPS: Record<ComponentName, Record<string, PropType>> = {
   ProgressBar: { value: 'unit', label: 'string' },
   ProgressRing: { value: 'unit', label: 'string', size: SIZES },
   Pagination: { steps: 'number', current: 'number' },
+  BottomSheet: { title: 'string', handle: 'boolean', scrim: 'boolean', gap: 'space', padding: 'padding' },
+  Dialog: { title: 'string', text: 'string', scrim: 'boolean', gap: 'space', padding: 'padding' },
+  Snackbar: { text: 'string', actionLabel: 'string', tone: 'tone' },
+  Banner: { text: 'string', title: 'string', tone: 'tone', icon: 'icon', actionLabel: 'string', dismissible: 'boolean' },
+  Chip: { label: 'string', kind: ['assist', 'filter', 'status'], selected: 'boolean', icon: 'icon', tone: 'tone' },
+  FAB: { icon: 'icon', label: 'string', size: SIZES, variant: ['primary', 'surface'] },
+  OtpInput: { length: 'number', value: 'string', label: 'string', error: 'string' },
+  Rating: { value: 'number', max: 'number', kind: ['stars', 'scale'], label: 'string', size: SIZES },
+  Skeleton: { kind: ['text', 'title', 'avatar', 'image', 'button', 'listItem', 'card'], lines: 'number' },
+  MapPreview: { height: 'number', pins: 'number', route: 'boolean', label: 'string' },
+  PhotoTile: { kind: ['add', 'photo'], src: 'string', label: 'string', aspect: 'aspect', removable: 'boolean' },
+  Stepper: { steps: 'strings', current: 'index' },
   Instance: { of: 'string', props: 'record', variant: 'record' },
   Slot: { name: 'string' },
 }

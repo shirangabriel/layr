@@ -2883,3 +2883,15 @@ body.is-dragging-node * {
 .whats-new-link:hover {
   text-decoration: underline;
 }
+
+/* Sheets and dialogs (src/elements/tree/TreeView.tsx): over the screen content, under the bars' chrome. */
+.tree-modal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  z-index: 2;
+}
+.tree-modal > .tn {
+  flex: 0 0 auto;
+}

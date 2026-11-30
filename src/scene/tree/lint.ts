@@ -13,6 +13,7 @@ import { resolveNode } from './ops.ts'
 import { DEFAULT_SLOT, expandInstances, slotsOf, type ComponentDef } from './components.ts'
 import {
   CONTAINERS,
+  MODALS,
   NODE_KEYS,
   PROPS,
   TONES,
@@ -75,7 +76,7 @@ const ICONS = new Set<string>(ICON_NAMES)
 const LAYOUT_KEYS = new Set(['grow', 'align', 'span', 'maxWidth', 'position'])
 const MIN_INSET = 16
 /** Nodes that are meant to run edge to edge (they inset their own content). */
-const FULL_BLEED = new Set(['TopBar', 'TabBar', 'Tabs', 'Divider', 'Image', 'List', 'ListItem', 'Spacer', 'Overlay'])
+const FULL_BLEED = new Set(['TopBar', 'TabBar', 'Tabs', 'Divider', 'Image', 'List', 'ListItem', 'Spacer', 'Overlay', 'BottomSheet', 'Dialog', 'MapPreview', 'Stepper'])
 const FORM_FIELDS = new Set(['TextField', 'Select'])
 
 type Variant = { platform: TargetPlatform; orientation: 'portrait' | 'landscape'; key: string }
@@ -331,7 +332,8 @@ function lintVariant(screenId: string, root: string, screenNodes: NodeMap, v: Va
   }
 
   const rootNode = resolved(root)
-  const kids = (rootNode.children ?? []).filter((c) => nodes[c])
+  // Sheets and dialogs open over the screen, so they may follow the TabBar.
+  const kids = (rootNode.children ?? []).filter((c) => nodes[c] && !MODALS.has(nodes[c]!.component))
   const bars = (name: string) => Object.keys(nodes).filter((id) => nodes[id]!.component === name)
   const tops = bars('TopBar')
   const tabs = bars('TabBar')

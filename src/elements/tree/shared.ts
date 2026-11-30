@@ -57,6 +57,8 @@ export function toneColor(tone: unknown, t: DesignTokens): string | undefined {
       return t.color.error
     case 'success':
       return t.color.success
+    case 'warning':
+      return t.color.warning
     default:
       // A custom role from tokens.json (custom design system); otherwise inherit.
       return typeof tone === 'string' ? t.color.custom?.[tone]?.color : undefined

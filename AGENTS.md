@@ -134,6 +134,9 @@ Do the redesign with node `overrides` keyed `mobile:landscape` (see below), not 
 Describe **what** is on a screen; Layr lays it out and styles it from the active design system.
 Full design: [docs/architecture-v2.md](docs/architecture-v2.md). Catalog: `src/scene/tree/types.ts` (`CATALOG`).
 
+- Beyond the basics the catalog has `BottomSheet` / `Dialog` (open over the screen with a scrim; put them
+  last in the root), `Snackbar`, `Banner`, `Chip` (assist / filter / status), `FAB`, `OtpInput`, `Rating`,
+  `Skeleton` (loading), `MapPreview`, `PhotoTile` and `Stepper`. Use them rather than faking one with Cards.
 - **No coordinates, no colors, no font sizes.** Use `Stack` / `Grid` / `Card` / `List`, `gap` / `padding` tokens
   (`none` 0, `xs` 4, `sm` 8, `md` 16, `lg` 24, `xl` 32, `2xl` 48), and semantic props: `Text.role`
   (`display`, `title`, `headline`, `body`, `label`, `caption`), `tone` (`muted`, `primary`, `danger`, `success`),
