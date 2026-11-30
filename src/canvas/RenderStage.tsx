@@ -25,10 +25,6 @@ function screenForLayout(screen: MobileScreenData, layout: Layout | null | undef
 
 const noop = () => {}
 
-/** Whether a request needs the stage (the canvas alone can't draw it). */
-export const needsStage = (req: RenderRequest) =>
-  req.mode === 'review' || Boolean(req.layout) || Boolean(req.items?.some((i) => i.state !== 'default'))
-
 export function RenderStage({
   job,
   scene,

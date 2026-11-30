@@ -1,3 +1,4 @@
+import { ASSET_PREFIX, assetUrl } from './asset-url'
 import {
   GLYPHS,
   isIconName,
@@ -37,13 +38,6 @@ function GlyphShape({ shape }: { shape: GlyphPrimitive }) {
         />
       )
   }
-}
-
-const ASSET_PREFIX = 'asset:'
-
-/** URL for an image source: `asset:<name>` → the active project's asset; anything else unchanged. */
-export function assetUrl(src: string): string {
-  return src.startsWith(ASSET_PREFIX) ? `/api/v1/assets/${encodeURIComponent(src.slice(ASSET_PREFIX.length))}` : src
 }
 
 /** Renders a curated outline glyph. Unknown names fall back to `help-circle`. */
