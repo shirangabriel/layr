@@ -1,10 +1,10 @@
 /** Hi-fi renderers: visuals from the active design-system pack's tokens. */
 import type { CSSProperties, ReactNode } from 'react'
 import { IconGlyph } from '../../icons'
+import type { DesignTokens } from '../../design-system/types'
 import type { Align, Justify, TextRole, TreeNode } from '../../scene/tree/types'
 import {
   ALIGN,
-  DANGER,
   JUSTIFY,
   iconSize,
   padding,
@@ -26,6 +26,14 @@ function surfaceStyle(surface: unknown, ctx: Ctx): CSSProperties {
 
 const mutedBg = (ctx: Ctx) =>
   ctx.wire ? '#F4F4F4' : `color-mix(in srgb, ${ctx.t.color.onSurface} 5%, ${ctx.t.color.surface})`
+/** Non-filled card styles (filled = the default muted surface). */
+const cardLook = (t: DesignTokens): CSSProperties =>
+  t.card.style === 'elevated'
+    ? { background: t.color.surfaceContainerLow, boxShadow: t.elevation[1] }
+    : t.card.style === 'outlined'
+      ? { background: t.color.surface, border: `1px solid ${t.color.outlineVariant}` }
+      : {}
+
 const hairline = (ctx: Ctx) =>
   ctx.wire ? ctx.t.color.outline : `color-mix(in srgb, ${ctx.t.color.onSurface} 12%, transparent)`
 
@@ -67,10 +75,11 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
         alignItems: row ? 'center' : 'stretch',
         gap: space(p.gap, 'sm'),
         padding: padding(p.padding, 'md'),
-        borderRadius: ctx.wire ? t.radius.image : 16,
+        borderRadius: ctx.wire ? t.radius.image : t.radius.card,
         border: ctx.wire ? `${t.field.borderWidth}px solid ${t.color.outline}` : undefined,
         background: p.surface === 'primary' ? t.color.primary : ctx.wire ? t.color.surface : mutedBg(ctx),
         color: p.surface === 'primary' ? t.color.onPrimary : undefined,
+        ...(ctx.wire || p.surface === 'primary' ? {} : cardLook(t)),
       })
     }
     case 'List':
@@ -122,7 +131,7 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
           aspectRatio: typeof p.height === 'number' ? undefined : (aspect ?? '16 / 9'),
           height: typeof p.height === 'number' ? p.height : undefined,
           width: typeof p.width === 'number' ? p.width : undefined,
-          borderRadius: circle ? '50%' : p.shape === 'square' ? 0 : ctx.wire ? t.radius.image : 16,
+          borderRadius: circle ? '50%' : p.shape === 'square' ? 0 : ctx.wire ? t.radius.image : t.radius.card,
           background: t.color.imagePlaceholder,
           border: ctx.wire && !p.src ? `${t.field.borderWidth}px solid ${t.color.imagePlaceholderBorder}` : undefined,
           backgroundImage:
@@ -183,7 +192,7 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
           : variant === 'tertiary'
             ? { background: 'transparent', color: ctx.wire ? t.color.onSurface : t.color.primary, textDecoration: ctx.wire ? 'underline' : undefined }
             : variant === 'danger'
-              ? { background: ctx.wire ? t.color.onSurface : DANGER, color: '#FFFFFF' }
+              ? { background: ctx.wire ? t.color.onSurface : t.color.error, color: t.color.onError }
               : { background: t.color.primary, color: t.color.onPrimary }
       return frame(
         <>
@@ -228,7 +237,7 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
       const error = str(p.error)
       const trailing = str(p.trailingIcon) || (kind === 'password' ? 'eye' : '')
       const leading = str(p.leadingIcon) || (kind === 'search' ? 'search' : '')
-      const border = error ? DANGER : t.color.outline
+      const border = error ? t.color.error : t.color.outline
       const value = str(p.value)
       const shown = value ? (kind === 'password' ? '•'.repeat(Math.min(value.length, 12)) : value) : str(p.placeholder)
       return frame(
@@ -254,7 +263,7 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
             {trailing && <IconGlyph name={trailing} size={20} color={t.color.placeholder} />}
           </div>
           {error || p.helper ? (
-            <span style={{ ...textStyle('caption', ctx), color: error ? DANGER : t.color.onSurfaceVariant }}>{error || str(p.helper)}</span>
+            <span style={{ ...textStyle('caption', ctx), color: error ? t.color.error : t.color.onSurfaceVariant }}>{error || str(p.helper)}</span>
           ) : null}
         </>,
         { display: 'flex', flexDirection: 'column', gap: 8 },

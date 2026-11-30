@@ -1,5 +1,5 @@
 /**
- * Normalized design-system pack. Adapters (Material, Apple, Wireframe, future custom)
+ * Normalized design-system pack. Adapters (Material, Apple, Wireframe, custom)
  * all produce this shape so the canvas never depends on a specific system.
  */
 
@@ -40,20 +40,47 @@ export interface DesignTokens {
     imagePlaceholder: string
     imagePlaceholderBorder: string
     imageCaption: string
+    secondary: string
+    onSecondary: string
+    tertiary: string
+    onTertiary: string
+    primaryContainer: string
+    onPrimaryContainer: string
+    secondaryContainer: string
+    onSecondaryContainer: string
+    surfaceContainerLow: string
+    surfaceContainer: string
+    surfaceContainerHigh: string
+    outlineVariant: string
+    error: string
+    onError: string
+    errorContainer: string
+    onErrorContainer: string
+    success: string
+    onSuccess: string
+    warning: string
+    onWarning: string
+    /** Custom semantic roles (e.g. per-status colours), from a custom design system. */
+    custom?: Record<string, { color: string; on: string }>
   }
   radius: {
     button: number
     field: number
     image: number
+    card: number
+    chip: number
+    sheet: number
   }
+  /** CSS box-shadow per elevation level. */
+  elevation: { 0: 'none'; 1: string; 2: string; 3: string }
   typography: {
     labelFontSize: number
     labelFontWeight: number | string
     buttonFontSize: number
     buttonFontWeight: number | string
     fieldFontSize: number
-    /** The system's own type scale per role. Missing → Layr's neutral scale. */
-    scale?: Record<TypeRole, TypeStyle>
+    /** The system's own type scale per role. */
+    scale: Record<TypeRole, TypeStyle>
   }
   button: {
     height: number
@@ -63,7 +90,9 @@ export interface DesignTokens {
   field: {
     height: number
     borderWidth: number
+    style: 'filled' | 'outlined'
   }
+  card: { style: 'elevated' | 'filled' | 'outlined' }
 }
 
 export interface DesignSystemPack {
