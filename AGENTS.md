@@ -184,6 +184,28 @@ Connect screens the way a user moves through them:
 ]
 ```
 
+## Importing from Figma
+
+`layr import figma <link>` (CLI) or `layr_import_figma` (MCP) brings a Figma file or frame in once;
+Layr is the source of truth afterwards (no sync). Needs `FIGMA_TOKEN` (a personal access token with
+file-content read) in the environment of whoever calls it. Default: a new project; `into: "active"`
+adds the Figma pages to the current project.
+
+What it maps: pages → pages, top-level frames → screens (frame size → device), auto layout →
+`Stack` / `Grid` (spacing snapped to tokens), kit components → catalog components by name,
+text → `Text` / `Link`, image fills → `Image` placeholders, small vectors → `Icon`, prototype links →
+tap actions, dominant primary color + font → project theme. Exact colors and fonts are dropped on purpose.
+
+**Tidy the import** when asked (or right after importing):
+
+1. Read `layr_get_import_report` and `layr_lint`.
+2. For `inferred-layout` notes, check the structure matches the intent (e.g. a row of cards should
+   be a `Grid`, a list of rows a `List` of `ListItem`s). For `icon` notes pick a real glyph.
+   For `image-placeholder` keep the Image (set a better `alt`). For dropped `link` notes add the
+   action if the target screen exists.
+3. Fix lint errors and warnings, add landscape / web overrides if the project targets them, and
+   add a journey for the main flow.
+
 ## Icons / glyphs
 
 Use `src/icons/glyphs.ts` (`ICON_NAMES`). Prefer glyphs over emoji for UI chrome.

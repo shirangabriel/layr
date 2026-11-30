@@ -87,6 +87,11 @@ that breaks next to the step.
 - [ ] Theme set by the agent shows up live in an open browser, and in a second browser
 - [ ] "Lint every screen and fix what it finds" → `layr_lint` ends with 0 errors and 0 warnings
 
+**Figma import** (needs `FIGMA_TOKEN`)
+- [ ] `node ../../cli/run.mjs import figma <link>` → new project with the Figma pages, screens on the right devices, theme from the file
+- [ ] Prototype links show as flow arrows; lint has no errors
+- [ ] "Tidy the Figma import" → agent works through the report notes
+
 **Pages & projects**
 - [ ] Rename / reorder / delete a page; last page can't be deleted
 - [ ] Duplicate the project; edits to the copy don't touch the original

@@ -319,6 +319,37 @@ function createServer(): McpServer {
   )
 
   server.registerTool(
+    'layr_import_figma',
+    {
+      description:
+        'Import a Figma file or frame into Layr: pages → pages, top-level frames → screens, auto layout → Stacks, kit components → catalog components, prototype links → tap actions, primary color and font → theme. Creates a new project unless into is "active". Needs FIGMA_TOKEN in this MCP server\'s environment. Afterwards, tidy the result: read layr_get_import_report and layr_lint, then fix with tree ops.',
+      inputSchema: {
+        url: z.string().describe('figma.com/design/<key>/… link; a node-id selects one frame or page'),
+        into: z.enum(['new', 'active']).optional().describe('new project (default) or new pages in the active project'),
+        name: z.string().optional().describe('Name for the new project'),
+      },
+    },
+    async ({ url, into, name }) =>
+      safe(() => {
+        const token = process.env.FIGMA_TOKEN || process.env.FIGMA_ACCESS_TOKEN
+        if (!token) throw new Error('FIGMA_TOKEN is not set in the Layr MCP server environment')
+        return layrFetch(config, '/api/import/figma', {
+          method: 'POST',
+          body: JSON.stringify({ url, token, into, name }),
+        })
+      }),
+  )
+
+  server.registerTool(
+    'layr_get_import_report',
+    {
+      description:
+        'The latest Figma import report for the active project: screens, theme, stats and notes (inferred layouts, unmatched components, image placeholders, unmapped icons, dropped links), each with screenId/nodeId to fix.',
+    },
+    async () => safe(() => layrFetch(config, '/api/import/figma/report')),
+  )
+
+  server.registerTool(
     'layr_get_selection',
     {
       description: 'Get the canvas selection (what "this" / "it" refers to).',

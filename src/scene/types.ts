@@ -151,6 +151,8 @@ export interface MobileScreen {
    */
   root?: string
   nodes?: NodeMap
+  /** Where the screen came from (e.g. a Figma import), for traceability. */
+  source?: { figma?: { fileKey: string; nodeId: string } }
 }
 
 /** Named canvas within a project (Figma-style page). */

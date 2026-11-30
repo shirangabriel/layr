@@ -7,10 +7,12 @@
  *   layr mcp                      # agent bridge → ProjectA/.layr/runtime.json
  */
 import { spawn } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import {
   clearRuntime,
   packageRoot,
+  resolveLayrUrl,
   resolveWorkspaceRoot,
   workspacePaths,
   writeRuntime,
@@ -38,13 +40,66 @@ Typical flow:
 Commands:
   layr init [--agent <${AGENTS.join('|')}|all>[,...]] [--force] [--no-start] [start flags]
   layr start [--port <n>] [--host <host>] [--workspace <path>] [--no-open]
+  layr import figma <url> [--into active] [--name <project name>] [--file <export.json>]
   layr mcp
   layr help
 
 Environment:
   LAYR_WORKSPACE   Project root (default: current directory)
   LAYR_URL         Override canvas URL for MCP (else .layr/runtime.json)
+  FIGMA_TOKEN      Figma personal access token for \`layr import figma\` (file content: read)
 `)
+}
+
+/** `layr import figma <url>`: the running canvas does the work (so it updates live). */
+async function runImport(argv: string[]) {
+  const [kind, url] = argv
+  if (kind !== 'figma' || (!url && !parseFlag(argv, '--file'))) {
+    throw new Error('usage: layr import figma <figma link> [--into active] [--name <project name>] [--file <export.json>]')
+  }
+  const file = parseFlag(argv, '--file')
+  const body: Record<string, unknown> = {
+    into: parseFlag(argv, '--into') === 'active' ? 'active' : 'new',
+    ...(parseFlag(argv, '--name') ? { name: parseFlag(argv, '--name') } : {}),
+  }
+  if (file) body.file = JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'))
+  else {
+    body.url = url
+    const token = process.env.FIGMA_TOKEN || process.env.FIGMA_ACCESS_TOKEN
+    if (!token) {
+      throw new Error('Set FIGMA_TOKEN to a Figma personal access token (Figma → Settings → Security → Personal access tokens, scope: file content read).')
+    }
+    body.token = token
+  }
+  const base = resolveLayrUrl()
+  let res: Response
+  try {
+    res = await fetch(`${base}/api/import/figma`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  } catch {
+    throw new Error(`Layr isn't running at ${base}. Start it with \`layr start\` first.`)
+  }
+  const text = await res.text()
+  if (!res.ok) throw new Error(text)
+  const r = JSON.parse(text) as {
+    projectId: string
+    screens: { id: string; name: string; deviceId: string }[]
+    stats: { screens: number; components: number; links: number; inferredLayouts: number; imagePlaceholders: number }
+    theme: Record<string, string>
+    fidelity: string
+    issues: { kind: string; screenId?: string; message: string }[]
+    lint: { errors: number; warnings: number }
+  }
+  console.info(`Imported ${r.stats.screens} screens into "${r.projectId}" (${r.fidelity})`)
+  for (const s of r.screens) console.info(`  ${s.id.padEnd(28)} ${s.deviceId}`)
+  console.info(`  ${r.stats.components} components matched · ${r.stats.links} prototype links · ${r.stats.inferredLayouts} layouts inferred · ${r.stats.imagePlaceholders} image placeholders`)
+  if (Object.keys(r.theme).length) console.info(`  theme: ${Object.entries(r.theme).map(([k, v]) => `${k} ${v}`).join(', ')}`)
+  console.info(`  lint: ${r.lint.errors} errors, ${r.lint.warnings} warnings`)
+  if (r.issues.length) {
+    console.info(`\n${r.issues.length} notes (full report: .layr/projects/${r.projectId}/figma-import.json):`)
+    for (const i of r.issues.slice(0, 15)) console.info(`  [${i.kind}] ${i.screenId ? `${i.screenId}: ` : ''}${i.message}`)
+    if (r.issues.length > 15) console.info(`  …and ${r.issues.length - 15} more`)
+  }
+  console.info('\nNext: ask your agent to "tidy the Figma import" (it reads the report and lint).')
 }
 
 function parseFlag(argv: string[], name: string): string | undefined {
@@ -146,6 +201,11 @@ if (cmd === 'init') {
 } else if (cmd === 'start' || cmd === 'serve') {
   void startCanvas(args.slice(1)).catch((err: Error) => {
     console.error(`[layr] failed to start: ${err.message}`)
+    process.exit(1)
+  })
+} else if (cmd === 'import') {
+  void runImport(args.slice(1)).catch((err: Error) => {
+    console.error(`[layr] import failed: ${err.message}`)
     process.exit(1)
   })
 } else if (cmd === 'mcp') {

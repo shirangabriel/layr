@@ -204,6 +204,20 @@ All take an optional `projectId` (default: active). Theme fields are partial; `n
 to the design system's default. The theme is stored in `project.json`, so every browser and
 agent sees the same look. (`GET/PUT /api/design-system` still work and map to `theme.designSystem`.)
 
+## Figma import
+
+```http
+POST /api/import/figma   { "url": "https://www.figma.com/design/<key>/…?node-id=1-2", "token": "…", "into": "new" | "active", "name"?: "…" }
+POST /api/import/figma   { "file": <GET /v1/files/:key or /v1/files/:key/nodes JSON> }   # offline / tests
+GET  /api/import/figma/report
+```
+
+`token` falls back to the server's `FIGMA_TOKEN`. Responds with the new `projectId`, `pages`,
+`screens`, detected `theme` and `fidelity`, `stats`, `issues` (notes to tidy: `inferred-layout`,
+`unmatched-component`, `image-placeholder`, `icon`, `link`, `font`, `absolute`, `spacing`, `device`,
+`skipped`) and a `lint` summary. The full report is saved as `.layr/projects/<id>/figma-import.json`.
+Screens keep `source.figma { fileKey, nodeId }`.
+
 ## Legacy file bridge (Cursor)
 
 Still synced for older loops:
