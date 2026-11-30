@@ -186,6 +186,10 @@ Reusable trees built from catalog primitives, stored in `scene.components` and s
 - Lint: `unknown-instance`, `instance-prop`, `slot-misuse`; issues inside an instance are reported on the
   instance node as `Component›node: …`. The catalog lists `projectComponents` (props, variants, slots).
 
+Any node may set `style` (tokens only): `background` / `border` / `text` colour roles of the design system
+or custom roles, `radius` (`none`, `chip`, `button`, `field`, `card`, `sheet`, `full`), `elevation` 0–3.
+Raw colours are rejected by lint (`bad-style`). Hi-fi only.
+
 Any node may set `hidden: true` (also in an override or a variant patch) to leave it out.
 
 ### Lint in mutate responses

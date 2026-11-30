@@ -148,6 +148,8 @@ export interface TreeNode {
   hidden?: boolean
   /** Child of an Instance: which slot of the component it fills (default 'content'). */
   slot?: string
+  /** Emphasis from design tokens only (no raw colours): see `NodeStyle`. */
+  style?: NodeStyle
   overrides?: Partial<Record<OverrideKey, Partial<Omit<TreeNode, 'id' | 'component' | 'children' | 'action' | 'overrides'>>>>
   [prop: string]: unknown
 }
@@ -286,7 +288,24 @@ export const PROPS: Record<ComponentName, Record<string, PropType>> = {
 }
 
 /** Keys every node may carry besides its component props. */
-export const NODE_KEYS = ['id', 'component', 'children', 'layout', 'action', 'overrides', 'hidden', 'slot'] as const
+export const NODE_KEYS = ['id', 'component', 'children', 'layout', 'action', 'overrides', 'hidden', 'slot', 'style'] as const
+
+/** Corner radius tokens for `style.radius`: the design system's own radii, plus none / full. */
+export const STYLE_RADII = ['none', 'chip', 'button', 'field', 'card', 'sheet', 'full'] as const
+export const STYLE_KEYS = ['background', 'border', 'text', 'radius', 'elevation'] as const
+
+/**
+ * Limited style override on any node, from tokens only: colour roles of the design system
+ * (`primaryContainer`, `surfaceContainerHigh`, `error`, … or a custom role from tokens.json),
+ * a radius token and an elevation level. `text` defaults to the background's on- colour.
+ */
+export interface NodeStyle {
+  background?: string
+  border?: string
+  text?: string
+  radius?: (typeof STYLE_RADII)[number]
+  elevation?: 0 | 1 | 2 | 3
+}
 
 export function isComponent(name: unknown): name is ComponentName {
   return typeof name === 'string' && (COMPONENTS as readonly string[]).includes(name)

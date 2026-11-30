@@ -13,7 +13,8 @@ import { ICON_NAMES } from './icons/glyphs'
 import type { TargetPlatform } from './projects/types'
 import type { SceneMutation } from './scene/mutations'
 import { resolveNode } from './scene/tree/ops'
-import { PROPS, SPACE, TONES, type OverrideKey, type PropType, type TreeNode } from './scene/tree/types'
+import { PROPS, SPACE, STYLE_RADII, TONES, type OverrideKey, type PropType, type TreeNode } from './scene/tree/types'
+import { COLOR_KEYS } from './design-system/custom-tokens'
 import type { MobileScreen, Scene } from './scene/types'
 
 type Mutate = (m: SceneMutation | SceneMutation[]) => Promise<Scene>
@@ -128,8 +129,8 @@ export function PropertiesPanel({
   const def = node.component === 'Instance' ? scene.components?.find((c) => c.name === node.of) : undefined
 
   /** Write one key of an Instance's `props` / `variant` record (in the chosen scope). */
-  const writeNested = (key: 'props' | 'variant', sub: string, value: unknown) => {
-    const v = value === '' || value === undefined ? null : value
+  const writeNested = (key: 'props' | 'variant' | 'style', sub: string, value: unknown) => {
+    const v = value === '' || value === undefined ? null : key === 'style' && sub === 'elevation' ? Number(value) : value
     const base = (scope === 'all' ? node[key] : (node.overrides?.[writeKey] as Record<string, unknown> | undefined)?.[key]) as Record<string, unknown> | undefined
     const next: Record<string, unknown> = { ...(base ?? {}) }
     if (v === null) delete next[sub]
@@ -137,7 +138,7 @@ export function PropertiesPanel({
     const val = Object.keys(next).length ? next : null
     update(scope === 'all' ? { [key]: val } : { overrides: { [writeKey]: { [key]: val } } })
   }
-  const nestedRow = (key: 'props' | 'variant', sub: string, type: PropType, fallback: unknown): ReactNode => {
+  const nestedRow = (key: 'props' | 'variant' | 'style', sub: string, type: PropType, fallback: unknown): ReactNode => {
     const value = ((resolved[key] ?? {}) as Record<string, unknown>)[sub] ?? fallback
     return (
       <div className="props-row" key={`${key}.${sub}`}>
@@ -275,6 +276,18 @@ export function PropertiesPanel({
         </section>
       )}
       <section>
+        <h3 title="Emphasis from design tokens (hi-fi only)">Style</h3>
+        <StyleRows render={(roles) => (
+          <>
+            {nestedRow('style', 'background', roles, undefined)}
+            {nestedRow('style', 'border', roles, undefined)}
+            {nestedRow('style', 'text', roles, undefined)}
+            {nestedRow('style', 'radius', STYLE_RADII, undefined)}
+            {nestedRow('style', 'elevation', ['0', '1', '2', '3'], undefined)}
+          </>
+        )} />
+      </section>
+      <section>
         <h3>Layout</h3>
         {layoutFields.map((f) => row(f, LAYOUT_TYPES[f], true))}
       </section>
@@ -357,6 +370,12 @@ function Field({ type, value, onChange }: { type: PropType; value: unknown; onCh
     default:
       return <TextInput value={value == null ? '' : String(value)} onCommit={(s) => onChange(s)} />
   }
+}
+
+/** Colour roles of the pack plus the custom design system's roles, for `style`. */
+function StyleRows({ render }: { render: (roles: readonly string[]) => ReactNode }) {
+  const custom = Object.keys(useDesignSystem().pack.tokens.color.custom ?? {})
+  return <>{render([...COLOR_KEYS, ...custom])}</>
 }
 
 /** Built-in tones plus the custom design system's roles (tokens.json color.custom). */

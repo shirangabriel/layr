@@ -214,6 +214,16 @@ tap actions, dominant primary color + font → project theme. Exact colors and f
 3. Fix lint errors and warnings, add landscape / web overrides if the project targets them, and
    add a journey for the main flow.
 
+## Style overrides (tokens only)
+
+For emphasis (a highlighted card, a warning block) set `style` on any node, using tokens only:
+`{ "background": "primaryContainer", "border": "error", "text": "onSurface", "radius": "card", "elevation": 1 }`.
+Colours are roles of the design system (`primaryContainer`, `secondaryContainer`, `surfaceContainerHigh`,
+`errorContainer`, … or a custom role); `text` defaults to the background's on- colour. Radius:
+`none`, `chip`, `button`, `field`, `card`, `sheet`, `full`; elevation 0–3. Raw hex is a `bad-style` error.
+It is hi-fi only (wireframes stay neutral) and can be overridden per layout. Prefer a component prop
+(`surface`, `tone`, `variant`) when one exists.
+
 ## Project components
 
 Build repeated UI once as a **project component** (`JobCard`, `StatusChip`, `OtpInput`), then place

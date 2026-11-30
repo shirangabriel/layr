@@ -65,6 +65,46 @@ export function toneColor(tone: unknown, t: DesignTokens): string | undefined {
   }
 }
 
+/** A colour role of the pack (`primaryContainer`, …) or a custom role; undefined when unknown. */
+export function roleColor(role: unknown, t: DesignTokens): string | undefined {
+  if (typeof role !== 'string') return undefined
+  const builtIn = (t.color as unknown as Record<string, unknown>)[role]
+  if (typeof builtIn === 'string') return builtIn
+  return t.color.custom?.[role]?.color
+}
+
+/** Text colour that pairs with a background role: its `on…` role, or a custom role's `on`. */
+function onRole(role: string, t: DesignTokens): string | undefined {
+  const c = t.color as unknown as Record<string, unknown>
+  const on = `on${role[0]!.toUpperCase()}${role.slice(1)}`
+  if (typeof c[on] === 'string') return c[on] as string
+  if (t.color.custom?.[role]) return t.color.custom[role]!.on
+  if (role.startsWith('surface')) return t.color.onSurface
+  return undefined
+}
+
+/** CSS for a node's `style` (hi-fi only; wireframes stay neutral). */
+export function nodeStyle(style: unknown, ctx: Ctx): CSSProperties {
+  if (ctx.sketch || !style || typeof style !== 'object') return {}
+  const s = style as Record<string, unknown>
+  const t = ctx.t
+  const out: CSSProperties = {}
+  const bg = roleColor(s.background, t)
+  if (bg) out.background = bg
+  const text = roleColor(s.text, t) ?? (bg && typeof s.background === 'string' ? onRole(s.background, t) : undefined)
+  if (text) out.color = text
+  const border = roleColor(s.border, t)
+  if (border) out.border = `1px solid ${border}`
+  if (typeof s.radius === 'string') {
+    const r = s.radius
+    out.borderRadius = r === 'none' ? 0 : r === 'full' ? 999 : (t.radius as Record<string, number>)[r]
+  }
+  if (typeof s.elevation === 'number' && s.elevation >= 0 && s.elevation <= 3) {
+    out.boxShadow = t.elevation[Math.round(s.elevation) as 0 | 1 | 2 | 3]
+  }
+  return out
+}
+
 export const TEXT_ROLE: Record<TextRole, { size: number; weight: number; lh: number }> = {
   display: { size: 34, weight: 700, lh: 1.15 },
   title: { size: 28, weight: 700, lh: 1.2 },

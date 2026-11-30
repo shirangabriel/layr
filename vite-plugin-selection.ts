@@ -21,9 +21,10 @@ import { DESIGN_SYSTEMS, DESIGN_SYSTEM_IDS } from './src/design-system/systems.j
 import { GOOGLE_FONTS } from './src/design-system/font-list.js'
 import { parseCustomTokens } from './src/design-system/custom-tokens.js'
 import { adaptCustomTokens } from './src/design-system/adapters/custom.js'
-import { CATALOG, COMPONENTS, CONTAINERS, PROPS, SPACE } from './src/scene/tree/types.js'
+import { CATALOG, COMPONENTS, CONTAINERS, PROPS, SPACE, STYLE_RADII } from './src/scene/tree/types.js'
 import { lintScene, type LintContext } from './src/scene/tree/lint.js'
 import { slotsOf } from './src/scene/tree/components.js'
+import { COLOR_KEYS } from './src/design-system/custom-tokens.js'
 import { DEVICE_PRESETS, targetPlatformOf } from './src/scene/devices.js'
 import { ICON_NAMES } from './src/icons/glyphs.js'
 import { LINT_RULES } from './src/scene/tree/lint.js'
@@ -185,7 +186,14 @@ function buildCatalog(scene?: Scene) {
       aspect: "ratio such as '16:9'",
       enum: 'an array lists the allowed values',
     },
-    nodeKeys: ['id', 'component', 'children', 'layout', 'action', 'overrides', 'hidden', 'slot'],
+    nodeKeys: ['id', 'component', 'children', 'layout', 'action', 'overrides', 'hidden', 'slot', 'style'],
+    style: {
+      notes: 'Limited emphasis on any node, from tokens only (no raw colours). Hi-fi only; wireframes stay neutral. Overridable per layout.',
+      background: 'colour role', border: 'colour role (1px)', text: 'colour role (defaults to the background role\'s on- colour)',
+      radius: STYLE_RADII, elevation: '0 | 1 | 2 | 3',
+      colorRoles: [...COLOR_KEYS, '…custom roles from tokens.json color.custom'],
+      example: { style: { background: 'primaryContainer', radius: 'card', elevation: 1 } },
+    },
     layout: {
       grow: 'boolean: take the remaining space along the parent Stack',
       align: "'start'|'center'|'end'|'stretch': cross-axis alignment",

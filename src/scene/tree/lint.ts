@@ -10,11 +10,14 @@ import type { TargetPlatform } from '../../projects/types.ts'
 import { ICON_NAMES } from '../../icons/glyphs.ts'
 import type { Journey, MobileScreen, Scene } from '../types.ts'
 import { resolveNode } from './ops.ts'
+import { COLOR_KEYS } from '../../design-system/custom-tokens.ts'
 import { DEFAULT_SLOT, expandInstances, slotsOf, type ComponentDef } from './components.ts'
 import {
   CONTAINERS,
   MODALS,
   NODE_KEYS,
+  STYLE_KEYS,
+  STYLE_RADII,
   PROPS,
   TONES,
   SPACE,
@@ -69,6 +72,7 @@ export const LINT_RULES: Record<string, { severity: LintSeverity; description: s
   'unknown-instance': { severity: 'error', description: 'Instance of a project component that does not exist.' },
   'instance-prop': { severity: 'error', description: "Instance prop or variant the component doesn't declare, or a value of the wrong type." },
   'slot-misuse': { severity: 'warning', description: "Slot outside a component, or an Instance child filling a slot the component doesn't have." },
+  'bad-style': { severity: 'error', description: 'style uses an unknown key, a raw colour or an unknown colour role / radius / elevation (tokens only).' },
   'legacy-screen': { severity: 'info', description: 'Screen uses legacy absolute elements instead of a layout tree.' },
 }
 
@@ -176,6 +180,11 @@ function lintStatic(screenId: string, nodes: NodeMap, screenIds: Set<string> | u
   for (const node of Object.values(nodes)) {
     if (!isComponent(node.component)) continue
     out.push(...lintInstance(screenId, node, nodes, ctx.components ?? []))
+    for (const [where, layer] of [['', node], ...Object.entries(node.overrides ?? {}).map(([k, l]) => [`Override "${k}": `, l])] as [string, Record<string, unknown>][]) {
+      for (const msg of styleErrors(layer?.style, ctx.customTones ?? [])) {
+        out.push({ screenId, nodeId: node.id, rule: 'bad-style', severity: 'error', message: `${where}${msg}` })
+      }
+    }
     const a = node.action
     if (a?.type === 'navigate') {
       if (a.to === screenId) {
@@ -204,6 +213,27 @@ function lintStatic(screenId: string, nodes: NodeMap, screenIds: Set<string> | u
         }
       }
     }
+  }
+  return out
+}
+
+const COLOR_ROLES = new Set<string>(COLOR_KEYS)
+
+/** Problems with a node's `style` (tokens only). */
+export function styleErrors(style: unknown, customTones: string[]): string[] {
+  if (style === undefined) return []
+  if (!style || typeof style !== 'object' || Array.isArray(style)) return ['style must be an object { background?, border?, text?, radius?, elevation? }']
+  const out: string[] = []
+  const roles = `a colour role (${['primary', 'primaryContainer', 'secondaryContainer', 'surfaceContainerHigh', 'error', '…'].join(', ')}${customTones.length ? `, or custom: ${customTones.join(', ')}` : ''})`
+  for (const [k, v] of Object.entries(style)) {
+    if (!(STYLE_KEYS as readonly string[]).includes(k)) out.push(`style has no key "${k}" (${STYLE_KEYS.join(', ')})`)
+    else if (k === 'radius') {
+      if (!(STYLE_RADII as readonly string[]).includes(String(v))) out.push(`style.radius must be one of ${STYLE_RADII.map((r) => `'${r}'`).join(', ')} (got ${JSON.stringify(v)})`)
+    } else if (k === 'elevation') {
+      if (![0, 1, 2, 3].includes(v as number)) out.push(`style.elevation must be 0, 1, 2 or 3 (got ${JSON.stringify(v)})`)
+    } else if (typeof v !== 'string') out.push(`style.${k} must be ${roles}`)
+    else if (/^(#|rgb|hsl|color-mix)/i.test(v)) out.push(`style.${k} "${v}" is a raw colour; use ${roles}`)
+    else if (!COLOR_ROLES.has(v) && !customTones.includes(v)) out.push(`style.${k} "${v}" is not ${roles}`)
   }
   return out
 }

@@ -13,7 +13,7 @@ import { MODALS, type NodeMap } from '../../scene/tree/types'
 import { expandInstances, type ComponentDef } from '../../scene/tree/components'
 import { renderHifi } from './hifi'
 import { gridFor } from '../../scene/grid'
-import { placement, type Ctx, type ParentKind } from './shared'
+import { nodeStyle, placement, type Ctx, type ParentKind } from './shared'
 import { renderSketch } from './sketch'
 import { SKETCH_INK } from './sketch-tokens'
 
@@ -94,7 +94,7 @@ export function TreeView({
         data-in-instance={owner[id]}
         data-component={n.component}
         className={`tn tn-${n.component} ${extraClass} ${selectedId === id ? 'tn-selected' : ''}`}
-        style={{ ...style, ...placement(n.layout, parent, ctx) }}
+        style={{ ...style, ...nodeStyle(n.style, ctx), ...placement(n.layout, parent, ctx) }}
         onClick={(e: MouseEvent) => {
           e.stopPropagation()
           onSelect(selectable)
