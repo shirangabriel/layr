@@ -1,6 +1,6 @@
 import type { TargetPlatform } from '../projects/types.ts'
 import { frameForDevice, getDevice, targetPlatformOf } from './devices.ts'
-import { reflowScreensHorizontally } from './layout.ts'
+import { reflowForResize } from './layout.ts'
 import type { SceneMutation } from './mutations.ts'
 import { resolveDeviceId } from './orientation-layout.ts'
 import {
@@ -25,7 +25,8 @@ function mutationsAfterReflow(
   platform: TargetPlatform,
   platforms: TargetPlatform[],
 ): SceneMutation[] {
-  const laidOut = reflowScreensHorizontally(nextScreens)
+  // Keep the page's rows and gaps; only make room for (or close up after) the frames that changed size.
+  const laidOut = reflowForResize(scene.screens, nextScreens)
   return laidOut.flatMap((s) => {
     const prev = scene.screens.find((p) => p.id === s.id)
     if (!prev) return []
