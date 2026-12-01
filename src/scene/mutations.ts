@@ -106,6 +106,8 @@ export type SceneMutation =
   | { op: 'addJourney'; journey: Partial<Journey> & { name: string } }
   | { op: 'updateJourney'; journeyId: string; props: Partial<Omit<Journey, 'id'>> }
   | { op: 'removeJourney'; journeyId: string }
+  /** New order for `scene.journeys`; every journey id exactly once. */
+  | { op: 'reorderJourneys'; journeyIds: string[] }
   | { op: 'setActivePage'; pageId: string }
   // —— Project components (reusable trees; screens place them with Instance nodes) ——
   | { op: 'defineComponent'; component: Omit<ComponentDef, 'root' | 'nodes'> & { root: string | TreeNode; nodes?: NodeMap | TreeNode[] } }
@@ -392,6 +394,24 @@ export function applyMutation(
       const list = base.journeys ?? []
       if (!list.some((j) => j.id === mutation.journeyId)) throw new Error(`Journey not found: ${mutation.journeyId}`)
       return { ...base, journeys: list.filter((j) => j.id !== mutation.journeyId) }
+    }
+
+    case 'reorderJourneys': {
+      const list = base.journeys ?? []
+      const ids = mutation.journeyIds
+      if (!Array.isArray(ids) || ids.length !== list.length) {
+        throw new Error('reorderJourneys must include every journey id exactly once')
+      }
+      const byId = new Map(list.map((j) => [j.id, j]))
+      const seen = new Set<string>()
+      const journeys = ids.map((id) => {
+        if (seen.has(id)) throw new Error(`Duplicate journey id in reorder: ${id}`)
+        const j = byId.get(id)
+        if (!j) throw new Error(`Journey not found: ${id}`)
+        seen.add(id)
+        return j
+      })
+      return { ...base, journeys }
     }
 
     case 'addElement': {

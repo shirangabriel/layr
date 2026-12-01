@@ -211,8 +211,8 @@ function buildCatalog(scene?: Scene, assets: { name: string; ref: string; type: 
     },
     journeys: {
       shape: '{ id, name, description?, steps: screenId[] }',
-      ops: 'addJourney { journey: { name, steps?, description?, id? } }, updateJourney { journeyId, props }, removeJourney { journeyId }',
-      notes: 'Steps are in order and may cross pages. Lint reports a journey-gap when step i has no action navigating to step i+1.',
+      ops: 'addJourney { journey: { name, steps?, description?, id? } }, updateJourney { journeyId, props }, removeJourney { journeyId }, reorderJourneys { journeyIds } (every id once)',
+      notes: 'Steps are in order and may cross pages. scene.journeys order is the order in the Journeys panel and the rows of the canvas "Arrange by journey" view. Lint reports a journey-gap when step i has no action navigating to step i+1.',
     },
     spacing: SPACE,
     grids: LAYOUT_GRIDS,

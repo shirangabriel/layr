@@ -24,6 +24,7 @@ import {
   type UIElement,
 } from '../scene/types'
 import { computeSections } from '../scene/sections'
+import { arrangeByJourney } from '../scene/journey-layout'
 import { ROW_Y_TOLERANCE, SCREEN_GAP, reflowForExtents, type ScreenExtent } from '../scene/layout'
 import { TEXT_PROP } from '../scene/tree/edit'
 import { useTreeEditing } from './useTreeEditing'
@@ -57,6 +58,12 @@ interface Props {
   showStates?: boolean
   /** Open a page from its section title (All view). */
   onOpenPage?: (pageId: string) => void
+  /** One row per journey, in journey order (display only). */
+  byJourney?: boolean
+  /** Highlight a journey from its row title (Arrange by journey). */
+  onActivateJourney?: (journeyId: string) => void
+  /** Select a screen, switching page if needed (reference cards in Arrange by journey). */
+  onFocusScreen?: (screenId: string) => void
 }
 
 /** Screen actions in All view act on the screen's own page. */
@@ -117,6 +124,9 @@ export function Canvas({
   fullLength = false,
   showStates = false,
   onOpenPage,
+  byJourney = false,
+  onActivateJourney,
+  onFocusScreen,
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef(scene)
@@ -588,8 +598,21 @@ export function Canvas({
     [scene, extentOf],
   )
 
-  const sections = allPages ? computeSections(laidOut, { extentOf, flat: allFlat }) : []
-  const visible: { screen: MobileScreenData; scene: Scene }[] = allPages
+  // Arrange by journey: one row per journey over the screens in view (this page, or every page in All).
+  const arranged = useMemo(() => {
+    if (!byJourney) return null
+    const inView = allPages ? scene.screens : screensOnActivePage(scene)
+    return arrangeByJourney(inView, scene.journeys ?? [], { extentOf, allScreens: scene.screens, pages: scene.pages })
+  }, [byJourney, allPages, scene, extentOf])
+  const screenName = (id: string) => scene.screens.find((s) => s.id === id)?.name ?? id
+
+  const sections = allPages && !arranged ? computeSections(laidOut, { extentOf, flat: allFlat }) : []
+  const visible: { screen: MobileScreenData; scene: Scene }[] = arranged
+    ? scene.screens.flatMap((s) => {
+        const at = arranged.positions.get(s.id)
+        return at ? [{ screen: { ...s, ...at }, scene: sceneForScreenPage(scene, s.pageId) }] : []
+      })
+    : allPages
     ? sections.flatMap((sec) => {
         const pageScene = sceneForScreenPage(scene, sec.page.id)
         return sec.screens.map((s) => ({ screen: { ...s, y: s.y + sec.dy }, scene: pageScene }))
@@ -626,7 +649,58 @@ export function Canvas({
         }}
       >
         <SketchPackOverride active={fidelity === 'wireframe'}>
-        {allPages && !allFlat &&
+        {arranged?.rows.map((row) => (
+          <section
+            key={row.key}
+            className={`canvas-section canvas-journey-row ${row.journeyId && row.journeyId === journey?.id ? 'is-current' : ''}`}
+            style={{ left: row.x, top: row.y, width: row.width, height: row.height }}
+            aria-label={row.title}
+          >
+            {row.journeyId ? (
+              <button
+                type="button"
+                className="canvas-section-title"
+                title={journey?.id === row.journeyId ? row.title : `Highlight “${row.title}”`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onActivateJourney?.(row.journeyId!)
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                {row.title}
+                <span className="canvas-section-meta">
+                  {row.count} {row.count === 1 ? 'step' : 'steps'}
+                </span>
+              </button>
+            ) : (
+              <span className="canvas-section-title is-static">
+                {row.title}
+                <span className="canvas-section-meta">
+                  {row.count} {row.count === 1 ? 'screen' : 'screens'}
+                </span>
+              </span>
+            )}
+            {row.refs.map((ref) => (
+              <button
+                key={`${ref.screenId}-${ref.step}`}
+                type="button"
+                className="canvas-journey-ref"
+                style={{ left: ref.x - row.x, top: ref.y - row.y, width: ref.width, height: ref.height }}
+                title={`Show “${screenName(ref.screenId)}”`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onFocusScreen?.(ref.screenId)
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <span className="canvas-journey-ref-step">{ref.step}</span>
+                <strong>{screenName(ref.screenId)}</strong>
+                <small>{ref.kind === 'other-page' ? `On page “${ref.where}”` : ref.kind === 'same-row' ? 'Earlier in this row' : `Drawn in “${ref.where}”`}</small>
+              </button>
+            ))}
+          </section>
+        ))}
+        {allPages && !allFlat && !arranged &&
           sections.map((sec) => (
             <section
               key={sec.page.id}
@@ -699,7 +773,7 @@ export function Canvas({
         />
       </div>
 
-      {visible.length === 0 && !allPages && (
+      {visible.length === 0 && !allPages && !arranged?.rows.length && (
         <div className="canvas-empty">
           <p className="canvas-empty-hint">
             Ask your agent to add a screen — or use + to insert one
