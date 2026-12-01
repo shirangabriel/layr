@@ -86,6 +86,46 @@ export function reflowAllRows(screens: MobileScreen[]): MobileScreen[] {
   return screens.map((s) => byId.get(s.id) ?? s)
 }
 
+/**
+ * Keep a page's grid when frames change size (device preset, orientation). Rows are grouped by
+ * the old positions; in each row a screen moves right by how much the screens to its left grew,
+ * and every row moves down by how much the bottom of the rows above it moved. Authored gaps stay
+ * as they were, so resizing A → B → A gives back the original positions.
+ * `before` holds the screens as they were (matched by id); screens without one keep their place.
+ */
+export function reflowForResize(before: MobileScreen[], after: MobileScreen[]): MobileScreen[] {
+  const prevById = new Map(before.map((s) => [s.id, s]))
+  const moved = new Map<string, { x: number; y: number }>()
+  for (const pageId of new Set(after.map((s) => s.pageId))) {
+    const pairs = after
+      .filter((s) => s.pageId === pageId && prevById.has(s.id))
+      .map((s) => ({ prev: prevById.get(s.id)!, next: s }))
+      .sort((a, b) => a.prev.y - b.prev.y || a.prev.x - b.prev.x)
+    const rows: (typeof pairs)[] = []
+    for (const p of pairs) {
+      const row = rows.find((r) => Math.abs(r[0]!.prev.y - p.prev.y) <= ROW_Y_TOLERANCE)
+      if (row) row.push(p)
+      else rows.push([p])
+    }
+    let dy = 0
+    for (const row of rows) {
+      let dx = 0
+      for (const { prev, next } of row.sort((a, b) => a.prev.x - b.prev.x)) {
+        moved.set(next.id, { x: prev.x + dx, y: prev.y + dy })
+        dx += next.width - prev.width
+      }
+      // How far the bottom of this row moved (each screen keeps its own y within the row).
+      const bottomBefore = Math.max(...row.map((p) => p.prev.y + p.prev.height))
+      const bottomAfter = Math.max(...row.map((p) => p.prev.y + p.next.height))
+      dy += bottomAfter - bottomBefore
+    }
+  }
+  return after.map((s) => {
+    const m = moved.get(s.id)
+    return m && (m.x !== s.x || m.y !== s.y) ? { ...s, ...m } : s
+  })
+}
+
 /** Room a screen takes on the canvas as drawn: a full-length frame, plus inline states. */
 export type ScreenExtent = { width: number; height: number }
 
