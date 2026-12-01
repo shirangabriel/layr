@@ -264,6 +264,8 @@ layout). By default only the selection's arrows show; ⇧F shows all. `scene.jou
 ordered step lists across screens and pages. Highlighting one numbers its screens, dims the
 rest, draws linked steps in purple and unlinked steps as dashed "no link" arrows (lint:
 `journey-gap`). Edit from the properties panel ("On tap") and the Journeys panel, or via agent ops.
+Journeys are ordered (drag or ↑/↓ in the panel, `reorderJourneys`); "Arrange by journey" reflows the
+canvas on screen only into one row per journey in that order.
 Later: a click-through preview that plays a journey, and A2UI action export.
 
 ## Agent API

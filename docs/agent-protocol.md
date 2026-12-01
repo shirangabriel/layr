@@ -150,11 +150,17 @@ active page; the device must belong to the active platform. Neighbouring screens
 { "op": "addJourney", "journey": { "name": "First run", "steps": ["welcome", "pick-habits", "reminder"] } }
 { "op": "updateJourney", "journeyId": "first-run", "props": { "steps": ["welcome", "pick-habits"] } }
 { "op": "removeJourney", "journeyId": "first-run" }
+{ "op": "reorderJourneys", "journeyIds": ["sign-in", "first-run", "log-a-habit"] }
 ```
 
 `action` is `{ type: "navigate", to }` or `{ type: "back" }` and is the same on every layout. Journeys
 live in `scene.journeys` (`{ id, name, description?, steps }`); ids are slugged from the name.
 Removing a screen removes it from journeys. Lint: `broken-link`, `self-link`, `journey-gap`.
+`reorderJourneys` takes every journey id exactly once, like `reorderPages`. The order is the order of
+the Journeys panel and of the canvas's **Arrange by journey** view: a display-only layout (stored
+`x` / `y` don't change) with one row per journey, its steps left to right; a screen sits in its first
+journey's row, later rows show a reference to it, and screens in no journey form a last row. Use it
+instead of rewriting every screen's `x` / `y` to group a flow.
 
 ### Project components
 

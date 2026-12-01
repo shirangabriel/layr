@@ -274,6 +274,15 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
     localStorage.setItem(allPagesKey, String(on))
     setAllPagesByKey((m) => ({ ...m, [allPagesKey]: on }))
   }
+  // "Arrange by journey": one canvas row per journey, display only; a per-project view preference.
+  const byJourneyKey = `layr-by-journey:${activeId}`
+  const [byJourneyByKey, setByJourneyByKey] = useState<Record<string, boolean>>({})
+  const byJourney =
+    !!scene.journeys?.length && (byJourneyByKey[byJourneyKey] ?? localStorage.getItem(byJourneyKey) === 'true')
+  const setByJourney = (on: boolean) => {
+    localStorage.setItem(byJourneyKey, String(on))
+    setByJourneyByKey((m) => ({ ...m, [byJourneyKey]: on }))
+  }
 
   useEffect(() => {
     localStorage.setItem('layr-sidebar-open', String(sidebarOpen))
@@ -554,6 +563,8 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
             onFocusScreen={focusScreen}
             allPages={allPages}
             onShowAll={() => setAllPages(true)}
+            byJourney={byJourney}
+            onToggleByJourney={() => setByJourney(!byJourney)}
             onClose={() => setJourneysOpen(false)}
           />
         )}
@@ -592,6 +603,9 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
           journey={activeJourney}
           allPages={allPages}
           allFlat={allFlat}
+          byJourney={byJourney}
+          onActivateJourney={(id) => setActiveJourney(activeJourney?.id === id ? null : id)}
+          onFocusScreen={focusScreen}
           onOpenPage={(pageId) => {
             setAllPages(false)
             if (pageId !== scene.activePageId) void mutate({ op: 'setActivePage', pageId })
@@ -695,13 +709,33 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
               </button>
               <button
                 type="button"
-                className={`chrome-btn chrome-btn-text ${journeysOpen ? 'is-on' : ''}`}
-                title="Journeys"
+                className={`chrome-btn chrome-btn-text chrome-journeys-btn ${journeysOpen ? 'is-on' : ''}`}
+                title={
+                  (activeJourney ? `Highlighted journey: ${activeJourney.name}. ` : '') +
+                  `${scene.journeys?.length ?? 0} ${scene.journeys?.length === 1 ? 'journey' : 'journeys'}`
+                }
                 aria-pressed={journeysOpen}
                 onClick={() => setJourneysOpen((o) => !o)}
               >
-                Journeys{scene.journeys?.length ? ` · ${scene.journeys.length}` : ''}
+                {activeJourney ? (
+                  <>
+                    Journey: <span className="chrome-journeys-name">{activeJourney.name}</span>
+                  </>
+                ) : (
+                  `Journeys${scene.journeys?.length ? ` (${scene.journeys.length})` : ''}`
+                )}
               </button>
+              {byJourney && (
+                <button
+                  type="button"
+                  className="chrome-btn chrome-btn-text is-on"
+                  title="Screens are arranged one row per journey (on screen only). Click to go back to the saved layout."
+                  aria-pressed
+                  onClick={() => setByJourney(false)}
+                >
+                  ▤ By journey
+                </button>
+              )}
               {historyNote && <span className="chrome-history-note">{historyNote}</span>}
             </div>
             <div className="chrome-zoom">

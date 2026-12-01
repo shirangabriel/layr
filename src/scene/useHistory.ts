@@ -50,6 +50,7 @@ const LABELS: Partial<Record<SceneMutation['op'], string>> = {
   addJourney: 'Add journey',
   updateJourney: 'Edit journey',
   removeJourney: 'Delete journey',
+  reorderJourneys: 'Reorder journeys',
 }
 
 function labelOf(list: SceneMutation[]): string {
@@ -83,11 +84,13 @@ export function rebase(from: Scene, to: Scene, current: Scene): Scene {
   const jFrom = new Map((from.journeys ?? []).map((j) => [j.id, j]))
   const jTo = new Map((to.journeys ?? []).map((j) => [j.id, j]))
   const jChanged = new Set([...jFrom.keys(), ...jTo.keys()].filter((id) => !same(jFrom.get(id), jTo.get(id))))
+  const ids = (list?: Scene['journeys']) => (list ?? []).map((j) => j.id)
+  const orderChanged = !same(ids(from.journeys), ids(to.journeys))
   let journeys = current.journeys
-  if (jChanged.size) {
+  if (jChanged.size || orderChanged) {
     const kept = (current.journeys ?? []).filter((j) => !jChanged.has(j.id) || jTo.has(j.id)).map((j) => (jChanged.has(j.id) ? jTo.get(j.id)! : j))
     for (const id of jChanged) if (jTo.has(id) && !kept.some((j) => j.id === id)) kept.push(jTo.get(id)!)
-    // keep the target's order for the journeys we restored
+    // keep the target's order (a reorder changes no journey, only where it sits)
     const order = (to.journeys ?? []).map((j) => j.id)
     kept.sort((a, b) => (order.indexOf(a.id) + 1 || 1e9) - (order.indexOf(b.id) + 1 || 1e9))
     journeys = kept

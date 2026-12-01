@@ -182,6 +182,9 @@ Connect screens the way a user moves through them:
 - **Journeys:** named, ordered paths through screens, which may cross pages, e.g.
   `{ "op": "addJourney", "journey": { "name": "First run", "steps": ["welcome", "pick-habits", "reminder"] } }`.
   Edit with `updateJourney { journeyId, props: { name?, steps?, description? } }`, delete with `removeJourney`.
+- Reorder with `reorderJourneys { journeyIds }` (every id once). The order drives the Journeys panel and
+  the canvas's **Arrange by journey** view (one row per journey, display only), so don't rewrite
+  screen `x` / `y` to group a flow.
 - When you build a flow from the docs, add the journey **and** the actions that connect its steps.
   Lint reports `journey-gap` (a step nothing navigates from), `broken-link` and `self-link`.
 
@@ -309,7 +312,7 @@ app will use the same colours.
   without `x` / `y` the screen goes after the last screen on its page, in that row)
 - `addPage` / `updatePage` / `removePage` / `reorderPages` / `setActivePage`
 - `setOrientation` `{ screenId, orientation }` / `setDevice` `{ deviceId, screenId? }`
-- `addJourney` / `updateJourney` / `removeJourney` (node tap actions go through `updateNode`)
+- `addJourney` / `updateJourney` / `removeJourney` / `reorderJourneys` (node tap actions go through `updateNode`)
 - `replaceTree` / `addNode` / `updateNode` / `moveNode` / `removeNode` (layout tree)
 - `defineComponent` / `updateComponent` / `removeComponent` / `detachInstance` (project components)
 - `setScreenState` / `removeScreenState` (screen states)
