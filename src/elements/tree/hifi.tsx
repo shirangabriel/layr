@@ -8,6 +8,7 @@ import {
   ALIGN,
   JUSTIFY,
   deepTone,
+  fieldTextFlow,
   iconSize,
   padding,
   space,
@@ -237,6 +238,7 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
     }
     case 'TextField': {
       const kind = str(p.kind, 'text')
+      const multiline = kind === 'multiline'
       const error = str(p.error)
       const trailing = str(p.trailingIcon) || (kind === 'password' ? 'eye' : '')
       const leading = str(p.leadingIcon) || (kind === 'search' ? 'search' : '')
@@ -251,11 +253,11 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
           {p.label ? <span style={{ ...textStyle('label', ctx), color: t.color.onSurface }}>{str(p.label)}</span> : null}
           <div
             style={{
-              height: kind === 'multiline' ? 96 : t.field.height,
+              ...(multiline ? { minHeight: 96 } : { height: t.field.height }),
               display: 'flex',
-              alignItems: kind === 'multiline' ? 'flex-start' : 'center',
+              alignItems: multiline ? 'flex-start' : 'center',
               gap: 8,
-              padding: kind === 'multiline' ? '12px 14px' : '0 14px',
+              padding: multiline ? '12px 14px' : '0 14px',
               borderRadius: kind === 'search' && !ctx.wire ? 999 : t.radius.field,
               background: t.color.fieldBackground,
               border: t.field.borderWidth > 0 ? `${bw}px solid ${border}` : undefined,
@@ -263,7 +265,7 @@ export function renderHifi(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pare
             }}
           >
             {leading && <IconGlyph name={leading} size={18} color={t.color.placeholder} />}
-            <span style={{ flex: 1, fontFamily: ctx.font, fontSize: t.typography.fieldFontSize, color: value ? t.color.onSurface : t.color.placeholder, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <span style={{ flex: 1, fontFamily: ctx.font, fontSize: t.typography.fieldFontSize, color: value ? t.color.onSurface : t.color.placeholder, ...fieldTextFlow(multiline) }}>
               {shown}
             </span>
             {trailing && <IconGlyph name={trailing} size={20} color={t.color.placeholder} />}
