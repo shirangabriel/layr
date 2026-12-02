@@ -147,7 +147,7 @@ catalog (names and shapes) so that exporting to A2UI is a mapping, not a rewrite
 | --- | --- |
 | Layout | `Stack` (direction, gap, padding, align, justify, scroll), `Grid`, `Card`, `List` (+ item template), `Divider`, `Spacer`, `Overlay` (free placement) |
 | Content | `Text` (role: `display`, `title`, `headline`, `body`, `label`, `caption`; tone: `default`, `muted`, `danger`), `Icon`, `Image`, `Avatar`, `Badge` |
-| Inputs | `Button` (variant: `primary`, `secondary`, `tertiary`, `danger`; size), `IconButton`, `TextField` (kind: text, email, password, search; state), `Checkbox`, `Switch`, `Radio`, `Select`, `Slider`, `SegmentedControl` |
+| Inputs | `Button` (variant: `primary`, `secondary`, `tertiary`, `danger`; size), `IconButton`, `TextField` (kind: text, email, password, search, multiline; state), `Checkbox`, `Switch`, `Radio`, `Select`, `Slider`, `SegmentedControl` |
 | Navigation | `TopBar` (title, leading/trailing actions), `TabBar` (items), `Tabs`, `Link` |
 | Feedback | `ProgressBar`, `ProgressRing`, `Pagination` (dots) |
 

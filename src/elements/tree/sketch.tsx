@@ -27,7 +27,7 @@ import {
   pill,
   type Draw,
 } from './sketch-tokens'
-import { ALIGN, JUSTIFY, iconSize, padding, space, stackScroll, type Ctx, type Frame, type Kids, type ParentKind } from './shared'
+import { ALIGN, JUSTIFY, fieldTextFlow, iconSize, padding, space, stackScroll, type Ctx, type Frame, type Kids, type ParentKind } from './shared'
 
 
 
@@ -225,6 +225,7 @@ export function renderSketch(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pa
     }
     case 'TextField': {
       const kind = str(p.kind, 'text')
+      const multiline = kind === 'multiline'
       const error = str(p.error)
       const trailing = str(p.trailingIcon) || (kind === 'password' ? 'eye' : '')
       const leading = str(p.leadingIcon) || (kind === 'search' ? 'search' : '')
@@ -233,10 +234,10 @@ export function renderSketch(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids, pa
       return frame(
         <>
           {p.label ? <span style={ink('label', { fontWeight: 700 })}>{str(p.label)}</span> : null}
-          <div className="sketch-host" style={host({ height: kind === 'multiline' ? 96 : 46, display: 'flex', alignItems: kind === 'multiline' ? 'flex-start' : 'center', gap: 8, padding: kind === 'multiline' ? '10px 14px' : '0 14px' })}>
+          <div className="sketch-host" style={host({ ...(multiline ? { minHeight: 96 } : { height: 46 }), display: 'flex', alignItems: multiline ? 'flex-start' : 'center', gap: 8, padding: multiline ? '10px 14px' : '0 14px' })}>
             <Rough id={id} sig={`field-${kind}-${Boolean(error)}`} draw={kind === 'search' ? pill() : box(error ? { stroke: '#C2410C', strokeWidth: 2 } : {})} />
             {leading && <IconGlyph name={leading} size={18} color={PENCIL} strokeWidth={2.2} />}
-            <span style={ink('body', { flex: 1, color: value ? SKETCH_INK : PENCIL, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' })}>{shown}</span>
+            <span style={ink('body', { flex: 1, color: value ? SKETCH_INK : PENCIL, ...fieldTextFlow(multiline) })}>{shown}</span>
             {trailing && <IconGlyph name={trailing} size={20} color={PENCIL} strokeWidth={2.2} />}
           </div>
           {error || p.helper ? <span style={ink('caption', { color: error ? '#C2410C' : PENCIL })}>{error || str(p.helper)}</span> : null}
