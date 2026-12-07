@@ -94,6 +94,7 @@ npm run mcp
 | `layr_import_figma` | `POST /api/import/figma`: `file` (path to a plugin export, no token) or `url` (needs `FIGMA_TOKEN` in the MCP server env) |
 | `layr_get_import_report` | `GET /api/import/figma/report` |
 | `layr_list_comments` / `layr_add_comment` / `layr_resolve_comment` | `/api/v1/comments` |
+| `layr_list_feedback` / `layr_get_feedback_crop` | List open pins in the active project's latest sent batch and view an annotated PNG. After fixing a pin, call `layr_resolve_comment` with its `commentId` and a short `reply`. |
 
 ## Suggested agent loop
 

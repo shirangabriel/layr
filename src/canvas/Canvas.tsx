@@ -30,6 +30,9 @@ import { TEXT_PROP } from '../scene/tree/edit'
 import { useTreeEditing } from './useTreeEditing'
 import type { Journey, MobileScreen as MobileScreenData } from '../scene/types'
 import { MobileScreen as MobileScreenView } from './MobileScreen'
+import type { Comment, FeedbackShape } from '../agent-protocol/types'
+import { FeedbackMarks, FeedbackPanel } from './Feedback'
+import { useFeedback } from './useFeedback'
 
 interface Props {
   scene: Scene
@@ -64,6 +67,10 @@ interface Props {
   onActivateJourney?: (journeyId: string) => void
   /** Select a screen, switching page if needed (reference cards in Arrange by journey). */
   onFocusScreen?: (screenId: string) => void
+  projectId: string
+  feedbackOpen: boolean
+  onFeedbackOpenChange: (open: boolean) => void
+  onRevealFeedback: (comment: Comment) => Promise<void>
 }
 
 /** Screen actions in All view act on the screen's own page. */
@@ -127,6 +134,10 @@ export function Canvas({
   byJourney = false,
   onActivateJourney,
   onFocusScreen,
+  projectId,
+  feedbackOpen,
+  onFeedbackOpenChange,
+  onRevealFeedback,
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef(scene)
@@ -137,6 +148,26 @@ export function Canvas({
   const [isPanning, setIsPanning] = useState(false)
   const [menu, setMenu] = useState<MenuState>(null)
   const [undoToast, setUndoToast] = useState<UndoToastState | null>(null)
+  const feedback = useFeedback(projectId, feedbackOpen)
+  const [showResolvedFeedback, setShowResolvedFeedback] = useState(false)
+  const [focusedPin, setFocusedPin] = useState<string>()
+  const [pinToReveal, setPinToReveal] = useState<{ comment: Comment; state: string } | null>(null)
+  const setFeedbackError = feedback.setError
+  const markingFeedback = feedbackOpen && feedback.marking && !feedback.draft
+  const feedbackItems = feedback.items
+  const frameMarks = useMemo(() => {
+    const byFrame = new Map<string, { comment: Comment; number: number }[]>()
+    feedbackItems.forEach((comment, index) => {
+      const mark = comment.feedback
+      if (!mark || (!showResolvedFeedback && comment.status === 'resolved')) return
+      const key = JSON.stringify([comment.target.screenId, mark.state, mark.layout, mark.fullLength])
+      const item = { comment, number: index + 1 }
+      const existing = byFrame.get(key)
+      if (existing) existing.push(item)
+      else byFrame.set(key, [item])
+    })
+    return byFrame
+  }, [feedbackItems, showResolvedFeedback])
   const spaceHeldRef = useRef(false)
   const optionHeldRef = useRef(false)
   const panRef = useRef(pan)
@@ -148,6 +179,43 @@ export function Canvas({
     originX: number
     originY: number
   } | null>(null)
+
+  const revealPin = (comment: Comment) => {
+    if (!comment.feedback) return
+    const request = { comment, state: comment.feedback.state }
+    onFeedbackOpenChange(true)
+    setFocusedPin(comment.id)
+    void onRevealFeedback(comment).then(() => setPinToReveal(request), (err: Error) => setFeedbackError(err.message))
+  }
+
+  useEffect(() => {
+    if (!pinToReveal || pinToReveal.comment.feedback?.projectId !== projectId) return
+    const comment = pinToReveal.comment
+    const viewport = viewportRef.current
+    if (!viewport) return
+    let frameRequest = requestAnimationFrame(() => {
+      frameRequest = requestAnimationFrame(() => {
+        const pin = viewport.querySelector<HTMLElement>(`[data-pin-id="${CSS.escape(comment.id)}"]`)
+        const source = viewport.querySelector<HTMLElement>(`[data-feedback-frame="${CSS.escape(comment.target.screenId)}"]`)
+        const target = pin ?? source
+        if (!target) {
+          setFeedbackError('The marked screen is outside the current canvas view.')
+          setPinToReveal(null)
+          return
+        }
+        setFeedbackError(pin ? '' : 'This pin was marked in a different screen state or orientation. Its crop is still available.')
+        const box = target.getBoundingClientRect()
+        const view = viewport.getBoundingClientRect()
+        const panelWidth = viewport.querySelector('.feedback-panel')?.getBoundingClientRect().width ?? 0
+        setPan((p) => ({
+          x: p.x + view.left + (view.width - panelWidth) / 2 - (box.left + box.width / 2),
+          y: p.y + view.top + view.height * .42 - (box.top + (pin ? box.height / 2 : 40)),
+        }))
+        setPinToReveal(null)
+      })
+    })
+    return () => cancelAnimationFrame(frameRequest)
+  }, [pinToReveal, scene.activePageId, activePlatform, fullLength, projectId, setFeedbackError])
 
   sceneRef.current = scene
   menuRef.current = menu
@@ -271,6 +339,7 @@ export function Canvas({
     if (!el) return
 
     const onWheel = (e: WheelEvent) => {
+      if ((e.target as Element | null)?.closest?.('.feedback-panel')) return
       // A selected screen whose content overflows scrolls like a phone until it hits an end.
       if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
         const scroller = (e.target as Element | null)?.closest?.('.screen-selected .tree-root')
@@ -354,6 +423,7 @@ export function Canvas({
     isPanning ? 'is-panning' : '',
     !isPanning && spaceHeld ? 'is-pan-ready' : '',
     optionHeld ? 'is-inspecting' : '',
+    markingFeedback && !spaceHeld ? 'is-marking-feedback' : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -629,11 +699,16 @@ export function Canvas({
       className={`canvas-viewport ${modeClass}`}
       style={{ backgroundSize: `${dotStep}px ${dotStep}px`, backgroundPosition: `${pan.x}px ${pan.y}px` }}
       onPointerDown={onPointerDown}
+      onPointerDownCapture={(e) => { if (!spaceHeldRef.current) feedback.begin(e) }}
+      onPointerMoveCapture={feedback.move}
+      onPointerUpCapture={feedback.end}
+      onPointerCancelCapture={feedback.cancelGesture}
+      onLostPointerCapture={feedback.cancelGesture}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onDoubleClick={(e) => {
-        tree.onDoubleClick(e)
+        if (!markingFeedback) tree.onDoubleClick(e)
       }}
       onContextMenu={(e) => {
         if (!(e.target as HTMLElement).closest('.mobile-screen')) {
@@ -760,6 +835,19 @@ export function Canvas({
             fullLength={fullLength}
             showStates={showStates}
             onExtent={onExtent}
+            feedbackPreview={pinToReveal?.comment.target.screenId === screen.id ? pinToReveal : undefined}
+            renderFeedback={(state, layout, extended) => {
+              const items = frameMarks.get(JSON.stringify([screen.id, state, layout, extended]))
+              const preview = feedback.preview?.frame.dataset
+              const draft = feedback.draft
+              const focusedShape = feedbackOpen ? items?.find(({ comment }) => comment.id === focusedPin)?.comment.feedback?.shape : undefined
+              let shape: FeedbackShape | undefined = focusedShape?.kind === 'rect' ? focusedShape : undefined
+              if (preview?.feedbackFrame === screen.id && preview.feedbackState === state &&
+                preview.feedbackLayout === layout && preview.feedbackFullLength === String(extended)) shape = feedback.preview?.shape
+              if (draft?.screenId === screen.id && draft.feedback.state === state &&
+                draft.feedback.layout === layout && draft.feedback.fullLength === extended) shape = draft.feedback.shape
+              return (items?.length || shape) ? <FeedbackMarks items={items} activeShape={shape} onFocus={revealPin} /> : null
+            }}
           />
         ))}
         </SketchPackOverride>
@@ -782,6 +870,18 @@ export function Canvas({
       )}
 
       {tree.overlay}
+
+      {feedbackOpen && (
+        <FeedbackPanel
+          feedback={feedback}
+          scene={scene}
+          focused={focusedPin}
+          showResolved={showResolvedFeedback}
+          onShowResolvedChange={setShowResolvedFeedback}
+          onFocus={revealPin}
+          onClose={() => onFeedbackOpenChange(false)}
+        />
+      )}
 
       {menu && (
         <ContextMenu

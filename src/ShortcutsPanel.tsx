@@ -44,6 +44,7 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
       [`${SHIFT}F`, 'Show / hide all flow arrows'],
       [`${SHIFT}L`, 'Full-length screens'],
       [`${SHIFT}S`, 'Screen states side by side'],
+      ['C', 'Canvas feedback'],
       ['?', 'Show / hide shortcuts'],
     ],
   },

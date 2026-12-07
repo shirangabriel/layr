@@ -1,0 +1,188 @@
+.canvas-viewport.is-marking-feedback .mobile-screen-body {
+  cursor: crosshair;
+  user-select: none;
+}
+.canvas-viewport.is-marking-feedback .mobile-screen-body :where(.tn, .el, button) {
+  cursor: inherit;
+}
+.feedback-marks {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+}
+.is-capturing-feedback :is(.tn, .el) {
+  outline: none !important;
+}
+.feedback-number {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border: 2px solid white;
+  border-radius: 20px;
+  background: #5b36cb;
+  color: white;
+  font: 700 12px/1 system-ui, sans-serif;
+}
+.feedback-number.is-resolved {
+  background: #217449;
+}
+.feedback-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  box-shadow: 0 2px 6px #0005;
+  pointer-events: auto;
+  cursor: pointer !important;
+}
+.feedback-draft-shape {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #7754eb;
+  background: #7754eb26;
+}
+.feedback-draft-shape.is-point {
+  width: 16px;
+  height: 16px;
+  transform: translate(-50%, -50%);
+  border-color: white;
+  border-radius: 50%;
+  background: #5b36cb;
+}
+.feedback-panel {
+  position: absolute;
+  z-index: 32;
+  right: 14px;
+  top: 72px;
+  width: min(320px, calc(100% - 28px));
+  max-height: calc(100% - 200px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  cursor: default;
+  box-sizing: border-box;
+  padding: 14px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 14px;
+  background: var(--chrome-bg);
+  backdrop-filter: blur(14px);
+  color: var(--chrome-text);
+  font: 13px/1.45 system-ui, sans-serif;
+  box-shadow: 0 8px 32px #0002;
+}
+.feedback-head,
+.feedback-tools,
+.feedback-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.feedback-head {
+  justify-content: space-between;
+  font-size: 15px;
+}
+.feedback-tools {
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.feedback-panel button:not(.feedback-jump) {
+  padding: 5px 9px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.feedback-panel button:not(:disabled):hover,
+.feedback-panel button[aria-pressed="true"] {
+  background: var(--chrome-btn-hover);
+}
+.feedback-panel button.feedback-primary {
+  color: white;
+  background: #5b36cb;
+  border-color: transparent;
+}
+.feedback-panel button.feedback-primary:not(:disabled):hover {
+  background: #4b2ab0;
+}
+.feedback-panel button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.feedback-panel form {
+  margin-top: 10px;
+}
+.feedback-panel textarea {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--chrome-border);
+  border-radius: 7px;
+  background: var(--canvas-bg);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.feedback-help, .feedback-status, .feedback-error, .feedback-empty {
+  margin: 8px 0 0;
+}
+.feedback-show-resolved {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  width: fit-content;
+  cursor: pointer;
+}
+.feedback-error {
+  font-weight: 600;
+}
+.feedback-group h3 {
+  margin: 14px 0 4px;
+  font-size: 12px;
+}
+.feedback-group article {
+  padding: 7px;
+  border-top: 1px solid var(--chrome-border);
+}
+.feedback-group article.is-focused {
+  background: var(--chrome-btn-hover);
+  border-radius: 7px;
+}
+.feedback-jump {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.feedback-jump small,
+.feedback-jump span span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.feedback-reply {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.feedback-item-actions {
+  margin-top: 5px;
+}
+.feedback-item-actions a {
+  color: inherit;
+  font-size: 12px;
+}

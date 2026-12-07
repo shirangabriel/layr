@@ -98,6 +98,7 @@ Expired leases auto-clear on the next request.
 GET  /api/v1/comments
 POST /api/v1/comments
 POST /api/v1/comments/:id/resolve
+POST /api/v1/comments/:id/reopen
 ```
 
 Create body:
@@ -109,6 +110,21 @@ Create body:
   "author": { "kind": "user" }
 }
 ```
+
+### Canvas feedback
+
+Open **Feedback** (`C`), click an element or drag a rectangle on a default or state frame, then save the pin with a comment. **Send to agent** queues one command for the open pins in the active project. The reviewer can then ask the agent to check Layr.
+
+```http
+GET  /api/v1/feedback[?scope=all]
+POST /api/v1/feedback
+POST /api/v1/feedback/send
+GET  /api/v1/feedback/:id/crop.png
+```
+
+Listing returns `{ projectId, batchId, items }`. The default shows open pins in the latest sent batch. `scope=all` includes unsent and resolved pins. Each item has a comment target plus a `feedback` anchor with `projectId`, `state`, `layout`, `fullLength`, `nodeIds` and a point or rectangle in frame pixels. `POST /api/v1/feedback` accepts `{ screenId, body, feedback, crop }`, with the annotated PNG in `crop` as base64. Sending takes `{ projectId }`, and the queued command records `feedbackBatch: { projectId, commentIds }`.
+
+Resolve feedback with `{ "reply": "Updated the loading title." }` on the comment resolve route. Enable **Show resolved** in the Feedback panel to see resolved pins and replies or reopen a pin. Reopen through the API with an empty JSON object on the reopen route.
 
 ## Scene mutations
 

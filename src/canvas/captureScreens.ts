@@ -1,5 +1,6 @@
 import { toCanvas } from 'html-to-image'
 import type { Scene } from '../scene/types'
+import type { FeedbackShape } from '../agent-protocol/types'
 
 const GAP = 48
 /** 1×1 transparent PNG drawn in place of an image that fails to load. */
@@ -21,10 +22,58 @@ const CHROME = [
   'tree-overflow',
   'screen-states-bar',
   'screen-states-strip',
+  'feedback-marks',
 ]
 
 const keep = (node: HTMLElement) =>
   !(node.classList && CHROME.some((c) => node.classList.contains(c)))
+
+/** Capture the marked frame at its design size, then crop around the selection. */
+export async function captureFeedback(frame: HTMLElement, region: DOMRect, shape: FeedbackShape) {
+  const width = frame.offsetWidth
+  const height = frame.offsetHeight
+  const surface = frame.matches('.screen-state-frame') ? frame : frame.closest('.mobile-screen') ?? frame
+  const backgroundColor = getComputedStyle(surface).backgroundColor
+  frame.classList.add('is-capturing-feedback')
+  let shot: HTMLCanvasElement
+  try {
+    shot = await toCanvas(frame, {
+      width, height, pixelRatio: 1, filter: keep, imagePlaceholder: BROKEN_IMAGE, backgroundColor,
+      style: { position: 'static', contentVisibility: 'visible', transform: 'none', outline: 'none' },
+    })
+  } finally {
+    frame.classList.remove('is-capturing-feedback')
+  }
+  const margin = 56
+  const left = Math.max(0, Math.floor(region.left - margin))
+  const top = Math.max(0, Math.floor(region.top - margin))
+  const w = Math.min(width, Math.ceil(region.right + margin)) - left
+  const h = Math.min(height, Math.ceil(region.bottom + margin)) - top
+  const scale = Math.min(1, 1000 / Math.max(w, h))
+  const out = document.createElement('canvas')
+  out.width = Math.max(1, Math.round(w * scale))
+  out.height = Math.max(1, Math.round(h * scale))
+  const ctx = out.getContext('2d')!
+  ctx.drawImage(shot, left * shot.width / width, top * shot.height / height, w * shot.width / width, h * shot.height / height, 0, 0, out.width, out.height)
+  ctx.scale(out.width / w, out.height / h)
+  ctx.translate(-left, -top)
+  ctx.lineWidth = 3 / scale
+  ctx.strokeStyle = '#7754eb'
+  if (shape.kind === 'rect') {
+    ctx.fillStyle = '#7754eb26'
+    ctx.fillRect(shape.x, shape.y, shape.width, shape.height)
+    ctx.strokeRect(shape.x, shape.y, shape.width, shape.height)
+  } else {
+    if (region.width && region.height) ctx.strokeRect(region.x, region.y, region.width, region.height)
+    ctx.beginPath()
+    ctx.arc(shape.x, shape.y, 7 / scale, 0, Math.PI * 2)
+    ctx.fillStyle = '#7754eb'
+    ctx.fill()
+    ctx.strokeStyle = 'white'
+    ctx.stroke()
+  }
+  return out.toDataURL('image/png').split(',')[1]!
+}
 
 const screenEl = (root: ParentNode, id: string) =>
   root.querySelector<HTMLElement>(`.mobile-screen[data-screen-id="${CSS.escape(id)}"]`)

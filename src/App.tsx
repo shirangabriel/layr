@@ -86,6 +86,8 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
   // Flows: all arrows (⇧F) vs only the selection's; journeys panel; highlighted journey per project.
   const [showFlows, setShowFlows] = useState(() => localStorage.getItem('layr-show-flows') === 'true')
   const [journeysOpen, setJourneysOpen] = useState(() => localStorage.getItem('layr-journeys-open') === 'true')
+  const [feedbackProject, setFeedbackProject] = useState<string | null>(null)
+  const feedbackOpen = !!activeId && feedbackProject === activeId
   const [activeJourneyByProject, setActiveJourneyByProject] = useState<Record<string, string | null>>({})
   useEffect(() => {
     localStorage.setItem('layr-show-flows', String(showFlows))
@@ -332,6 +334,9 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
       } else if (e.ctrlKey && !e.metaKey && !e.altKey && k === 'g') {
         e.preventDefault()
         setLayoutGrid((g) => !g)
+      } else if (!mod && !e.altKey && !e.shiftKey && !e.repeat && k === 'c') {
+        e.preventDefault()
+        setFeedbackProject((id) => id === activeId ? null : activeId)
       } else if (e.key === '?' || (e.shiftKey && e.code === 'Slash')) {
         e.preventDefault()
         setShortcutsOpen((o) => !o)
@@ -339,7 +344,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [activeId])
 
   // Undo/redo (or an agent) can remove what's selected: fall back gracefully.
   useEffect(() => {
@@ -539,7 +544,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
           review={activeProject ? { project: projectReview, current: { showStates, fullLength }, onSave: saveReviewDefaults } : undefined}
         />
 
-        {selectedTreeScreen && selection?.kind === 'element' && (
+        {!feedbackOpen && selectedTreeScreen && selection?.kind === 'element' && (
           <PropertiesPanel
             key={`${selectedTreeScreen.id}/${selection.elementId}`}
             scene={scene}
@@ -606,6 +611,19 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
           byJourney={byJourney}
           onActivateJourney={(id) => setActiveJourney(activeJourney?.id === id ? null : id)}
           onFocusScreen={focusScreen}
+          projectId={activeId}
+          feedbackOpen={feedbackOpen}
+          onFeedbackOpenChange={(open) => setFeedbackProject(open ? activeId : null)}
+          onRevealFeedback={async (pin) => {
+            const target = scene.screens.find((s) => s.id === pin.target.screenId)
+            if (!target || !pin.feedback) throw new Error('The screen for this pin no longer exists.')
+            const platform = pin.feedback.layout.split(':')[0] as TargetPlatform
+            if (!platforms.includes(platform)) throw new Error('The layout for this pin is no longer available.')
+            if (platform !== activePlatform) await onPlatformChange(platform)
+            if (target.root && pin.feedback.fullLength !== fullLength) toggleReview('fullLength')
+            setByJourney(false)
+            if (!allPages && scene.activePageId !== target.pageId) await mutate({ op: 'setActivePage', pageId: target.pageId })
+          }}
           onOpenPage={(pageId) => {
             setAllPages(false)
             if (pageId !== scene.activePageId) void mutate({ op: 'setActivePage', pageId })
@@ -706,6 +724,15 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
                 onClick={() => toggleReview('fullLength')}
               >
                 ↕ Full length
+              </button>
+              <button
+                type="button"
+                className={`chrome-btn chrome-btn-text ${feedbackOpen ? 'is-on' : ''}`}
+                title="Mark canvas feedback (C)"
+                aria-pressed={feedbackOpen}
+                onClick={() => setFeedbackProject(feedbackOpen ? null : activeId)}
+              >
+                Feedback
               </button>
               <button
                 type="button"

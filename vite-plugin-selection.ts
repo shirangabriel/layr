@@ -510,7 +510,7 @@ export function selectionSyncPlugin(): Plugin {
       ensureBootstrap()
       migrateWorkspaceDesignSystem()
 
-      protocolApi = createAgentProtocolApi({ workspacePaths: ws })
+      protocolApi = createAgentProtocolApi({ workspacePaths: ws, getActiveProjectId: () => readActive().activeId })
       server.middlewares.use((req, res, next) => {
         const [pathOnly, query = ''] = (req.url ?? '').split('?')
         if (pathOnly === '/api/v1/catalog' && req.method === 'GET') {

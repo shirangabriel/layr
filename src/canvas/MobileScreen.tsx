@@ -79,6 +79,8 @@ interface Props {
   showStates?: boolean
   /** How much room the screen takes on the canvas (frame plus inline states), for reflow. */
   onExtent?: (screenId: string, extent: ScreenExtent) => void
+  feedbackPreview?: { state: string }
+  renderFeedback?: (state: string, layout: string, fullLength: boolean) => ReactNode
 }
 
 /**
@@ -157,6 +159,8 @@ export function MobileScreen({
   fullLength = false,
   showStates = false,
   onExtent,
+  feedbackPreview,
+  renderFeedback,
 }: Props) {
   const { pack, fontFamily } = useDesignSystem()
   const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null)
@@ -190,6 +194,11 @@ export function MobileScreen({
   const [statesToggle, setStatesToggle] = useState<{ base: boolean; on: boolean } | null>(null)
   const allStates = statesToggle && statesToggle.base === showStates ? statesToggle.on : showStates
   const inlineStates = hasTree && allStates && !forcedState && states.length > 0
+  const [previousFeedbackPreview, setPreviousFeedbackPreview] = useState(feedbackPreview)
+  if (previousFeedbackPreview !== feedbackPreview) {
+    setPreviousFeedbackPreview(feedbackPreview)
+    if (feedbackPreview && !inlineStates) setPreviewState(feedbackPreview.state)
+  }
   const shownState =
     forcedState ?? (!inlineStates && states.some((x) => x.name === previewState) ? previewState : DEFAULT_STATE)
   const nodesIn = useCallback(
@@ -307,6 +316,13 @@ export function MobileScreen({
   )
 
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
+  const feedbackLayout = `${activePlatform}:${orientation}`
+  const feedbackAttributes = (state: string, extended: boolean) => renderFeedback && {
+    'data-feedback-frame': screen.id,
+    'data-feedback-state': state,
+    'data-feedback-layout': feedbackLayout,
+    'data-feedback-full-length': String(extended),
+  }
 
   return (
     <div
@@ -444,7 +460,7 @@ export function MobileScreen({
         </div>
       )}
 
-      <div ref={bodyCallbackRef} className="mobile-screen-body">
+      <div ref={bodyCallbackRef} className="mobile-screen-body" {...feedbackAttributes(shownState, fullLength && hasTree)}>
         {showStatusBar && (
           <DeviceStatusBar platform={statusPlatform} light={statusLight} />
         )}
@@ -474,6 +490,7 @@ export function MobileScreen({
           hoveredId={inspectHoverId}
           active={inspectMode}
         />
+        {renderFeedback?.(shownState, feedbackLayout, fullLength && hasTree)}
       </div>
 
       {hasTree && states.length > 0 && !forcedState && (
@@ -512,6 +529,7 @@ export function MobileScreen({
               </div>
               <div
                 className="screen-state-frame mobile-screen-body"
+                {...feedbackAttributes(name, fullLength)}
                 style={{
                   width: screen.width,
                   ...(fullLength ? { minHeight: screen.height } : { height: screen.height }),
@@ -521,6 +539,7 @@ export function MobileScreen({
                 {showStatusBar && <DeviceStatusBar platform={statusPlatform} light={statusLight} />}
                 {treeContent(nodesIn(name), false)}
                 {showHomeIndicator && <DeviceHomeIndicator platform={statusPlatform} light={indicatorLight(nodesIn(name))} />}
+                {renderFeedback?.(name, feedbackLayout, fullLength)}
               </div>
             </div>
           ))}

@@ -15,6 +15,7 @@ export interface AgentCommand {
   prompt: string
   selection: Selection
   commentId?: string | null
+  feedbackBatch?: { projectId: string; commentIds: string[] }
   createdAt: string
   claimedBy?: string | null
   claimedAt?: string | null
@@ -54,6 +55,19 @@ export type CommentTarget =
 
 export type CommentStatus = 'open' | 'resolved'
 
+export type FeedbackShape =
+  | { kind: 'point'; x: number; y: number }
+  | { kind: 'rect'; x: number; y: number; width: number; height: number }
+
+export interface FeedbackAnchor {
+  projectId: string
+  state: string
+  layout: string
+  fullLength: boolean
+  nodeIds: string[]
+  shape: FeedbackShape
+}
+
 export interface Comment {
   id: string
   target: CommentTarget
@@ -63,6 +77,8 @@ export interface Comment {
   createdAt: string
   resolvedAt?: string | null
   resolvedBy?: string | null
+  feedback?: FeedbackAnchor
+  reply?: string | null
 }
 
 export interface CommentsState {

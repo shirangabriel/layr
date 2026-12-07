@@ -352,3 +352,5 @@ Send `X-Layr-Agent-Id: <your agentId>` when a controller lease is active.
 ## Comments
 
 `GET/POST /api/v1/comments` — pins on screens/elements. Resolve with `POST /api/v1/comments/:id/resolve` after fixing. A command may include `commentId`.
+
+When asked to **check Layr**, use `layr_list_feedback` (`GET /api/v1/feedback`) to read the active project's latest sent batch. Open each annotated crop with `layr_get_feedback_crop` (`GET /api/v1/feedback/:id/crop.png`). Use the recorded screen, state, layout and node IDs to make and verify the edits. Resolve each pin with `layr_resolve_comment { commentId, reply }` or `POST /api/v1/comments/:id/resolve` with `{ "reply": "…" }`.
