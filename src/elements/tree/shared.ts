@@ -37,6 +37,12 @@ export function padding(v: unknown, fallback: SpaceToken = 'none'): string {
   return `${space(v as Padding, fallback)}px`
 }
 
+/** Multiline fields preserve explicit breaks and wrap even unbroken strings. */
+export function fieldTextFlow(multiline: boolean): CSSProperties {
+  if (multiline) return { minWidth: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }
+  return { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
+}
+
 export const ALIGN: Record<Align, CSSProperties['alignItems']> = {
   start: 'flex-start',
   center: 'center',
