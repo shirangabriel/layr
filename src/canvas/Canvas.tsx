@@ -92,6 +92,9 @@ const MIN_SCALE = 0.1
 const MAX_SCALE = 3
 const ZOOM_STEP = 1.1
 const UNDO_MS = 5000
+const VIEW_ANIMATION_MS = 520
+/** Room left around a screen the canvas glides to (the toolbars float over the canvas). */
+const FOCUS_MARGIN = { top: 104, bottom: 96, side: 64 }
 
 function clampScale(n: number) {
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, n))
@@ -232,8 +235,58 @@ export function Canvas({
   panRef.current = pan
   scaleRef.current = scale
 
+  // Animated moves of the view (choosing a journey glides to its entry screen). Any wheel, drag
+  // or zoom by the user stops one.
+  const viewAnimation = useRef<number | null>(null)
+  const stopViewAnimation = useCallback(() => {
+    if (viewAnimation.current !== null) cancelAnimationFrame(viewAnimation.current)
+    viewAnimation.current = null
+  }, [])
+  useEffect(() => stopViewAnimation, [stopViewAnimation])
+  const animateView = useCallback(
+    (toPan: { x: number; y: number }, toScale: number) => {
+      stopViewAnimation()
+      const viewport = viewportRef.current
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      if (!viewport || reduceMotion) {
+        setPan(toPan)
+        onScaleChange(toScale)
+        return
+      }
+      // Glide the world point at the viewport centre while zooming geometrically, so pan and zoom
+      // move together instead of the target drifting across the screen.
+      const fromPan = panRef.current
+      const fromScale = scaleRef.current
+      const cx = viewport.clientWidth / 2
+      const cy = viewport.clientHeight / 2
+      const from = { x: (cx - fromPan.x) / fromScale, y: (cy - fromPan.y) / fromScale }
+      const to = { x: (cx - toPan.x) / toScale, y: (cy - toPan.y) / toScale }
+      const start = performance.now()
+      const step = (now: number) => {
+        const t = Math.min(1, (now - start) / VIEW_ANIMATION_MS)
+        if (t >= 1) {
+          viewAnimation.current = null
+          setPan(toPan)
+          onScaleChange(toScale)
+          return
+        }
+        const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
+        const scaleNow = fromScale * (toScale / fromScale) ** e
+        setPan({
+          x: cx - (from.x + (to.x - from.x) * e) * scaleNow,
+          y: cy - (from.y + (to.y - from.y) * e) * scaleNow,
+        })
+        onScaleChange(scaleNow)
+        viewAnimation.current = requestAnimationFrame(step)
+      }
+      viewAnimation.current = requestAnimationFrame(step)
+    },
+    [onScaleChange, stopViewAnimation],
+  )
+
   const zoomAt = useCallback(
     (clientX: number, clientY: number, nextScale: number) => {
+      stopViewAnimation()
       const rect = viewportRef.current?.getBoundingClientRect()
       if (!rect) return
       const next = clampScale(nextScale)
@@ -249,7 +302,7 @@ export function Canvas({
       })
       onScaleChange(next)
     },
-    [onScaleChange],
+    [onScaleChange, stopViewAnimation],
   )
 
   const zoomByFactor = useCallback(
@@ -350,6 +403,7 @@ export function Canvas({
 
     const onWheel = (e: WheelEvent) => {
       if ((e.target as Element | null)?.closest?.('.feedback-panel')) return
+      stopViewAnimation()
       // A selected screen whose content overflows scrolls like a phone until it hits an end.
       if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
         const scroller = (e.target as Element | null)?.closest?.('.screen-selected .tree-root')
@@ -379,10 +433,11 @@ export function Canvas({
 
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [zoomAt])
+  }, [zoomAt, stopViewAnimation])
 
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0) return
+    stopViewAnimation()
     const target = e.target as HTMLElement
     if (target.closest('.context-menu') || target.closest('.undo-toast')) return
 
@@ -735,6 +790,65 @@ export function Canvas({
     [frameMarks, feedbackOpen, focusedPin, feedbackPreviewFrame, feedbackPreviewShape, feedbackDraft, revealPin],
   )
 
+  // Choosing a journey glides the canvas to its entry screen (the first step): the frame fills the
+  // space between the toolbars (never past 100%), top-aligned when it's a long full-length frame.
+  const frameScreen = useCallback(
+    (s: MobileScreenData) => {
+      const viewport = viewportRef.current
+      if (!viewport) return
+      const el = viewport.querySelector<HTMLElement>(`.mobile-screen[data-screen-id="${CSS.escape(s.id)}"]`)
+      const width = el?.offsetWidth || s.width
+      const availW = viewport.clientWidth - 2 * FOCUS_MARGIN.side
+      const availH = viewport.clientHeight - FOCUS_MARGIN.top - FOCUS_MARGIN.bottom
+      const toScale = clampScale(Math.min(1, availW / width, availH / s.height))
+      animateView(
+        {
+          x: FOCUS_MARGIN.side + (availW - width * toScale) / 2 - s.x * toScale,
+          y: FOCUS_MARGIN.top + Math.max(0, (availH - s.height * toScale) / 2) - s.y * toScale,
+        },
+        toScale,
+      )
+    },
+    [animateView],
+  )
+  // Clicking a journey arrow glides to the screen it points to (the next step).
+  const followJourneyArrow = useLatestCallback((screenId: string) => {
+    const target = visible.find((s) => s.id === screenId)
+    if (target) frameScreen(target)
+  })
+  const openPage = useLatestCallback((pageId: string) => onOpenPage?.(pageId))
+  const journeyId = journey?.id ?? null
+  const entryScreenId = journey?.steps[0]
+  const lastJourneyId = useRef<string | null>(null)
+  const journeyFocus = useRef<{ screenId: string; pageAsked: number } | null>(null)
+  useEffect(() => {
+    if (journeyId !== lastJourneyId.current) {
+      lastJourneyId.current = journeyId
+      journeyFocus.current = journeyId && entryScreenId ? { screenId: entryScreenId, pageAsked: 0 } : null
+    }
+    const focus = journeyFocus.current
+    if (!focus) return
+    const target = visible.find((s) => s.id === focus.screenId)
+    if (!target) {
+      // The entry screen is on another page: open it, then glide once its screens are drawn.
+      const stored = scene.screens.find((s) => s.id === focus.screenId)
+      const otherPage = stored && !allPages && stored.pageId !== scene.activePageId
+      if (otherPage && !focus.pageAsked) {
+        focus.pageAsked = Date.now()
+        openPage(stored.pageId)
+      } else if (!otherPage || Date.now() - focus.pageAsked > 2000) {
+        journeyFocus.current = null
+      }
+      return
+    }
+    // A frame later, so a page that just opened (and the reflow around inline states) is laid out.
+    const frame = requestAnimationFrame(() => {
+      journeyFocus.current = null
+      frameScreen(target)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [journeyId, entryScreenId, visible, scene.screens, scene.activePageId, allPages, openPage, frameScreen])
+
   // Dots every 24 world px, thinned out when zoomed out so they don't turn into noise.
   let dotStep = 24 * scale
   while (dotStep < 12) dotStep *= 2
@@ -889,6 +1003,7 @@ export function Canvas({
           showAll={showFlows}
           journey={journey}
           scale={scale}
+          onFollow={followJourneyArrow}
         />
       </div>
 

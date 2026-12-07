@@ -19,6 +19,8 @@ interface Arrow {
   key: string
   d: string
   kind: 'link' | 'selected' | 'journey' | 'gap'
+  /** Screen the arrow points to. */
+  to: string
   start: { x: number; y: number }
   label?: { x: number; y: number; text: string }
 }
@@ -55,6 +57,7 @@ export function FlowsLayer({
   showAll,
   journey,
   scale,
+  onFollow,
 }: {
   scene: Scene
   /** Screens on the canvas, with their canvas positions. */
@@ -63,10 +66,18 @@ export function FlowsLayer({
   showAll: boolean
   journey: Journey | null
   scale: number
+  /** Journey arrows are clickable: the canvas glides to the screen they point to. */
+  onFollow?: (screenId: string) => void
 }) {
   const ref = useRef<SVGSVGElement>(null)
   const [arrows, setArrows] = useState<Arrow[]>([])
   const [tick, setTick] = useState(0)
+  // Arrows are in world coordinates, so zooming doesn't move them: read the scale from a ref rather
+  // than re-measuring every arrow (a forced layout of the whole canvas) on each zoom step.
+  const scaleRef = useRef(scale)
+  useLayoutEffect(() => {
+    scaleRef.current = scale
+  })
 
   // Re-measure when screens resize or their content scrolls.
   useLayoutEffect(() => {
@@ -87,6 +98,7 @@ export function FlowsLayer({
     const world = svg?.parentElement
     if (!svg || !world) return
     const wr = world.getBoundingClientRect()
+    const scale = scaleRef.current
     const toWorld = (r: DOMRect): Box => ({
       x: (r.left - wr.left) / scale,
       y: (r.top - wr.top) / scale,
@@ -138,6 +150,7 @@ export function FlowsLayer({
           key: `${s.id}/${n.id}`,
           d: curve(start, end, goRight ? 'r' : 'l'),
           kind: inJourney ? 'journey' : selected ? 'selected' : 'link',
+          to: n.action.to,
           start,
         })
       }
@@ -155,18 +168,20 @@ export function FlowsLayer({
           key: `gap/${g.index}`,
           d: curve(start, end, goRight ? 'r' : 'l'),
           kind: 'gap',
+          to: g.to,
           start,
           label: { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 - 10, text: 'no link' },
         })
       }
     }
     setArrows(out)
-  }, [scene, screens, selection, showAll, journey, scale, tick])
+  }, [scene, screens, selection, showAll, journey, tick])
 
   // Step badges: a screen can appear more than once in a journey.
   const badges = new Map<string, number[]>()
   journey?.steps.forEach((id, i) => badges.set(id, [...(badges.get(id) ?? []), i + 1]))
   const order = { link: 0, selected: 1, gap: 2, journey: 3 }
+  const nameOf = (id: string) => screens.find((s) => s.id === id)?.name ?? id
 
   return (
     <svg ref={ref} className="flows-layer" aria-hidden>
@@ -179,17 +194,34 @@ export function FlowsLayer({
       </defs>
       {[...arrows]
         .sort((a, b) => order[a.kind] - order[b.kind])
-        .map((a) => (
-          <g key={a.key} className={`flow flow-${a.kind}`}>
-            <path d={a.d} markerEnd={`url(#flow-head-${a.kind})`} />
+        .map((a) => {
+          const follow = onFollow && (a.kind === 'journey' || a.kind === 'gap')
+          return (
+          <g key={a.key} className={`flow flow-${a.kind} ${follow ? 'is-followable' : ''}`}>
+            <path className="flow-line" d={a.d} markerEnd={`url(#flow-head-${a.kind})`} />
             {a.kind !== 'gap' && <circle cx={a.start.x} cy={a.start.y} r={4} />}
             {a.label && (
               <text x={a.label.x} y={a.label.y} textAnchor="middle">
                 {a.label.text}
               </text>
             )}
+            {follow && (
+              // Wide invisible line on top of the arrow: the target for the pointer.
+              <path
+                className="flow-hit"
+                d={a.d}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onFollow(a.to)
+                }}
+              >
+                <title>{`Go to “${nameOf(a.to)}”`}</title>
+              </path>
+            )}
           </g>
-        ))}
+          )
+        })}
       {journey &&
         screens
           .filter((s) => badges.has(s.id))

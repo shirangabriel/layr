@@ -2753,6 +2753,21 @@ body.is-dragging-node * {
   stroke: #fff;
   stroke-width: 4px;
 }
+/* Journey arrows: click to glide to the next step. The hit line keeps its width at any zoom. */
+.flow path.flow-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.flow.is-followable:hover .flow-line {
+  stroke-width: 5;
+}
+.flow.is-followable:hover circle {
+  r: 6;
+}
 .flow-badge rect {
   fill: #7c3aed;
 }
@@ -2760,9 +2775,31 @@ body.is-dragging-node * {
   fill: #fff;
   font: 700 13px system-ui, sans-serif;
 }
-.mobile-screen.is-dimmed {
+/* Not in the highlighted journey. A veil of the canvas colour over each frame looks like
+   opacity 0.32, but opacity on a whole frame makes the browser paint every dimmed frame into its
+   own offscreen layer on each pan and zoom step, which made the canvas lag with a journey on. */
+.mobile-screen.is-dimmed,
+.mobile-screen.is-dimmed .screen-state-frame {
+  box-shadow: none;
+}
+.mobile-screen.is-dimmed .mobile-screen-body::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--canvas-bg) 68%, transparent);
+  pointer-events: none;
+  animation: screen-dim-in 0.15s ease-out;
+}
+.mobile-screen.is-dimmed > :not(.mobile-screen-body, .screen-states-strip),
+.mobile-screen.is-dimmed .screen-state-frame-label {
   opacity: 0.32;
-  transition: opacity 0.15s;
+}
+@keyframes screen-dim-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Toolbar: the highlighted journey's name, cut short when long */
