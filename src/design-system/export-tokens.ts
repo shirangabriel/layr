@@ -53,6 +53,10 @@ export function tokensToCss(pack: DesignSystemPack, opts: { prefix?: string } = 
     v('button-height', `${t.button.height}px`),
     v('field-height', `${t.field.height}px`),
     v('touch-target', `${t.touchTarget}px`),
+    // Scrim behind modals; the blur is optional (not every platform or device has it).
+    v('scrim-color', t.scrim.color),
+    v('scrim-opacity', t.scrim.opacity),
+    v('scrim-blur', `${t.scrim.blur}px`),
     '}',
     '',
   ]
@@ -113,9 +117,19 @@ export function tokensToCompose(pack: DesignSystemPack, opts: { packageName?: st
   const color = `${header(['androidx.compose.material3.lightColorScheme', 'androidx.compose.runtime.Immutable', 'androidx.compose.runtime.staticCompositionLocalOf', 'androidx.compose.ui.graphics.Color'])}
 ${SCHEME_KEYS.map((k) => `val ${pascal(k)} = ${argb(t.color[k])}`).join('\n')}
 
+val Scrim = ${argb(t.scrim.color)}
+
 val LightColorScheme = lightColorScheme(
 ${SCHEME_KEYS.map((k) => `    ${k} = ${pascal(k)},`).join('\n')}
+    scrim = Scrim,
 )
+
+/**
+ * Scrim behind modals: \`Scrim.copy(alpha = ScrimAlpha)\` (ModalBottomSheet's \`scrimColor\`, a Dialog's dim).
+ * Dimens.scrimBlur is optional: \`Modifier.blur\` / window blur needs Android 12 (API 31) and is often off on
+ * low-end devices or in battery saver, so the colour alone has to read as a modal.
+ */
+const val ScrimAlpha = ${t.scrim.opacity}f
 
 /** Roles Material's ColorScheme has no slot for: status colours and the project's custom roles. */
 @Immutable
@@ -169,6 +183,7 @@ object Dimens {
     val buttonHeight = ${t.button.height}.dp
     val fieldHeight = ${t.field.height}.dp
     val touchTarget = ${t.touchTarget}.dp
+    val scrimBlur = ${t.scrim.blur}.dp
 }
 `
 

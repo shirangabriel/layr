@@ -321,6 +321,23 @@ function Field({ type, value, onChange }: { type: PropType; value: unknown; onCh
           <option value="false">off</option>
         </select>
       )
+    case 'scrim': {
+      // Presets here; a tuned { color, opacity, blur } comes from the agent and shows as "custom".
+      if (value && typeof value === 'object') return <span className="props-readonly">custom · edit via agent</span>
+      const current = value === true ? 'default' : value === false ? 'off' : value == null ? '' : String(value)
+      return (
+        <select
+          value={current}
+          onChange={(e) => onChange(e.target.value === '' ? null : e.target.value === 'off' ? false : e.target.value)}
+        >
+          <option value="">— (theme)</option>
+          <option value="default">default</option>
+          <option value="strong">strong</option>
+          <option value="blur">blur</option>
+          <option value="off">off</option>
+        </select>
+      )
+    }
     case 'space':
       return select(Object.keys(SPACE))
     case 'padding':

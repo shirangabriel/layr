@@ -1,5 +1,6 @@
 import type { ServerResponse } from 'node:http'
 import type { Connect, ViteDevServer } from 'vite'
+import * as z from 'zod'
 import { addSseClient, publishEvent } from './sse.js'
 import {
   acquireController,
@@ -10,6 +11,7 @@ import {
   enqueueCommand,
   ensureProtocolState,
   getController,
+  getCommentCrop,
   heartbeatController,
   listCommands,
   listComments,
@@ -17,6 +19,7 @@ import {
   readSelection,
   refreshController,
   releaseController,
+  reopenComment,
   resolveComment,
   writeSelection,
   type ProtocolPaths,
@@ -24,13 +27,37 @@ import {
 import { PROTOCOL_VERSION } from './types.js'
 import type { Selection } from '../scene/types.js'
 
-function readBody(req: Connect.IncomingMessage): Promise<string> {
+const MAX_CROP_BYTES = 3_000_000
+const coordinate = z.number().nonnegative()
+const feedbackInput = z.object({
+  screenId: z.string().min(1),
+  body: z.string().trim().min(1).max(4000),
+  crop: z.string().max(MAX_CROP_BYTES).regex(/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/),
+  feedback: z.object({
+    projectId: z.string().min(1),
+    state: z.string().min(1),
+    layout: z.enum(['mobile:portrait', 'mobile:landscape', 'web:portrait', 'web:landscape', 'desktop:portrait', 'desktop:landscape']),
+    fullLength: z.boolean(),
+    nodeIds: z.array(z.string().min(1)),
+    shape: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('point'), x: coordinate, y: coordinate }),
+      z.object({ kind: z.literal('rect'), x: coordinate, y: coordinate, width: z.number().positive(), height: z.number().positive() }),
+    ]),
+  }),
+})
+
+function readBody(req: Connect.IncomingMessage, maxLength = Infinity): Promise<string> {
   return new Promise((resolve, reject) => {
-    let data = ''
+    let data: string | null = ''
     req.on('data', (chunk) => {
+      if (data === null) return
       data += chunk
+      if (data.length > maxLength) {
+        data = null
+        reject(new Error('Request is too large'))
+      }
     })
-    req.on('end', () => resolve(data))
+    req.on('end', () => { if (data !== null) resolve(data) })
     req.on('error', reject)
   })
 }
@@ -63,6 +90,7 @@ function agentIdFrom(
 }
 
 export type MountAgentProtocolOptions = {
+  getActiveProjectId?: () => string
   /**
    * Consumer workspace root (design data under `.layr/`).
    * @deprecated Prefer `workspacePaths` when the host already resolved them.
@@ -136,6 +164,7 @@ export function createAgentProtocolApi(opts: MountAgentProtocolOptions): {
           '/api/v1/commands',
           '/api/v1/controller',
           '/api/v1/comments',
+          '/api/v1/feedback',
           '/api/v1/events',
           '/api/v1/catalog',
           '/api/v1/lint',
@@ -330,8 +359,72 @@ export function createAgentProtocolApi(opts: MountAgentProtocolOptions): {
       return
     }
 
+    if (pathOnly === '/api/v1/feedback' || pathOnly === '/api/v1/feedback/send') {
+      const projectId = opts.getActiveProjectId?.()
+      const items = () => listComments(paths).filter((comment) => comment.feedback?.projectId === projectId && comment.feedback)
+      const latestBatch = () => listCommands(paths).find((command) => command.feedbackBatch?.projectId === projectId && command.feedbackBatch && command.status !== 'cancelled')
+      if (pathOnly === '/api/v1/feedback' && req.method === 'GET') {
+        const all = new URL(url, 'http://local').searchParams.get('scope') === 'all'
+        const batch = latestBatch()
+        const ids = new Set(batch?.feedbackBatch?.commentIds)
+        sendJson(res, 200, { projectId, batchId: batch?.id ?? null, items: all ? items() : items().filter((comment) => comment.status === 'open' && ids.has(comment.id)) })
+        return
+      }
+      if (req.method === 'POST') {
+        void readBody(req, MAX_CROP_BYTES + 100_000).then((data) => {
+          const input: unknown = JSON.parse(data || '{}')
+          const requireProject = (expected: string) => {
+            if (!projectId || expected !== projectId || expected !== opts.getActiveProjectId?.()) {
+              throw new Error('The active project changed. Open the feedback in its project and retry.')
+            }
+          }
+          if (pathOnly.endsWith('/send')) {
+            requireProject(z.object({ projectId: z.string() }).parse(input).projectId)
+            const commentIds = items().filter((comment) => comment.status === 'open').map((comment) => comment.id)
+            if (!commentIds.length) throw new Error('There are no open feedback pins to send.')
+            const previous = latestBatch()
+            const sameBatch = previous && (previous.status === 'pending' || previous.status === 'running') &&
+              JSON.stringify(previous.feedbackBatch?.commentIds) === JSON.stringify(commentIds)
+            const command = sameBatch ? previous : enqueueCommand(paths, {
+              prompt: 'Review the open feedback pins in this batch. Fetch their annotated crops and resolve each pin with a short reply after fixing it.',
+              selection: null,
+              feedbackBatch: { projectId: projectId!, commentIds },
+            })
+            sendJson(res, sameBatch ? 200 : 201, { command })
+            return
+          }
+          const { screenId, body, feedback, crop } = feedbackInput.parse(input)
+          requireProject(feedback.projectId)
+          const elementId = feedback.shape.kind === 'point' ? feedback.nodeIds[0] : undefined
+          const target = elementId
+            ? { kind: 'element' as const, screenId, elementId, x: feedback.shape.x, y: feedback.shape.y }
+            : { kind: 'screen' as const, screenId, x: feedback.shape.x, y: feedback.shape.y }
+          const png = Buffer.from(crop, 'base64')
+          if (png.length < 24 || png.toString('hex', 0, 8) !== '89504e470d0a1a0a') throw new Error('Feedback crop must be a PNG')
+          const comment = addComment(paths, { target, body, feedback, crop: png, author: { kind: 'user' } })
+          sendJson(res, 201, { comment })
+        }).catch((err) => sendError(res, err))
+        return
+      }
+    }
+
+    const cropMatch = pathOnly.match(/^\/api\/v1\/feedback\/([^/]+)\/crop\.png$/)
+    if (cropMatch && req.method === 'GET') {
+      const id = cropMatch[1]!
+      const comment = listComments(paths).find((item) => item.id === id && item.feedback?.projectId === opts.getActiveProjectId?.())
+      const crop = comment && getCommentCrop(paths, id)
+      if (!crop) {
+        sendJson(res, 404, { error: 'Feedback crop not found' })
+        return
+      }
+      res.setHeader('Content-Type', 'image/png')
+      res.end(crop)
+      return
+    }
+
     if (pathOnly === '/api/v1/comments' && req.method === 'GET') {
-      sendJson(res, 200, { items: listComments(paths) })
+      const activeProject = opts.getActiveProjectId?.()
+      sendJson(res, 200, { items: listComments(paths).filter((item) => !item.feedback || item.feedback.projectId === activeProject) })
       return
     }
 
@@ -341,21 +434,27 @@ export function createAgentProtocolApi(opts: MountAgentProtocolOptions): {
           const body = JSON.parse(data || '{}') as Parameters<
             typeof addComment
           >[1]
-          const comment = addComment(paths, body)
+          const { target, author, status, body: message } = body
+          const comment = addComment(paths, { target, author, status, body: message })
           sendJson(res, 201, { ok: true, comment })
         })
         .catch((err) => sendError(res, err))
       return
     }
 
-    const resolveMatch = pathOnly.match(/^\/api\/v1\/comments\/([^/]+)\/resolve$/)
+    const resolveMatch = pathOnly.match(/^\/api\/v1\/comments\/([^/]+)\/(resolve|reopen)$/)
     if (resolveMatch && req.method === 'POST') {
       const commentId = decodeURIComponent(resolveMatch[1]!)
       void readBody(req)
         .then((data) => {
-          const body = JSON.parse(data || '{}') as { agentId?: string }
+          const body = z.object({ agentId: z.string().optional(), reply: z.string().trim().min(1).max(4000).optional() }).parse(JSON.parse(data || '{}'))
           const agentId = agentIdFrom(req, body)
-          const comment = resolveComment(paths, commentId, agentId)
+          const existing = listComments(paths).find((comment) => comment.id === commentId)
+          if (existing?.feedback && existing.feedback.projectId !== opts.getActiveProjectId?.()) throw new Error('Feedback belongs to another project')
+          if (existing?.feedback && resolveMatch[2] === 'resolve' && !body.reply) throw new Error('A reply is required to resolve feedback')
+          const comment = resolveMatch[2] === 'reopen'
+            ? reopenComment(paths, commentId)
+            : resolveComment(paths, commentId, agentId, body.reply)
           sendJson(res, 200, { ok: true, comment })
         })
         .catch((err) => sendError(res, err))

@@ -163,6 +163,7 @@ export function enqueueCommand(
     prompt: string
     selection: Selection
     commentId?: string | null
+    feedbackBatch?: AgentCommand['feedbackBatch']
   },
 ): AgentCommand {
   const prompt = input.prompt.trim()
@@ -174,6 +175,7 @@ export function enqueueCommand(
     prompt,
     selection: input.selection ?? null,
     commentId: input.commentId ?? null,
+    ...(input.feedbackBatch && { feedbackBatch: input.feedbackBatch }),
     createdAt: new Date().toISOString(),
     claimedBy: null,
     claimedAt: null,
@@ -400,10 +402,24 @@ export function listComments(paths: ProtocolPaths): Comment[] {
   return readComments(paths).items
 }
 
+function commentCropPath(paths: ProtocolPaths, id: string) {
+  return path.join(paths.root, 'feedback-crops', `${id}.png`)
+}
+
+export function getCommentCrop(paths: ProtocolPaths, id: string) {
+  try {
+    return fs.readFileSync(commentCropPath(paths, id))
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+    return undefined
+  }
+}
+
 export function addComment(
   paths: ProtocolPaths,
   input: Omit<Comment, 'id' | 'createdAt' | 'status'> & {
     status?: Comment['status']
+    crop?: Buffer
   },
 ): Comment {
   const body = input.body?.trim()
@@ -419,11 +435,23 @@ export function addComment(
     createdAt: new Date().toISOString(),
     resolvedAt: null,
     resolvedBy: null,
+    ...(input.feedback && { feedback: input.feedback }),
   }
 
   const state = readComments(paths)
-  state.items = [comment, ...state.items].slice(0, MAX_COMMENTS)
-  writeJson(paths.comments, state)
+  let ordinaryComments = 0
+  state.items = [comment, ...state.items].filter((item) => item.feedback || ++ordinaryComments <= MAX_COMMENTS)
+  const cropFile = input.crop && commentCropPath(paths, comment.id)
+  if (cropFile) {
+    fs.mkdirSync(path.dirname(cropFile), { recursive: true })
+    fs.writeFileSync(cropFile, input.crop!)
+  }
+  try {
+    writeJson(paths.comments, state)
+  } catch (err) {
+    if (cropFile) fs.rmSync(cropFile, { force: true })
+    throw err
+  }
   publishEvent({
     type: 'comment',
     at: new Date().toISOString(),
@@ -436,15 +464,22 @@ export function resolveComment(
   paths: ProtocolPaths,
   commentId: string,
   agentId?: string,
+  reply?: string,
 ): Comment {
+  return updateCommentStatus(paths, commentId, { status: 'resolved', resolvedAt: new Date().toISOString(), resolvedBy: agentId ?? null, ...(reply && { reply }) })
+}
+
+export function reopenComment(paths: ProtocolPaths, commentId: string): Comment {
+  return updateCommentStatus(paths, commentId, { status: 'open', resolvedAt: null, resolvedBy: null })
+}
+
+function updateCommentStatus(paths: ProtocolPaths, commentId: string, patch: Partial<Comment>): Comment {
   const state = readComments(paths)
   const idx = state.items.findIndex((c) => c.id === commentId)
   if (idx < 0) throw new Error(`Unknown comment: ${commentId}`)
   const next: Comment = {
     ...state.items[idx]!,
-    status: 'resolved',
-    resolvedAt: new Date().toISOString(),
-    resolvedBy: agentId ?? null,
+    ...patch,
   }
   state.items[idx] = next
   writeJson(paths.comments, state)

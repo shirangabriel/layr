@@ -53,6 +53,32 @@ function readReviewOverride(key: string): ReviewOverride {
   }
 }
 
+/**
+ * Screens in the project (and on the open page when the project has several pages), plus their
+ * states (loading, empty, error…), counted whether or not states are shown on the canvas.
+ */
+function ScreenCount({ scene, allPages }: { scene: Scene; allPages: boolean }) {
+  const page = !allPages && scene.pages.length > 1 ? scene.pages.find((p) => p.id === scene.activePageId) : undefined
+  const screens = page ? scene.screens.filter((s) => s.pageId === page.id) : scene.screens
+  const total = scene.screens.length
+  const states = screens.reduce((n, s) => n + (s.states?.length ?? 0), 0)
+  const withStates = screens.filter((s) => s.states?.length).length
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  const where = page ? `on “${page.name}”` : 'in this project'
+  const title = [
+    page ? `${screens.length} of ${total} screens are ${where}.` : `${count(total, 'screen', 'screens')} ${where}.`,
+    states
+      ? `${count(withStates, 'screen has', 'screens have')} ${count(states, 'state', 'states')}: ${count(screens.length + states, 'frame', 'frames')} with states side by side.`
+      : 'No screen states yet.',
+  ].join(' ')
+  return (
+    <span className="chrome-screen-count" title={title}>
+      {page ? `${screens.length} of ${count(total, 'screen', 'screens')}` : count(total, 'screen', 'screens')}
+      {states > 0 && ` · ${count(states, 'state', 'states')}`}
+    </span>
+  )
+}
+
 function selectionLabel(selection: Selection): string {
   if (!selection) return 'Nothing selected'
   if (selection.kind === 'screen') return `screen · ${selection.screenId}`
@@ -86,6 +112,8 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
   // Flows: all arrows (⇧F) vs only the selection's; journeys panel; highlighted journey per project.
   const [showFlows, setShowFlows] = useState(() => localStorage.getItem('layr-show-flows') === 'true')
   const [journeysOpen, setJourneysOpen] = useState(() => localStorage.getItem('layr-journeys-open') === 'true')
+  const [feedbackProject, setFeedbackProject] = useState<string | null>(null)
+  const feedbackOpen = !!activeId && feedbackProject === activeId
   const [activeJourneyByProject, setActiveJourneyByProject] = useState<Record<string, string | null>>({})
   useEffect(() => {
     localStorage.setItem('layr-show-flows', String(showFlows))
@@ -332,6 +360,9 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
       } else if (e.ctrlKey && !e.metaKey && !e.altKey && k === 'g') {
         e.preventDefault()
         setLayoutGrid((g) => !g)
+      } else if (!mod && !e.altKey && !e.shiftKey && !e.repeat && k === 'c') {
+        e.preventDefault()
+        setFeedbackProject((id) => id === activeId ? null : activeId)
       } else if (e.key === '?' || (e.shiftKey && e.code === 'Slash')) {
         e.preventDefault()
         setShortcutsOpen((o) => !o)
@@ -339,7 +370,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [activeId])
 
   // Undo/redo (or an agent) can remove what's selected: fall back gracefully.
   useEffect(() => {
@@ -539,7 +570,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
           review={activeProject ? { project: projectReview, current: { showStates, fullLength }, onSave: saveReviewDefaults } : undefined}
         />
 
-        {selectedTreeScreen && selection?.kind === 'element' && (
+        {!feedbackOpen && selectedTreeScreen && selection?.kind === 'element' && (
           <PropertiesPanel
             key={`${selectedTreeScreen.id}/${selection.elementId}`}
             scene={scene}
@@ -606,6 +637,19 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
           byJourney={byJourney}
           onActivateJourney={(id) => setActiveJourney(activeJourney?.id === id ? null : id)}
           onFocusScreen={focusScreen}
+          projectId={activeId}
+          feedbackOpen={feedbackOpen}
+          onFeedbackOpenChange={(open) => setFeedbackProject(open ? activeId : null)}
+          onRevealFeedback={async (pin) => {
+            const target = scene.screens.find((s) => s.id === pin.target.screenId)
+            if (!target || !pin.feedback) throw new Error('The screen for this pin no longer exists.')
+            const platform = pin.feedback.layout.split(':')[0] as TargetPlatform
+            if (!platforms.includes(platform)) throw new Error('The layout for this pin is no longer available.')
+            if (platform !== activePlatform) await onPlatformChange(platform)
+            if (target.root && pin.feedback.fullLength !== fullLength) toggleReview('fullLength')
+            setByJourney(false)
+            if (!allPages && scene.activePageId !== target.pageId) await mutate({ op: 'setActivePage', pageId: target.pageId })
+          }}
           onOpenPage={(pageId) => {
             setAllPages(false)
             if (pageId !== scene.activePageId) void mutate({ op: 'setActivePage', pageId })
@@ -682,7 +726,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
               <button
                 type="button"
                 className={`chrome-btn ${showFlows ? 'is-on' : ''}`}
-                title={`${showFlows ? 'Hide' : 'Show'} all flow arrows (⇧F)`}
+                title={showFlows ? 'Hide the arrows and put screens back where they were (⇧F)' : 'Flow view: lay screens out left to right with every arrow (⇧F). On screen only.'}
                 aria-label="Flow arrows"
                 aria-pressed={showFlows}
                 onClick={() => setShowFlows((f) => !f)}
@@ -706,6 +750,15 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
                 onClick={() => toggleReview('fullLength')}
               >
                 ↕ Full length
+              </button>
+              <button
+                type="button"
+                className={`chrome-btn chrome-btn-text ${feedbackOpen ? 'is-on' : ''}`}
+                title="Mark canvas feedback (C)"
+                aria-pressed={feedbackOpen}
+                onClick={() => setFeedbackProject(feedbackOpen ? null : activeId)}
+              >
+                Feedback
               </button>
               <button
                 type="button"
@@ -739,6 +792,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
               {historyNote && <span className="chrome-history-note">{historyNote}</span>}
             </div>
             <div className="chrome-zoom">
+              {!loading && <ScreenCount scene={scene} allPages={allPages} />}
               <button
                 type="button"
                 className="chrome-btn"

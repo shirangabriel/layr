@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -25,11 +26,15 @@ import {
 } from '../scene/types'
 import { computeSections } from '../scene/sections'
 import { arrangeByJourney } from '../scene/journey-layout'
+import { flowLayout } from '../scene/flow-layout'
 import { ROW_Y_TOLERANCE, SCREEN_GAP, reflowForExtents, type ScreenExtent } from '../scene/layout'
 import { TEXT_PROP } from '../scene/tree/edit'
 import { useTreeEditing } from './useTreeEditing'
 import type { Journey, MobileScreen as MobileScreenData } from '../scene/types'
 import { MobileScreen as MobileScreenView } from './MobileScreen'
+import type { Comment, FeedbackShape } from '../agent-protocol/types'
+import { FeedbackMarks, FeedbackPanel } from './Feedback'
+import { useFeedback } from './useFeedback'
 
 interface Props {
   scene: Scene
@@ -64,9 +69,22 @@ interface Props {
   onActivateJourney?: (journeyId: string) => void
   /** Select a screen, switching page if needed (reference cards in Arrange by journey). */
   onFocusScreen?: (screenId: string) => void
+  projectId: string
+  feedbackOpen: boolean
+  onFeedbackOpenChange: (open: boolean) => void
+  onRevealFeedback: (comment: Comment) => Promise<void>
 }
 
 /** Screen actions in All view act on the screen's own page. */
+/** A stable function that always calls the latest `fn` (for props of memoized children). */
+function useLatestCallback<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  const ref = useRef(fn)
+  useLayoutEffect(() => {
+    ref.current = fn
+  })
+  return useCallback((...args: A) => ref.current(...args), [])
+}
+
 function sceneForScreenPage(scene: Scene, pageId: string): Scene {
   return scene.activePageId === pageId ? scene : { ...scene, activePageId: pageId }
 }
@@ -75,6 +93,9 @@ const MIN_SCALE = 0.1
 const MAX_SCALE = 3
 const ZOOM_STEP = 1.1
 const UNDO_MS = 5000
+const VIEW_ANIMATION_MS = 520
+/** Room left around a screen the canvas glides to (the toolbars float over the canvas). */
+const FOCUS_MARGIN = { top: 104, bottom: 96, side: 64 }
 
 function clampScale(n: number) {
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, n))
@@ -127,6 +148,10 @@ export function Canvas({
   byJourney = false,
   onActivateJourney,
   onFocusScreen,
+  projectId,
+  feedbackOpen,
+  onFeedbackOpenChange,
+  onRevealFeedback,
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef(scene)
@@ -137,6 +162,26 @@ export function Canvas({
   const [isPanning, setIsPanning] = useState(false)
   const [menu, setMenu] = useState<MenuState>(null)
   const [undoToast, setUndoToast] = useState<UndoToastState | null>(null)
+  const feedback = useFeedback(projectId, feedbackOpen)
+  const [showResolvedFeedback, setShowResolvedFeedback] = useState(false)
+  const [focusedPin, setFocusedPin] = useState<string>()
+  const [pinToReveal, setPinToReveal] = useState<{ comment: Comment; state: string } | null>(null)
+  const setFeedbackError = feedback.setError
+  const markingFeedback = feedbackOpen && feedback.marking && !feedback.draft
+  const feedbackItems = feedback.items
+  const frameMarks = useMemo(() => {
+    const byFrame = new Map<string, { comment: Comment; number: number }[]>()
+    feedbackItems.forEach((comment, index) => {
+      const mark = comment.feedback
+      if (!mark || (!showResolvedFeedback && comment.status === 'resolved')) return
+      const key = JSON.stringify([comment.target.screenId, mark.state, mark.layout, mark.fullLength])
+      const item = { comment, number: index + 1 }
+      const existing = byFrame.get(key)
+      if (existing) existing.push(item)
+      else byFrame.set(key, [item])
+    })
+    return byFrame
+  }, [feedbackItems, showResolvedFeedback])
   const spaceHeldRef = useRef(false)
   const optionHeldRef = useRef(false)
   const panRef = useRef(pan)
@@ -149,13 +194,100 @@ export function Canvas({
     originY: number
   } | null>(null)
 
+  const revealPin = useLatestCallback((comment: Comment) => {
+    if (!comment.feedback) return
+    const request = { comment, state: comment.feedback.state }
+    onFeedbackOpenChange(true)
+    setFocusedPin(comment.id)
+    void onRevealFeedback(comment).then(() => setPinToReveal(request), (err: Error) => setFeedbackError(err.message))
+  })
+
+  useEffect(() => {
+    if (!pinToReveal || pinToReveal.comment.feedback?.projectId !== projectId) return
+    const comment = pinToReveal.comment
+    const viewport = viewportRef.current
+    if (!viewport) return
+    let frameRequest = requestAnimationFrame(() => {
+      frameRequest = requestAnimationFrame(() => {
+        const pin = viewport.querySelector<HTMLElement>(`[data-pin-id="${CSS.escape(comment.id)}"]`)
+        const source = viewport.querySelector<HTMLElement>(`[data-feedback-frame="${CSS.escape(comment.target.screenId)}"]`)
+        const target = pin ?? source
+        if (!target) {
+          setFeedbackError('The marked screen is outside the current canvas view.')
+          setPinToReveal(null)
+          return
+        }
+        setFeedbackError(pin ? '' : 'This pin was marked in a different screen state or orientation. Its crop is still available.')
+        const box = target.getBoundingClientRect()
+        const view = viewport.getBoundingClientRect()
+        const panelWidth = viewport.querySelector('.feedback-panel')?.getBoundingClientRect().width ?? 0
+        setPan((p) => ({
+          x: p.x + view.left + (view.width - panelWidth) / 2 - (box.left + box.width / 2),
+          y: p.y + view.top + view.height * .42 - (box.top + (pin ? box.height / 2 : 40)),
+        }))
+        setPinToReveal(null)
+      })
+    })
+    return () => cancelAnimationFrame(frameRequest)
+  }, [pinToReveal, scene.activePageId, activePlatform, fullLength, projectId, setFeedbackError])
+
   sceneRef.current = scene
   menuRef.current = menu
   panRef.current = pan
   scaleRef.current = scale
 
+  // Animated moves of the view (choosing a journey glides to its entry screen). Any wheel, drag
+  // or zoom by the user stops one.
+  const viewAnimation = useRef<number | null>(null)
+  const stopViewAnimation = useCallback(() => {
+    if (viewAnimation.current !== null) cancelAnimationFrame(viewAnimation.current)
+    viewAnimation.current = null
+  }, [])
+  useEffect(() => stopViewAnimation, [stopViewAnimation])
+  const animateView = useCallback(
+    (toPan: { x: number; y: number }, toScale: number) => {
+      stopViewAnimation()
+      const viewport = viewportRef.current
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      if (!viewport || reduceMotion) {
+        setPan(toPan)
+        onScaleChange(toScale)
+        return
+      }
+      // Glide the world point at the viewport centre while zooming geometrically, so pan and zoom
+      // move together instead of the target drifting across the screen.
+      const fromPan = panRef.current
+      const fromScale = scaleRef.current
+      const cx = viewport.clientWidth / 2
+      const cy = viewport.clientHeight / 2
+      const from = { x: (cx - fromPan.x) / fromScale, y: (cy - fromPan.y) / fromScale }
+      const to = { x: (cx - toPan.x) / toScale, y: (cy - toPan.y) / toScale }
+      const start = performance.now()
+      const step = (now: number) => {
+        const t = Math.min(1, (now - start) / VIEW_ANIMATION_MS)
+        if (t >= 1) {
+          viewAnimation.current = null
+          setPan(toPan)
+          onScaleChange(toScale)
+          return
+        }
+        const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
+        const scaleNow = fromScale * (toScale / fromScale) ** e
+        setPan({
+          x: cx - (from.x + (to.x - from.x) * e) * scaleNow,
+          y: cy - (from.y + (to.y - from.y) * e) * scaleNow,
+        })
+        onScaleChange(scaleNow)
+        viewAnimation.current = requestAnimationFrame(step)
+      }
+      viewAnimation.current = requestAnimationFrame(step)
+    },
+    [onScaleChange, stopViewAnimation],
+  )
+
   const zoomAt = useCallback(
     (clientX: number, clientY: number, nextScale: number) => {
+      stopViewAnimation()
       const rect = viewportRef.current?.getBoundingClientRect()
       if (!rect) return
       const next = clampScale(nextScale)
@@ -171,7 +303,7 @@ export function Canvas({
       })
       onScaleChange(next)
     },
-    [onScaleChange],
+    [onScaleChange, stopViewAnimation],
   )
 
   const zoomByFactor = useCallback(
@@ -271,6 +403,8 @@ export function Canvas({
     if (!el) return
 
     const onWheel = (e: WheelEvent) => {
+      if ((e.target as Element | null)?.closest?.('.feedback-panel')) return
+      stopViewAnimation()
       // A selected screen whose content overflows scrolls like a phone until it hits an end.
       if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
         const scroller = (e.target as Element | null)?.closest?.('.screen-selected .tree-root')
@@ -300,10 +434,11 @@ export function Canvas({
 
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [zoomAt])
+  }, [zoomAt, stopViewAnimation])
 
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0) return
+    stopViewAnimation()
     const target = e.target as HTMLElement
     if (target.closest('.context-menu') || target.closest('.undo-toast')) return
 
@@ -354,6 +489,7 @@ export function Canvas({
     isPanning ? 'is-panning' : '',
     !isPanning && spaceHeld ? 'is-pan-ready' : '',
     optionHeld ? 'is-inspecting' : '',
+    markingFeedback && !spaceHeld ? 'is-marking-feedback' : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -604,20 +740,148 @@ export function Canvas({
     const inView = allPages ? scene.screens : screensOnActivePage(scene)
     return arrangeByJourney(inView, scene.journeys ?? [], { extentOf, allScreens: scene.screens, pages: scene.pages })
   }, [byJourney, allPages, scene, extentOf])
+  // Flow view (arrows on): screens laid out as a wireflow so the arrows run in tidy lanes.
+  // Display-only: turning arrows off puts every screen back where it was saved.
+  const flow = useMemo(() => {
+    if (!showFlows || byJourney) return null
+    const inView = allPages ? scene.screens : screensOnActivePage(scene)
+    return flowLayout(inView, { extentOf, journeys: scene.journeys ?? [], pages: scene.pages })
+  }, [showFlows, byJourney, allPages, scene, extentOf])
   const screenName = (id: string) => scene.screens.find((s) => s.id === id)?.name ?? id
 
-  const sections = allPages && !arranged ? computeSections(laidOut, { extentOf, flat: allFlat }) : []
-  const visible: { screen: MobileScreenData; scene: Scene }[] = arranged
-    ? scene.screens.flatMap((s) => {
-        const at = arranged.positions.get(s.id)
-        return at ? [{ screen: { ...s, ...at }, scene: sceneForScreenPage(scene, s.pageId) }] : []
-      })
-    : allPages
-    ? sections.flatMap((sec) => {
-        const pageScene = sceneForScreenPage(scene, sec.page.id)
-        return sec.screens.map((s) => ({ screen: { ...s, y: s.y + sec.dy }, scene: pageScene }))
-      })
-    : screensOnActivePage(laidOut).map((s) => ({ screen: s, scene }))
+  // Memoized so frames keep their identity across pans and zooms (MobileScreen is memoized).
+  const sections = useMemo(
+    () => (allPages && !arranged && !flow ? computeSections(laidOut, { extentOf, flat: allFlat }) : []),
+    [allPages, arranged, flow, laidOut, extentOf, allFlat],
+  )
+  const visible: MobileScreenData[] = useMemo(
+    () =>
+      arranged || flow
+        ? scene.screens.flatMap((s) => {
+            const at = (arranged ?? flow)!.positions.get(s.id)
+            return at ? [{ ...s, ...at }] : []
+          })
+        : allPages
+        ? sections.flatMap((sec) => sec.screens.map((s) => ({ ...s, y: s.y + sec.dy })))
+        : screensOnActivePage(laidOut),
+    [arranged, flow, allPages, sections, laidOut, scene.screens],
+  )
+
+  // Turning the flow view on or off moves every screen: keep the selected screen (or the one
+  // nearest the middle of the view) where it was on screen, so you don't lose your place.
+  const flowOn = !!flow
+  const lastVisible = useRef(visible)
+  const lastFlowOn = useRef(flowOn)
+  useLayoutEffect(() => {
+    const before = lastVisible.current
+    lastVisible.current = visible
+    if (lastFlowOn.current === flowOn) return
+    lastFlowOn.current = flowOn
+    const viewport = viewportRef.current
+    if (!viewport || !before.length) return
+    const p = panRef.current
+    const k = scaleRef.current
+    const cx = (viewport.clientWidth / 2 - p.x) / k
+    const cy = (viewport.clientHeight / 2 - p.y) / k
+    const dist = (s: MobileScreenData) => Math.hypot(s.x + s.width / 2 - cx, s.y + Math.min(s.height, 400) / 2 - cy)
+    const anchorScreen =
+      before.find((s) => s.id === selectionRef.current?.screenId) ??
+      before.reduce((a, b) => (dist(b) < dist(a) ? b : a))
+    const now = visible.find((s) => s.id === anchorScreen.id)
+    if (!now) return
+    stopViewAnimation()
+    setPan({ x: p.x - (now.x - anchorScreen.x) * k, y: p.y - (now.y - anchorScreen.y) * k })
+  }, [visible, flowOn, stopViewAnimation])
+
+  // Stable props for every frame, so panning and zooming don't re-render them.
+  const getScene = useCallback(() => sceneRef.current, [])
+  const onSelectScreen = useLatestCallback((screenId: string) => onSelect({ kind: 'screen', screenId }))
+  const onSelectElement = useLatestCallback((screenId: string, elementId: string) =>
+    onSelect({ kind: 'element', screenId, elementId }),
+  )
+  const onScreenContextMenu = useCallback((screenId: string, x: number, y: number) => setMenu({ kind: 'screen', screenId, x, y }), [])
+  const onElementContextMenu = useCallback(
+    (screenId: string, elementId: string, x: number, y: number) => setMenu({ kind: 'element', screenId, elementId, x, y }),
+    [],
+  )
+  const onFrameInserted = useLatestCallback((screenId: string) => onScreenInserted?.(screenId))
+  const feedbackPreviewFrame = feedback.preview?.frame.dataset
+  const feedbackPreviewShape = feedback.preview?.shape
+  const feedbackDraft = feedback.draft
+  const renderFeedback = useCallback(
+    (screenId: string, state: string, layout: string, extended: boolean) => {
+      const items = frameMarks.get(JSON.stringify([screenId, state, layout, extended]))
+      const focusedShape = feedbackOpen ? items?.find(({ comment }) => comment.id === focusedPin)?.comment.feedback?.shape : undefined
+      let shape: FeedbackShape | undefined = focusedShape?.kind === 'rect' ? focusedShape : undefined
+      const preview = feedbackPreviewFrame
+      if (preview?.feedbackFrame === screenId && preview.feedbackState === state &&
+        preview.feedbackLayout === layout && preview.feedbackFullLength === String(extended)) shape = feedbackPreviewShape
+      const draft = feedbackDraft
+      if (draft?.screenId === screenId && draft.feedback.state === state &&
+        draft.feedback.layout === layout && draft.feedback.fullLength === extended) shape = draft.feedback.shape
+      return (items?.length || shape) ? <FeedbackMarks items={items} activeShape={shape} onFocus={revealPin} /> : null
+    },
+    [frameMarks, feedbackOpen, focusedPin, feedbackPreviewFrame, feedbackPreviewShape, feedbackDraft, revealPin],
+  )
+
+  // Choosing a journey glides the canvas to its entry screen (the first step): the frame fills the
+  // space between the toolbars (never past 100%), top-aligned when it's a long full-length frame.
+  const frameScreen = useCallback(
+    (s: MobileScreenData) => {
+      const viewport = viewportRef.current
+      if (!viewport) return
+      const el = viewport.querySelector<HTMLElement>(`.mobile-screen[data-screen-id="${CSS.escape(s.id)}"]`)
+      const width = el?.offsetWidth || s.width
+      const availW = viewport.clientWidth - 2 * FOCUS_MARGIN.side
+      const availH = viewport.clientHeight - FOCUS_MARGIN.top - FOCUS_MARGIN.bottom
+      const toScale = clampScale(Math.min(1, availW / width, availH / s.height))
+      animateView(
+        {
+          x: FOCUS_MARGIN.side + (availW - width * toScale) / 2 - s.x * toScale,
+          y: FOCUS_MARGIN.top + Math.max(0, (availH - s.height * toScale) / 2) - s.y * toScale,
+        },
+        toScale,
+      )
+    },
+    [animateView],
+  )
+  // Clicking a journey arrow glides to the screen it points to (the next step).
+  const followJourneyArrow = useLatestCallback((screenId: string) => {
+    const target = visible.find((s) => s.id === screenId)
+    if (target) frameScreen(target)
+  })
+  const openPage = useLatestCallback((pageId: string) => onOpenPage?.(pageId))
+  const journeyId = journey?.id ?? null
+  const entryScreenId = journey?.steps[0]
+  const lastJourneyId = useRef<string | null>(null)
+  const journeyFocus = useRef<{ screenId: string; pageAsked: number } | null>(null)
+  useEffect(() => {
+    if (journeyId !== lastJourneyId.current) {
+      lastJourneyId.current = journeyId
+      journeyFocus.current = journeyId && entryScreenId ? { screenId: entryScreenId, pageAsked: 0 } : null
+    }
+    const focus = journeyFocus.current
+    if (!focus) return
+    const target = visible.find((s) => s.id === focus.screenId)
+    if (!target) {
+      // The entry screen is on another page: open it, then glide once its screens are drawn.
+      const stored = scene.screens.find((s) => s.id === focus.screenId)
+      const otherPage = stored && !allPages && stored.pageId !== scene.activePageId
+      if (otherPage && !focus.pageAsked) {
+        focus.pageAsked = Date.now()
+        openPage(stored.pageId)
+      } else if (!otherPage || Date.now() - focus.pageAsked > 2000) {
+        journeyFocus.current = null
+      }
+      return
+    }
+    // A frame later, so a page that just opened (and the reflow around inline states) is laid out.
+    const frame = requestAnimationFrame(() => {
+      journeyFocus.current = null
+      frameScreen(target)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [journeyId, entryScreenId, visible, scene.screens, scene.activePageId, allPages, openPage, frameScreen])
 
   // Dots every 24 world px, thinned out when zoomed out so they don't turn into noise.
   let dotStep = 24 * scale
@@ -629,11 +893,16 @@ export function Canvas({
       className={`canvas-viewport ${modeClass}`}
       style={{ backgroundSize: `${dotStep}px ${dotStep}px`, backgroundPosition: `${pan.x}px ${pan.y}px` }}
       onPointerDown={onPointerDown}
+      onPointerDownCapture={(e) => { if (!spaceHeldRef.current) feedback.begin(e) }}
+      onPointerMoveCapture={feedback.move}
+      onPointerUpCapture={feedback.end}
+      onPointerCancelCapture={feedback.cancelGesture}
+      onLostPointerCapture={feedback.cancelGesture}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onDoubleClick={(e) => {
-        tree.onDoubleClick(e)
+        if (!markingFeedback) tree.onDoubleClick(e)
       }}
       onContextMenu={(e) => {
         if (!(e.target as HTMLElement).closest('.mobile-screen')) {
@@ -700,7 +969,7 @@ export function Canvas({
             ))}
           </section>
         ))}
-        {allPages && !allFlat && !arranged &&
+        {allPages && !allFlat && !arranged && !flow &&
           sections.map((sec) => (
             <section
               key={sec.page.id}
@@ -733,43 +1002,45 @@ export function Canvas({
               )}
             </section>
           ))}
-        {visible.map(({ screen, scene: screenScene }) => (
+        {visible.map((screen) => (
           <MobileScreenView
             key={screen.id}
             screen={screen}
-            scene={screenScene}
-            selection={selection}
+            components={scene.components}
+            getScene={getScene}
+            // Only the frame the selection is on gets it, so selecting doesn't redraw every frame.
+            selection={selection?.screenId === screen.id ? selection : null}
             inspectMode={optionHeld}
             platforms={platforms}
             activePlatform={activePlatform}
             fidelity={fidelity}
             layoutGrid={layoutGrid}
             dimmed={!!journey && !journey.steps.includes(screen.id)}
-            onSelectScreen={(screenId) => onSelect({ kind: 'screen', screenId })}
-            onSelectElement={(screenId, elementId) =>
-              onSelect({ kind: 'element', screenId, elementId })
-            }
-            onScreenContextMenu={(screenId, x, y) =>
-              setMenu({ kind: 'screen', screenId, x, y })
-            }
-            onElementContextMenu={(screenId, elementId, x, y) =>
-              setMenu({ kind: 'element', screenId, elementId, x, y })
-            }
+            onSelectScreen={onSelectScreen}
+            onSelectElement={onSelectElement}
+            onScreenContextMenu={onScreenContextMenu}
+            onElementContextMenu={onElementContextMenu}
             mutate={mutate}
-            onScreenInserted={onScreenInserted}
+            onScreenInserted={onFrameInserted}
             fullLength={fullLength}
-            showStates={showStates}
+            // Flow view: states fold into their chips, so columns stay narrow and no arrow runs
+            // behind a row of state frames (a screen's own "side by side" chip still opens them).
+            showStates={showStates && !flow}
             onExtent={onExtent}
+            feedbackPreview={pinToReveal?.comment.target.screenId === screen.id ? pinToReveal : undefined}
+            renderFeedback={renderFeedback}
           />
         ))}
         </SketchPackOverride>
         <FlowsLayer
           scene={scene}
-          screens={visible.map((v) => v.screen)}
+          screens={visible}
           selection={selection}
           showAll={showFlows}
           journey={journey}
           scale={scale}
+          flow={flow}
+          onFollow={followJourneyArrow}
         />
       </div>
 
@@ -782,6 +1053,18 @@ export function Canvas({
       )}
 
       {tree.overlay}
+
+      {feedbackOpen && (
+        <FeedbackPanel
+          feedback={feedback}
+          scene={scene}
+          focused={focusedPin}
+          showResolved={showResolvedFeedback}
+          onShowResolvedChange={setShowResolvedFeedback}
+          onFocus={revealPin}
+          onClose={() => onFeedbackOpenChange(false)}
+        />
+      )}
 
       {menu && (
         <ContextMenu

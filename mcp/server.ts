@@ -758,21 +758,47 @@ function createServer(): McpServer {
   )
 
   server.registerTool(
+    'layr_list_feedback',
+    {
+      description: 'Check Layr for open feedback in the latest batch sent from the active project. Set includeUnsent to see all pins. Use layr_get_feedback_crop to view a marked crop.',
+      inputSchema: { includeUnsent: z.boolean().optional() },
+    },
+    async ({ includeUnsent }) => safe(() => layrFetch(config, `/api/v1/feedback${includeUnsent ? '?scope=all' : ''}`)),
+  )
+
+  server.registerTool(
+    'layr_get_feedback_crop',
+    {
+      description: 'View the annotated PNG captured when a feedback pin was made.',
+      inputSchema: { commentId: z.string() },
+    },
+    async ({ commentId }) => {
+      try {
+        const png = await layrFetchBuffer(config, `/api/v1/feedback/${encodeURIComponent(commentId)}/crop.png`)
+        return { content: [{ type: 'image' as const, mimeType: 'image/png', data: png.toString('base64') }] }
+      } catch (err) {
+        return textResult({ error: err instanceof Error ? err.message : String(err) }, true)
+      }
+    },
+  )
+
+  server.registerTool(
     'layr_resolve_comment',
     {
-      description: 'Resolve a comment after fixing the issue.',
+      description: 'Resolve a comment after fixing the issue. Feedback pins require a short reply describing the fix.',
       inputSchema: {
         commentId: z.string(),
+        reply: z.string().optional(),
       },
     },
-    async ({ commentId }) =>
+    async ({ commentId, reply }) =>
       safe(() =>
         layrFetch(
           config,
           `/api/v1/comments/${encodeURIComponent(commentId)}/resolve`,
           {
             method: 'POST',
-            body: JSON.stringify({ agentId: config.agentId }),
+            body: JSON.stringify({ agentId: config.agentId, reply }),
           },
         ),
       ),

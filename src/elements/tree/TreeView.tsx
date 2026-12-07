@@ -5,7 +5,8 @@
  * Fidelity picks the renderer: `hifi` draws through the active design-system
  * pack (hifi.tsx); `wireframe` draws rough sketches (sketch.tsx). Same JSON.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useDesignSystem } from '../../design-system/DesignSystemContext'
 import type { Fidelity, TargetPlatform } from '../../projects/types'
 import { resolveNode } from '../../scene/tree/ops'
@@ -16,6 +17,7 @@ import { gridFor } from '../../scene/grid'
 import { interactionStyle, nodeStyle, placement, type Ctx, type ParentKind } from './shared'
 import { renderSketch } from './sketch'
 import { SKETCH_INK } from './sketch-tokens'
+import { resolveScrim } from '../../scene/tree/scrim'
 
 interface Props {
   root: string
@@ -32,9 +34,18 @@ interface Props {
   onContextMenu: (nodeId: string, clientX: number, clientY: number) => void
   /** Full-length view: content keeps its full height and scroll regions expand. */
   fullLength?: boolean
+  /**
+   * Where sheets and dialogs are drawn: a layer covering the whole frame, status bar and home
+   * indicator included (as on a phone). `null` while it mounts; leave it out to draw them over
+   * the tree itself.
+   */
+  modalLayer?: HTMLElement | null
+  /** Device bars the modal layer covers (px): a sheet pads itself clear of the home indicator. */
+  insets?: { top: number; bottom: number }
 }
 
-export function TreeView({
+/** Memoized: the canvas re-renders on every pan and zoom; a tree only redraws when its props change. */
+export const TreeView = memo(function TreeView({
   root,
   nodes: screenNodes,
   components,
@@ -46,6 +57,8 @@ export function TreeView({
   onSelect,
   onContextMenu,
   fullLength = false,
+  modalLayer,
+  insets = { top: 0, bottom: 0 },
 }: Props) {
   const { pack, fontFamily } = useDesignSystem()
   const t = pack.tokens
@@ -57,6 +70,7 @@ export function TreeView({
     wire: t.button.borderWidth > 0,
     gridColumns: gridFor(frameWidth).columns,
     fullLength,
+    sheetInsetBottom: modalLayer === undefined ? 0 : insets.bottom,
   }
   const renderComponent = sketch ? renderSketch : renderHifi
   // Instances drawn as their component; a click inside one selects the instance.
@@ -134,15 +148,18 @@ export function TreeView({
     const drawn = renderComponent(n, ctx, frame, kids, parent)
     if (!MODALS.has(n.component)) return drawn
     const sheet = n.component === 'BottomSheet'
+    const scrim = resolveScrim(n.scrim, t, sketch)
     modals.push(
       <div
         key={`modal-${id}`}
-        className="tree-modal"
+        className={`tree-modal ${sheet ? 'is-sheet' : 'is-dialog'}`}
         style={{
           justifyContent: sheet ? 'flex-end' : 'center',
           alignItems: sheet ? 'stretch' : 'center',
-          padding: sheet ? 0 : 24,
-          background: n.scrim === false ? 'transparent' : sketch ? 'rgba(43, 42, 39, 0.12)' : 'rgba(0, 0, 0, 0.32)',
+          // A dialog stays clear of the device bars; a sheet runs to the bottom edge.
+          padding: sheet ? `${insets.top}px 0 0` : `${24 + insets.top}px 24px ${24 + insets.bottom}px`,
+          background: scrim.background,
+          ...(scrim.blur > 0 ? { backdropFilter: `blur(${scrim.blur}px)`, WebkitBackdropFilter: `blur(${scrim.blur}px)` } : {}),
           // Outside .tree-root, so set what it would inherit from there.
           color: sketch ? SKETCH_INK : t.color.onSurface,
           fontFamily,
@@ -165,7 +182,7 @@ export function TreeView({
       >
         {content}
       </div>
-      {modals}
+      {modalLayer === undefined ? modals : modalLayer && modals.length > 0 ? createPortal(modals, modalLayer) : null}
       {hidden > 0 && (
         <div className="tree-overflow" aria-hidden>
           <span>↓ {hidden}px more · select the screen and scroll</span>
@@ -173,4 +190,4 @@ export function TreeView({
       )}
     </>
   )
-}
+})

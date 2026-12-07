@@ -1324,6 +1324,13 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.chrome-screen-count {
+  padding-right: 10px;
+  margin-right: 2px;
+  border-right: 1px solid var(--chrome-border);
+  white-space: nowrap;
+}
+
 .chrome-selection {
   font-size: 12px;
   color: var(--chrome-text);
@@ -1746,7 +1753,7 @@ button {
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 5;
+  z-index: 7; /* over an open sheet (.tree-modal-layer) */
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -2753,6 +2760,21 @@ body.is-dragging-node * {
   stroke: #fff;
   stroke-width: 4px;
 }
+/* Journey arrows: click to glide to the next step. The hit line keeps its width at any zoom. */
+.flow path.flow-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.flow.is-followable:hover .flow-line {
+  stroke-width: 5;
+}
+.flow.is-followable:hover circle {
+  r: 6;
+}
 .flow-badge rect {
   fill: #7c3aed;
 }
@@ -2760,9 +2782,31 @@ body.is-dragging-node * {
   fill: #fff;
   font: 700 13px system-ui, sans-serif;
 }
-.mobile-screen.is-dimmed {
+/* Not in the highlighted journey. A veil of the canvas colour over each frame looks like
+   opacity 0.32, but opacity on a whole frame makes the browser paint every dimmed frame into its
+   own offscreen layer on each pan and zoom step, which made the canvas lag with a journey on. */
+.mobile-screen.is-dimmed,
+.mobile-screen.is-dimmed .screen-state-frame {
+  box-shadow: none;
+}
+.mobile-screen.is-dimmed .mobile-screen-body::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--canvas-bg) 68%, transparent);
+  pointer-events: none;
+  animation: screen-dim-in 0.15s ease-out;
+}
+.mobile-screen.is-dimmed > :not(.mobile-screen-body, .screen-states-strip),
+.mobile-screen.is-dimmed .screen-state-frame-label {
   opacity: 0.32;
-  transition: opacity 0.15s;
+}
+@keyframes screen-dim-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Toolbar: the highlighted journey's name, cut short when long */
@@ -3045,12 +3089,24 @@ body.is-dragging-node * {
 }
 
 /* Sheets and dialogs (src/elements/tree/TreeView.tsx): over the screen content, under the bars' chrome. */
+/* Sheets and dialogs cover the whole frame, status bar and home indicator included
+   (above the status bar, below the home-indicator pill). */
+.tree-modal-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  border-radius: inherit;
+  overflow: hidden;
+}
 .tree-modal {
   position: absolute;
   inset: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   z-index: 2;
+  pointer-events: auto;
 }
 .tree-modal > .tn {
   flex: 0 0 auto;
@@ -3125,4 +3181,80 @@ body.is-dragging-node * {
   backdrop-filter: blur(12px);
   font-size: 13px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+/* Flow view: lanes run under the screens (passing behind inline states); stubs and dots stay on top. */
+.flows-layer.is-under {
+  z-index: -1;
+}
+/* Flow view colours: readable on the light and the dark canvas. */
+[data-theme='light'] {
+  --flow-line: #2f6feb;
+  --flow-chip-bg: #fff;
+}
+[data-theme='dark'] {
+  --flow-line: #7aa7ff;
+  --flow-chip-bg: #22262e;
+}
+/* Lanes keep a readable width when zoomed out over a big flow. */
+.flows-layer.is-under .flow-line,
+.flows-layer.is-flow .flow-line {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 2px;
+  transition: opacity 0.15s, stroke-width 0.15s;
+}
+.flows-layer.is-under .flow-link .flow-line,
+.flows-layer.is-under .flow-selected .flow-line,
+.flows-layer.is-flow .flow-link .flow-line,
+.flows-layer.is-flow .flow-selected .flow-line {
+  stroke: var(--flow-line);
+}
+.flows-layer.is-flow .flow-link circle,
+.flows-layer.is-flow .flow-selected circle,
+.flow-head.flow-link,
+.flow-head.flow-selected {
+  fill: var(--flow-line);
+}
+.flows-layer.is-under .flow-journey .flow-line {
+  stroke-width: 3px;
+}
+.flows-layer.is-under .flow.is-followable:hover .flow-line {
+  stroke-width: 4px;
+}
+/* Hover or select a screen: its own arrows stand out, the rest fade back. */
+.flows-layer.has-focus .flow:not(.is-related) {
+  opacity: 0.12;
+}
+.flows-layer.has-focus .flow.is-related .flow-line {
+  stroke-width: 3px;
+}
+/* Back links: a chip at the button instead of a long loop back across the flow. */
+.flow-chip {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.flow-chip rect {
+  fill: var(--flow-chip-bg);
+  stroke: var(--flow-line);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.flow-chip text {
+  fill: var(--flow-line);
+  font: 600 12px system-ui, sans-serif;
+}
+.flow-chip.flow-journey rect {
+  stroke: #7c3aed;
+}
+.flow-chip.flow-journey text {
+  fill: #a78bfa;
+}
+.flow-chip:hover rect {
+  stroke-width: 2.5px;
+}
+.flow-chip.flow-gap rect {
+  stroke: #f59e0b;
+  stroke-dasharray: 4 3;
+}
+.flow-chip.flow-gap text {
+  fill: #d97706;
 }

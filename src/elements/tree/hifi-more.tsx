@@ -6,7 +6,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { IconGlyph, assetUrl } from '../../icons'
 import type { TreeNode } from '../../scene/tree/types'
-import { deepTone, padding, space, textStyle, toneColor, type Ctx, type Frame, type Kids } from './shared'
+import { deepTone, padding, paddingY, space, textStyle, toneColor, type Ctx, type Frame, type Kids } from './shared'
 
 const mix = (c: string, pct: number, base: string) => `color-mix(in srgb, ${c} ${pct}%, ${base})`
 
@@ -35,6 +35,7 @@ export function renderHifiMore(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids):
           gap: space(p.gap, 'md'),
           padding: padding(p.padding, 'lg'),
           paddingTop: p.handle !== false ? 12 : undefined,
+          paddingBottom: paddingY(p.padding, 'lg') + (ctx.sheetInsetBottom ?? 0),
           background: t.color.surfaceContainerLow,
           borderRadius: `${t.radius.sheet}px ${t.radius.sheet}px 0 0`,
           boxShadow: t.elevation[3],

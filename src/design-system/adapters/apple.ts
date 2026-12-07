@@ -96,6 +96,8 @@ export const appleAdapter: DesignSystemAdapter = {
           },
         },
         touchTarget: 44,
+        // UIKit dimming view behind sheets and alerts.
+        scrim: { color: '#000000', opacity: 0.4, blur: 0 },
         button: {
           height: 50,
           borderWidth: 0,

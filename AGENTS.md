@@ -135,7 +135,7 @@ Describe **what** is on a screen; Layr lays it out and styles it from the active
 Full design: [docs/architecture-v2.md](docs/architecture-v2.md). Catalog: `src/scene/tree/types.ts` (`CATALOG`).
 
 - Beyond the basics the catalog has `BottomSheet` / `Dialog` (open over the screen with a scrim; put them
-  last in the root), `Snackbar`, `Banner`, `Chip` (assist / filter / status), `FAB`, `OtpInput`, `Rating`,
+  last in the root; see **Modals and scrim** below), `Snackbar`, `Banner`, `Chip` (assist / filter / status), `FAB`, `OtpInput`, `Rating`,
   `Skeleton` (loading), `MapPreview`, `PhotoTile` and `Stepper`. Use them rather than faking one with Cards.
 - **No coordinates, no colors, no font sizes.** Use `Stack` / `Grid` / `Card` / `List`, `gap` / `padding` tokens
   (`none` 0, `xs` 4, `sm` 8, `md` 16, `lg` 24, `xl` 32, `2xl` 48), and semantic props: `Text.role`
@@ -172,6 +172,28 @@ Full design: [docs/architecture-v2.md](docs/architecture-v2.md). Catalog: `src/s
   ] } }
 ```
 
+## Modals and scrim
+
+`BottomSheet` and `Dialog` cover the **whole frame**, status bar and home indicator included, as on a phone.
+A sheet sits on the bottom edge and pads its content clear of the home indicator (the pill draws on top of
+it, light or dark for the sheet's surface); a dialog stays centred clear of the device bars. Full length
+works the same way: the sheet sits on the bottom of the full frame.
+
+The scrim comes from the theme's `scrim` token (Material: black 32%, Apple: black 40%, no blur; set
+`scrim: { color, opacity, blur }` in `tokens.json` for a custom design system). Per modal, `scrim` takes:
+
+| Value | Look |
+| --- | --- |
+| `true` / `"default"` / unset | the theme scrim |
+| `"strong"` | darker, for busy screens behind the modal |
+| `"blur"` | theme colour plus a backdrop blur (frosted glass) |
+| `{ "color": "<role>", "opacity": 0.4, "blur": 12 }` | tuned: a colour role (no raw hex), opacity 0–1, blur px 0–64 |
+| `false` | none |
+
+Blur behind windows is Android 12+ (API 31) and is often off on low-end devices or in battery saver, so the
+scrim colour has to read as a modal on its own. The Compose token export emits `Scrim`, `ScrimAlpha` and
+`Dimens.scrimBlur`.
+
 ## Flows and journeys
 
 Connect screens the way a user moves through them:
@@ -185,6 +207,8 @@ Connect screens the way a user moves through them:
 - Reorder with `reorderJourneys { journeyIds }` (every id once). The order drives the Journeys panel and
   the canvas's **Arrange by journey** view (one row per journey, display only), so don't rewrite
   screen `x` / `y` to group a flow.
+- The canvas's arrows toggle (⇧F) is a **flow view**: screens are laid out left to right in journey order with
+  right-angled arrows. It's display only and goes away when toggled off, so never copy its positions into `x` / `y`.
 - When you build a flow from the docs, add the journey **and** the actions that connect its steps.
   Lint reports `journey-gap` (a step nothing navigates from), `broken-link` and `self-link`.
 
@@ -297,8 +321,8 @@ app will use the same colours.
   print stylesheet (Print → Save as PDF gives one screen per page). Needs the canvas open.
 - **Tokens**: `layr_export_tokens { format: "css" | "compose", package?, outDir? }`
   (`GET /api/v1/export/tokens`): CSS custom properties, or a Jetpack Compose theme (`Color.kt` with a
-  Material 3 `lightColorScheme` plus `ExtendedColors` for status and custom roles, `Type.kt`, `Shape.kt`,
-  `Theme.kt`). Same resolved theme as the canvas.
+  Material 3 `lightColorScheme` (with `scrim`) plus `ExtendedColors` for status and custom roles, `ScrimAlpha`,
+  `Type.kt`, `Shape.kt` (`Dimens.scrimBlur`), `Theme.kt`). Same resolved theme as the canvas.
 
 ## Visual craft
 
@@ -330,3 +354,5 @@ Send `X-Layr-Agent-Id: <your agentId>` when a controller lease is active.
 ## Comments
 
 `GET/POST /api/v1/comments` — pins on screens/elements. Resolve with `POST /api/v1/comments/:id/resolve` after fixing. A command may include `commentId`.
+
+When asked to **check Layr**, use `layr_list_feedback` (`GET /api/v1/feedback`) to read the active project's latest sent batch. Open each annotated crop with `layr_get_feedback_crop` (`GET /api/v1/feedback/:id/crop.png`). Use the recorded screen, state, layout and node IDs to make and verify the edits. Resolve each pin with `layr_resolve_comment { commentId, reply }` or `POST /api/v1/comments/:id/resolve` with `{ "reply": "…" }`.

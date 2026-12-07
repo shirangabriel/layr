@@ -22,7 +22,12 @@ export interface Ctx {
   gridColumns: number
   /** Full-length view: the screen grows to fit its content, so scroll regions expand instead. */
   fullLength?: boolean
+  /** Home-indicator height under a BottomSheet: the sheet runs to the frame edge and pads its content clear. */
+  sheetInsetBottom?: number
 }
+
+/** Vertical padding of a `padding` prop, in px. */
+export const paddingY = (v: unknown, fallback: SpaceToken = 'none') => space(Array.isArray(v) ? v[0] : v, fallback)
 
 export const space = (v: unknown, fallback: SpaceToken = 'none') =>
   SPACE[(typeof v === 'string' && v in SPACE ? v : fallback) as SpaceToken]

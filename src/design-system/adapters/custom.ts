@@ -61,6 +61,7 @@ export function adaptCustomTokens(source?: unknown): DesignSystemPack {
       borderWidth: c?.field ? (c.field === 'outlined' ? 1 : 0) : b.field.borderWidth,
     },
     card: { style: c?.card ?? b.card.style },
+    scrim: { ...b.scrim, ...t.scrim },
   }
   return {
     id: 'custom',

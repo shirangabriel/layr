@@ -4,11 +4,11 @@ import { IconGlyph } from '../../icons'
 import type { TreeNode } from '../../scene/tree/types'
 import { Rough } from './SketchParts'
 import { HATCH, PENCIL, SKETCH_FONT, SKETCH_INK, SKETCH_PAPER, SOLID, box, crossedBox, host, pill, type Draw } from './sketch-tokens'
-import { padding, space, type Ctx, type Frame, type Kids } from './shared'
+import { padding, paddingY, space, type Ctx, type Frame, type Kids } from './shared'
 
 const ink = (size: number, extra: CSSProperties = {}): CSSProperties => ({ fontFamily: SKETCH_FONT, fontSize: size, lineHeight: 1.3, ...extra })
 
-export function renderSketchMore(n: TreeNode, _ctx: Ctx, frame: Frame, kids: Kids): ReactNode | undefined {
+export function renderSketchMore(n: TreeNode, ctx: Ctx, frame: Frame, kids: Kids): ReactNode | undefined {
   const p = n as TreeNode & Record<string, any>
   const str = (v: unknown, d = '') => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : d)
   const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
@@ -26,7 +26,15 @@ export function renderSketchMore(n: TreeNode, _ctx: Ctx, frame: Frame, kids: Kid
           {p.text ? <span style={ink(15)}>{str(p.text)}</span> : null}
           {kids('column')}
         </>,
-        host({ display: 'flex', flexDirection: 'column', gap: space(p.gap, 'md'), padding: padding(p.padding, 'lg'), width: n.component === 'Dialog' ? '100%' : undefined, maxWidth: n.component === 'Dialog' ? 360 : undefined }),
+        host({
+          display: 'flex',
+          flexDirection: 'column',
+          gap: space(p.gap, 'md'),
+          padding: padding(p.padding, 'lg'),
+          ...(n.component === 'BottomSheet' ? { paddingBottom: paddingY(p.padding, 'lg') + (ctx.sheetInsetBottom ?? 0) } : {}),
+          width: n.component === 'Dialog' ? '100%' : undefined,
+          maxWidth: n.component === 'Dialog' ? 360 : undefined,
+        }),
         'sketch-host',
       )
     case 'Snackbar':

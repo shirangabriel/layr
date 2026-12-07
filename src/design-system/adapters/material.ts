@@ -93,6 +93,8 @@ export const materialAdapter: DesignSystemAdapter = {
           },
         },
         touchTarget: 48,
+        // Material 3 scrim: black at 32%.
+        scrim: { color: '#000000', opacity: 0.32, blur: 0 },
         button: {
           height: 40,
           borderWidth: 0,
