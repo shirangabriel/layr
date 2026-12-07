@@ -53,6 +53,32 @@ function readReviewOverride(key: string): ReviewOverride {
   }
 }
 
+/**
+ * Screens in the project (and on the open page when the project has several pages), plus their
+ * states (loading, empty, error…), counted whether or not states are shown on the canvas.
+ */
+function ScreenCount({ scene, allPages }: { scene: Scene; allPages: boolean }) {
+  const page = !allPages && scene.pages.length > 1 ? scene.pages.find((p) => p.id === scene.activePageId) : undefined
+  const screens = page ? scene.screens.filter((s) => s.pageId === page.id) : scene.screens
+  const total = scene.screens.length
+  const states = screens.reduce((n, s) => n + (s.states?.length ?? 0), 0)
+  const withStates = screens.filter((s) => s.states?.length).length
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  const where = page ? `on “${page.name}”` : 'in this project'
+  const title = [
+    page ? `${screens.length} of ${total} screens are ${where}.` : `${count(total, 'screen', 'screens')} ${where}.`,
+    states
+      ? `${count(withStates, 'screen has', 'screens have')} ${count(states, 'state', 'states')}: ${count(screens.length + states, 'frame', 'frames')} with states side by side.`
+      : 'No screen states yet.',
+  ].join(' ')
+  return (
+    <span className="chrome-screen-count" title={title}>
+      {page ? `${screens.length} of ${count(total, 'screen', 'screens')}` : count(total, 'screen', 'screens')}
+      {states > 0 && ` · ${count(states, 'state', 'states')}`}
+    </span>
+  )
+}
+
 function selectionLabel(selection: Selection): string {
   if (!selection) return 'Nothing selected'
   if (selection.kind === 'screen') return `screen · ${selection.screenId}`
@@ -766,6 +792,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
               {historyNote && <span className="chrome-history-note">{historyNote}</span>}
             </div>
             <div className="chrome-zoom">
+              {!loading && <ScreenCount scene={scene} allPages={allPages} />}
               <button
                 type="button"
                 className="chrome-btn"
