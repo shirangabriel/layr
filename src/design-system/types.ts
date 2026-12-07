@@ -95,6 +95,12 @@ export interface DesignTokens {
   card: { style: 'elevated' | 'filled' | 'outlined' }
   /** Minimum touch target in px (Material 48dp, Apple 44pt). Icon buttons and toggles use it. */
   touchTarget: number
+  /**
+   * Scrim behind modals (BottomSheet, Dialog): a colour at an opacity, plus an optional backdrop
+   * blur in px (0 = none). The colour has to work on its own: blur behind windows is Android 12+
+   * (API 31) and often off on low-end devices or in battery saver.
+   */
+  scrim: { color: string; opacity: number; blur: number }
 }
 
 export interface DesignSystemPack {

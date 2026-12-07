@@ -87,6 +87,7 @@ export const wireframeAdapter: DesignSystemAdapter = {
           },
         },
         touchTarget: 44,
+        scrim: { color: '#2B2A27', opacity: 0.12, blur: 0 },
         button: {
           height: 44,
           borderWidth: 1.5,

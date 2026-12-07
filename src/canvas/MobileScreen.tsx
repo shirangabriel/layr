@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from 'react'
 import { DeviceSizePicker } from '../DeviceSizePicker'
 import { ElementView } from '../elements/ElementView'
@@ -27,6 +28,9 @@ import {
 } from '../scene/insert-screen'
 import type { SceneMutation } from '../scene/mutations'
 import { DEFAULT_STATE, applyScreenState, findState } from '../scene/tree/states'
+import { resolveNode } from '../scene/tree/ops'
+import type { NodeMap } from '../scene/tree/types'
+import type { DesignTokens } from '../design-system/types'
 import {
   type MobileScreen as MobileScreenData,
   type Scene,
@@ -75,6 +79,45 @@ interface Props {
   showStates?: boolean
   /** How much room the screen takes on the canvas (frame plus inline states), for reflow. */
   onExtent?: (screenId: string, extent: ScreenExtent) => void
+}
+
+/**
+ * Sheets and dialogs are drawn here, over the whole frame (status bar and home indicator
+ * included), not in the content box between the device bars.
+ */
+function WithModalLayer({ children }: { children: (layer: HTMLElement | null) => ReactNode }) {
+  const [layer, setLayer] = useState<HTMLDivElement | null>(null)
+  return (
+    <>
+      {children(layer)}
+      <div ref={setLayer} className="tree-modal-layer" />
+    </>
+  )
+}
+
+/** Surface of an open BottomSheet (it runs under the home indicator), or undefined. */
+function openSheetSurface(
+  root: string | undefined,
+  nodes: NodeMap | undefined,
+  platform: TargetPlatform,
+  orientation: ScreenOrientation,
+  t: DesignTokens,
+): string | undefined {
+  if (!root || !nodes) return undefined
+  const stack = [root]
+  while (stack.length) {
+    const raw = nodes[stack.pop()!]
+    if (!raw) continue
+    const n = resolveNode(raw, platform, orientation)
+    if (n.hidden) continue
+    if (n.component === 'BottomSheet') {
+      const role = n.style?.background
+      const roleColor = typeof role === 'string' ? (t.color as unknown as Record<string, unknown>)[role] ?? t.color.custom?.[role]?.color : undefined
+      return typeof roleColor === 'string' ? roleColor : t.color.surfaceContainerLow
+    }
+    stack.push(...(n.children ?? []))
+  }
+  return undefined
 }
 
 function isDarkHex(hex?: string): boolean {
@@ -223,7 +266,14 @@ export function MobileScreen({
 
   const barsTop = showStatusBar ? STATUS_BAR_HEIGHT : 0
   const barsBottom = showHomeIndicator ? HOME_INDICATOR_HEIGHT : 0
+  // The home-indicator pill sits on an open sheet's surface, so it takes that surface's contrast.
+  const indicatorLight = (nodes: typeof shownNodes) => {
+    const sheet = fidelity === 'wireframe' ? undefined : openSheetSurface(screen.root, nodes, activePlatform, orientation, pack.tokens)
+    return sheet ? isDarkHex(sheet) : statusLight
+  }
   const treeContent = (nodes: typeof shownNodes, grid: boolean) => (
+    <WithModalLayer>
+    {(modalLayer) => (
     <div
       className="tree-content"
       style={
@@ -241,6 +291,8 @@ export function MobileScreen({
         orientation={orientation}
         fidelity={fidelity}
         fullLength={fullLength}
+        modalLayer={modalLayer}
+        insets={{ top: barsTop, bottom: barsBottom }}
         frameWidth={screen.width}
         selectedId={selectedElementId}
         onSelect={(nodeId) => onSelectElement(screen.id, nodeId)}
@@ -250,6 +302,8 @@ export function MobileScreen({
       />
       {grid && <LayoutGridOverlay width={screen.width} />}
     </div>
+    )}
+    </WithModalLayer>
   )
 
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
@@ -412,7 +466,7 @@ export function MobileScreen({
           />
         ))}
         {showHomeIndicator && (
-          <DeviceHomeIndicator platform={statusPlatform} light={statusLight} />
+          <DeviceHomeIndicator platform={statusPlatform} light={hasTree ? indicatorLight(shownNodes) : statusLight} />
         )}
         <InspectOverlay
           bodyEl={bodyEl}
@@ -466,7 +520,7 @@ export function MobileScreen({
               >
                 {showStatusBar && <DeviceStatusBar platform={statusPlatform} light={statusLight} />}
                 {treeContent(nodesIn(name), false)}
-                {showHomeIndicator && <DeviceHomeIndicator platform={statusPlatform} light={statusLight} />}
+                {showHomeIndicator && <DeviceHomeIndicator platform={statusPlatform} light={indicatorLight(nodesIn(name))} />}
               </div>
             </div>
           ))}

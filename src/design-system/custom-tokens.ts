@@ -67,6 +67,11 @@ export const CustomTokensSchema = z
       })
       .strict()
       .optional(),
+    /** Scrim behind modals: colour, opacity 0–1, backdrop blur in px (0 = none). */
+    scrim: z
+      .object({ color: hex.optional(), opacity: z.number().min(0).max(1).optional(), blur: z.number().min(0).max(64).optional() })
+      .strict()
+      .optional(),
     /** CSS box-shadow per level (level 0 is always `none`). */
     elevation: z.object({ 1: z.string().optional(), 2: z.string().optional(), 3: z.string().optional() }).strict().optional(),
     components: z

@@ -287,7 +287,9 @@ The token export returns `{ format, designSystem, files: { name: text } }` (`raw
 stylesheet itself): `tokens.css`, or `Color.kt`, `Type.kt`, `Shape.kt`, `Theme.kt` for Compose. Layr roles
 map to Material 3 slots (display → displaySmall, title → headlineMedium, headline → titleLarge, body →
 bodyLarge, label → labelLarge, caption → bodySmall); success, warning and custom roles go in
-`ExtendedColors` (`MaterialTheme.extendedColors`).
+`ExtendedColors` (`MaterialTheme.extendedColors`). The modal scrim exports as `scrim` in the colour scheme
+plus `ScrimAlpha` and `Dimens.scrimBlur` (CSS: `--layr-scrim-color`, `--layr-scrim-opacity`,
+`--layr-scrim-blur`). Blur is optional on Android (API 31+, often off), so the colour must work alone.
 
 ## Catalog and lint
 
@@ -350,6 +352,9 @@ and a fill without its `on-` pair gets a contrast-derived one. Invalid tokens re
 path (`color.primary: must be #RRGGBB`). The schema is in the catalog (`customTokens`).
 Each `color.custom` role (e.g. `paused`) is usable as `tone` on `Text`, `Icon` and `Badge`; lint reports
 `unknown-tone` for a tone that is neither built in nor a role of the active project's tokens.
+`scrim: { color?, opacity?, blur? }` sets the scrim behind `BottomSheet` / `Dialog` (default: the base pack's,
+black 32% for Material). A modal's own `scrim` prop picks `"strong"`, `"blur"`, `false` or a tuned
+`{ color: <role>, opacity, blur }`; a raw colour there is a `bad-style` error.
 
 (`GET/PUT /api/design-system` still work and map to `theme.designSystem`.)
 

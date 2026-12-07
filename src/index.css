@@ -1746,7 +1746,7 @@ button {
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 5;
+  z-index: 7; /* over an open sheet (.tree-modal-layer) */
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -3045,12 +3045,24 @@ body.is-dragging-node * {
 }
 
 /* Sheets and dialogs (src/elements/tree/TreeView.tsx): over the screen content, under the bars' chrome. */
+/* Sheets and dialogs cover the whole frame, status bar and home indicator included
+   (above the status bar, below the home-indicator pill). */
+.tree-modal-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  border-radius: inherit;
+  overflow: hidden;
+}
 .tree-modal {
   position: absolute;
   inset: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   z-index: 2;
+  pointer-events: auto;
 }
 .tree-modal > .tn {
   flex: 0 0 auto;

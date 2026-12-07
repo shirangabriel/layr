@@ -12,6 +12,7 @@ import type { Journey, MobileScreen, Scene } from '../types.ts'
 import { resolveNode } from './ops.ts'
 import { COLOR_KEYS } from '../../design-system/custom-tokens.ts'
 import { applyScreenState } from './states.ts'
+import { scrimError } from './scrim.ts'
 import { lintA11y } from './a11y.ts'
 import type { DesignTokens } from '../../design-system/types.ts'
 import { DEFAULT_SLOT, expandInstances, slotsOf, type ComponentDef } from './components.ts'
@@ -162,6 +163,8 @@ function typeError(type: PropType, value: unknown): string | null {
       return Number.isInteger(value) && (value as number) >= 0 ? null : 'must be a 0-based index'
     case 'aspect':
       return isStr && /^\d+:\d+$/.test(value) ? null : "must be a ratio like '16:9'"
+    case 'scrim':
+      return scrimError(value)
     default:
       return null
   }
@@ -322,6 +325,15 @@ function lintVariant(screenId: string, root: string, screenNodes: NodeMap, v: Va
       if (err) add(id, 'prop-type', `${n.component}.${prop} ${err} (got ${JSON.stringify(value)})`)
       else if (type === 'tone' && typeof value === 'string' && !knownTones.has(value)) {
         add(id, 'unknown-tone', `${n.component}.tone "${value}" is not a known tone (${TONES.join(', ')}; ${toneHint})`)
+      } else if (type === 'scrim' && value && typeof value === 'object') {
+        // The scrim colour is a role, like style colours: no raw values.
+        const c = (value as { color?: unknown }).color
+        const custom = ctx.customTones ?? []
+        const roles = `a colour role (scrim, onSurface, primary, …${custom.length ? `, or custom: ${custom.join(', ')}` : ''})`
+        if (typeof c === 'string' && c !== 'scrim') {
+          if (/^(#|rgb|hsl|color-mix)/i.test(c)) add(id, 'bad-style', `${n.component}.scrim.color "${c}" is a raw colour; use ${roles}`)
+          else if (!COLOR_ROLES.has(c) && !custom.includes(c)) add(id, 'bad-style', `${n.component}.scrim.color "${c}" is not ${roles}`)
+        }
       }
     }
     const assetMissing = (ref: string) => ctx.assets !== undefined && !ctx.assets.includes(ref.slice(ASSET.length))

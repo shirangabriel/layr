@@ -187,8 +187,8 @@ export const CATALOG: Record<ComponentName, { group: string; props: string; cont
   ProgressBar: { group: 'feedback', props: 'value: 0–1, label?' },
   ProgressRing: { group: 'feedback', props: "value: 0–1, label?, size: 'sm'|'md'|'lg'" },
   Pagination: { group: 'feedback', props: 'steps, current (1-based)' },
-  BottomSheet: { group: 'overlays', container: true, props: 'title?, handle (true), scrim (true), gap, padding (lg). Opens over the screen from the bottom; put it last in the root' },
-  Dialog: { group: 'overlays', container: true, props: 'title?, text?, scrim (true), gap, padding (lg). Centered over the screen; children are its body and actions (a row Stack of Buttons)' },
+  BottomSheet: { group: 'overlays', container: true, props: "title?, handle (true), scrim (theme scrim; 'strong', 'blur', false or { color?: role, opacity?: 0–1, blur?: px }), gap, padding (lg). Opens over the whole frame from the bottom edge (it pads itself clear of the home indicator); put it last in the root" },
+  Dialog: { group: 'overlays', container: true, props: "title?, text?, scrim (theme scrim; 'strong', 'blur', false or { color?: role, opacity?: 0–1, blur?: px }), gap, padding (lg). Centered over the whole frame; children are its body and actions (a row Stack of Buttons)" },
   Snackbar: { group: 'feedback', props: 'text, actionLabel?, tone. In flow: pin it near the bottom with a grow Spacer above, or float it in an Overlay' },
   Banner: { group: 'feedback', props: "text, title?, tone ('primary' info, 'success', 'warning', 'danger' or a custom role), icon?, actionLabel?, dismissible" },
   Chip: { group: 'inputs', props: "label, kind: 'assist'|'filter'|'status' (assist), selected (filter), icon?, tone (status)" },
@@ -224,6 +224,7 @@ export type PropType =
   | 'aspect'
   | 'tone'
   | 'record'
+  | 'scrim'
   | readonly string[]
 
 const ALIGNS = ['start', 'center', 'end', 'stretch'] as const
@@ -275,8 +276,8 @@ export const PROPS: Record<ComponentName, Record<string, PropType>> = {
   ProgressBar: { value: 'unit', label: 'string' },
   ProgressRing: { value: 'unit', label: 'string', size: SIZES },
   Pagination: { steps: 'number', current: 'number' },
-  BottomSheet: { title: 'string', handle: 'boolean', scrim: 'boolean', gap: 'space', padding: 'padding' },
-  Dialog: { title: 'string', text: 'string', scrim: 'boolean', gap: 'space', padding: 'padding' },
+  BottomSheet: { title: 'string', handle: 'boolean', scrim: 'scrim', gap: 'space', padding: 'padding' },
+  Dialog: { title: 'string', text: 'string', scrim: 'scrim', gap: 'space', padding: 'padding' },
   Snackbar: { text: 'string', actionLabel: 'string', tone: 'tone' },
   Banner: { text: 'string', title: 'string', tone: 'tone', icon: 'icon', actionLabel: 'string', dismissible: 'boolean' },
   Chip: { label: 'string', kind: ['assist', 'filter', 'status'], selected: 'boolean', icon: 'icon', tone: 'tone', state: INTERACTION_STATES },
