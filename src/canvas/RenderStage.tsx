@@ -70,7 +70,8 @@ export function RenderStage({
           <div key={`${screenId}@${state}#${i}`} className="render-stage-slot">
             <MobileScreen
               screen={screenForLayout(s, job.layout)}
-              scene={scene}
+              components={scene.components}
+              getScene={() => scene}
               selection={null}
               inspectMode={false}
               platforms={platforms}

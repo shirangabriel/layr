@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -74,6 +75,15 @@ interface Props {
 }
 
 /** Screen actions in All view act on the screen's own page. */
+/** A stable function that always calls the latest `fn` (for props of memoized children). */
+function useLatestCallback<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  const ref = useRef(fn)
+  useLayoutEffect(() => {
+    ref.current = fn
+  })
+  return useCallback((...args: A) => ref.current(...args), [])
+}
+
 function sceneForScreenPage(scene: Scene, pageId: string): Scene {
   return scene.activePageId === pageId ? scene : { ...scene, activePageId: pageId }
 }
@@ -180,13 +190,13 @@ export function Canvas({
     originY: number
   } | null>(null)
 
-  const revealPin = (comment: Comment) => {
+  const revealPin = useLatestCallback((comment: Comment) => {
     if (!comment.feedback) return
     const request = { comment, state: comment.feedback.state }
     onFeedbackOpenChange(true)
     setFocusedPin(comment.id)
     void onRevealFeedback(comment).then(() => setPinToReveal(request), (err: Error) => setFeedbackError(err.message))
-  }
+  })
 
   useEffect(() => {
     if (!pinToReveal || pinToReveal.comment.feedback?.projectId !== projectId) return
@@ -676,18 +686,54 @@ export function Canvas({
   }, [byJourney, allPages, scene, extentOf])
   const screenName = (id: string) => scene.screens.find((s) => s.id === id)?.name ?? id
 
-  const sections = allPages && !arranged ? computeSections(laidOut, { extentOf, flat: allFlat }) : []
-  const visible: { screen: MobileScreenData; scene: Scene }[] = arranged
-    ? scene.screens.flatMap((s) => {
-        const at = arranged.positions.get(s.id)
-        return at ? [{ screen: { ...s, ...at }, scene: sceneForScreenPage(scene, s.pageId) }] : []
-      })
-    : allPages
-    ? sections.flatMap((sec) => {
-        const pageScene = sceneForScreenPage(scene, sec.page.id)
-        return sec.screens.map((s) => ({ screen: { ...s, y: s.y + sec.dy }, scene: pageScene }))
-      })
-    : screensOnActivePage(laidOut).map((s) => ({ screen: s, scene }))
+  // Memoized so frames keep their identity across pans and zooms (MobileScreen is memoized).
+  const sections = useMemo(
+    () => (allPages && !arranged ? computeSections(laidOut, { extentOf, flat: allFlat }) : []),
+    [allPages, arranged, laidOut, extentOf, allFlat],
+  )
+  const visible: MobileScreenData[] = useMemo(
+    () =>
+      arranged
+        ? scene.screens.flatMap((s) => {
+            const at = arranged.positions.get(s.id)
+            return at ? [{ ...s, ...at }] : []
+          })
+        : allPages
+        ? sections.flatMap((sec) => sec.screens.map((s) => ({ ...s, y: s.y + sec.dy })))
+        : screensOnActivePage(laidOut),
+    [arranged, allPages, sections, laidOut, scene.screens],
+  )
+
+  // Stable props for every frame, so panning and zooming don't re-render them.
+  const getScene = useCallback(() => sceneRef.current, [])
+  const onSelectScreen = useLatestCallback((screenId: string) => onSelect({ kind: 'screen', screenId }))
+  const onSelectElement = useLatestCallback((screenId: string, elementId: string) =>
+    onSelect({ kind: 'element', screenId, elementId }),
+  )
+  const onScreenContextMenu = useCallback((screenId: string, x: number, y: number) => setMenu({ kind: 'screen', screenId, x, y }), [])
+  const onElementContextMenu = useCallback(
+    (screenId: string, elementId: string, x: number, y: number) => setMenu({ kind: 'element', screenId, elementId, x, y }),
+    [],
+  )
+  const onFrameInserted = useLatestCallback((screenId: string) => onScreenInserted?.(screenId))
+  const feedbackPreviewFrame = feedback.preview?.frame.dataset
+  const feedbackPreviewShape = feedback.preview?.shape
+  const feedbackDraft = feedback.draft
+  const renderFeedback = useCallback(
+    (screenId: string, state: string, layout: string, extended: boolean) => {
+      const items = frameMarks.get(JSON.stringify([screenId, state, layout, extended]))
+      const focusedShape = feedbackOpen ? items?.find(({ comment }) => comment.id === focusedPin)?.comment.feedback?.shape : undefined
+      let shape: FeedbackShape | undefined = focusedShape?.kind === 'rect' ? focusedShape : undefined
+      const preview = feedbackPreviewFrame
+      if (preview?.feedbackFrame === screenId && preview.feedbackState === state &&
+        preview.feedbackLayout === layout && preview.feedbackFullLength === String(extended)) shape = feedbackPreviewShape
+      const draft = feedbackDraft
+      if (draft?.screenId === screenId && draft.feedback.state === state &&
+        draft.feedback.layout === layout && draft.feedback.fullLength === extended) shape = draft.feedback.shape
+      return (items?.length || shape) ? <FeedbackMarks items={items} activeShape={shape} onFocus={revealPin} /> : null
+    },
+    [frameMarks, feedbackOpen, focusedPin, feedbackPreviewFrame, feedbackPreviewShape, feedbackDraft, revealPin],
+  )
 
   // Dots every 24 world px, thinned out when zoomed out so they don't turn into noise.
   let dotStep = 24 * scale
@@ -808,52 +854,37 @@ export function Canvas({
               )}
             </section>
           ))}
-        {visible.map(({ screen, scene: screenScene }) => (
+        {visible.map((screen) => (
           <MobileScreenView
             key={screen.id}
             screen={screen}
-            scene={screenScene}
-            selection={selection}
+            components={scene.components}
+            getScene={getScene}
+            // Only the frame the selection is on gets it, so selecting doesn't redraw every frame.
+            selection={selection?.screenId === screen.id ? selection : null}
             inspectMode={optionHeld}
             platforms={platforms}
             activePlatform={activePlatform}
             fidelity={fidelity}
             layoutGrid={layoutGrid}
             dimmed={!!journey && !journey.steps.includes(screen.id)}
-            onSelectScreen={(screenId) => onSelect({ kind: 'screen', screenId })}
-            onSelectElement={(screenId, elementId) =>
-              onSelect({ kind: 'element', screenId, elementId })
-            }
-            onScreenContextMenu={(screenId, x, y) =>
-              setMenu({ kind: 'screen', screenId, x, y })
-            }
-            onElementContextMenu={(screenId, elementId, x, y) =>
-              setMenu({ kind: 'element', screenId, elementId, x, y })
-            }
+            onSelectScreen={onSelectScreen}
+            onSelectElement={onSelectElement}
+            onScreenContextMenu={onScreenContextMenu}
+            onElementContextMenu={onElementContextMenu}
             mutate={mutate}
-            onScreenInserted={onScreenInserted}
+            onScreenInserted={onFrameInserted}
             fullLength={fullLength}
             showStates={showStates}
             onExtent={onExtent}
             feedbackPreview={pinToReveal?.comment.target.screenId === screen.id ? pinToReveal : undefined}
-            renderFeedback={(state, layout, extended) => {
-              const items = frameMarks.get(JSON.stringify([screen.id, state, layout, extended]))
-              const preview = feedback.preview?.frame.dataset
-              const draft = feedback.draft
-              const focusedShape = feedbackOpen ? items?.find(({ comment }) => comment.id === focusedPin)?.comment.feedback?.shape : undefined
-              let shape: FeedbackShape | undefined = focusedShape?.kind === 'rect' ? focusedShape : undefined
-              if (preview?.feedbackFrame === screen.id && preview.feedbackState === state &&
-                preview.feedbackLayout === layout && preview.feedbackFullLength === String(extended)) shape = feedback.preview?.shape
-              if (draft?.screenId === screen.id && draft.feedback.state === state &&
-                draft.feedback.layout === layout && draft.feedback.fullLength === extended) shape = draft.feedback.shape
-              return (items?.length || shape) ? <FeedbackMarks items={items} activeShape={shape} onFocus={revealPin} /> : null
-            }}
+            renderFeedback={renderFeedback}
           />
         ))}
         </SketchPackOverride>
         <FlowsLayer
           scene={scene}
-          screens={visible.map((v) => v.screen)}
+          screens={visible}
           selection={selection}
           showAll={showFlows}
           journey={journey}

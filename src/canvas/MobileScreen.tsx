@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -30,6 +31,7 @@ import type { SceneMutation } from '../scene/mutations'
 import { DEFAULT_STATE, applyScreenState, findState } from '../scene/tree/states'
 import { resolveNode } from '../scene/tree/ops'
 import type { NodeMap } from '../scene/tree/types'
+import type { ComponentDef } from '../scene/tree/components'
 import type { DesignTokens } from '../design-system/types'
 import {
   type MobileScreen as MobileScreenData,
@@ -46,7 +48,13 @@ import { InspectOverlay } from './InspectOverlay'
 
 interface Props {
   screen: MobileScreenData
-  scene: Scene
+  /** Project components (Instance nodes). */
+  components?: ComponentDef[]
+  /**
+   * The current scene, read only when inserting a screen beside this one. A getter rather than a
+   * prop, so an edit elsewhere in the scene doesn't re-render every frame on the canvas.
+   */
+  getScene: () => Scene
   selection: Selection
   inspectMode: boolean
   platforms?: TargetPlatform[]
@@ -80,7 +88,7 @@ interface Props {
   /** How much room the screen takes on the canvas (frame plus inline states), for reflow. */
   onExtent?: (screenId: string, extent: ScreenExtent) => void
   feedbackPreview?: { state: string }
-  renderFeedback?: (state: string, layout: string, fullLength: boolean) => ReactNode
+  renderFeedback?: (screenId: string, state: string, layout: string, fullLength: boolean) => ReactNode
 }
 
 /**
@@ -139,9 +147,14 @@ function isDarkHex(hex?: string): boolean {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.45
 }
 
-export function MobileScreen({
+/**
+ * Memoized: panning and zooming re-render the canvas, and with states side by side every frame
+ * draws several trees, so frames only re-render when their own props change.
+ */
+export const MobileScreen = memo(function MobileScreen({
   screen,
-  scene,
+  components,
+  getScene,
   selection,
   inspectMode,
   platforms = ['mobile'],
@@ -206,6 +219,11 @@ export function MobileScreen({
     [screen.nodes, states],
   )
   const shownNodes = useMemo(() => nodesIn(shownState), [nodesIn, shownState])
+  // One node map per inline state, kept between renders so the state trees can skip re-rendering.
+  const inlineNodes = useMemo(
+    () => (inlineStates ? new Map(states.map(({ name }) => [name, nodesIn(name)])) : null),
+    [inlineStates, states, nodesIn],
+  )
 
   const bodyCallbackRef = useCallback((node: HTMLDivElement | null) => {
     setBodyEl(node)
@@ -261,8 +279,10 @@ export function MobileScreen({
   }
 
   const insertBeside = async (side: InsertSide) => {
+    const current = getScene()
     const result = insertScreenAdjacent(
-      scene,
+      // Insert on this screen's page (it may not be the active one when every page is shown).
+      current.activePageId === screen.pageId ? current : { ...current, activePageId: screen.pageId },
       screen.id,
       side,
       platforms,
@@ -276,10 +296,17 @@ export function MobileScreen({
   const barsTop = showStatusBar ? STATUS_BAR_HEIGHT : 0
   const barsBottom = showHomeIndicator ? HOME_INDICATOR_HEIGHT : 0
   // The home-indicator pill sits on an open sheet's surface, so it takes that surface's contrast.
-  const indicatorLight = (nodes: typeof shownNodes) => {
+  const indicatorLight = (nodes: NodeMap | undefined) => {
     const sheet = fidelity === 'wireframe' ? undefined : openSheetSurface(screen.root, nodes, activePlatform, orientation, pack.tokens)
     return sheet ? isDarkHex(sheet) : statusLight
   }
+  const treeInsets = useMemo(() => ({ top: barsTop, bottom: barsBottom }), [barsTop, barsBottom])
+  const screenId = screen.id
+  const onSelectNode = useCallback((nodeId: string) => onSelectElement(screenId, nodeId), [onSelectElement, screenId])
+  const onNodeContextMenu = useCallback(
+    (nodeId: string, x: number, y: number) => onElementContextMenu(screenId, nodeId, x, y),
+    [onElementContextMenu, screenId],
+  )
   const treeContent = (nodes: typeof shownNodes, grid: boolean) => (
     <WithModalLayer>
     {(modalLayer) => (
@@ -295,19 +322,17 @@ export function MobileScreen({
       <TreeView
         root={screen.root!}
         nodes={nodes}
-        components={scene.components}
+        components={components}
         platform={activePlatform}
         orientation={orientation}
         fidelity={fidelity}
         fullLength={fullLength}
         modalLayer={modalLayer}
-        insets={{ top: barsTop, bottom: barsBottom }}
+        insets={treeInsets}
         frameWidth={screen.width}
         selectedId={selectedElementId}
-        onSelect={(nodeId) => onSelectElement(screen.id, nodeId)}
-        onContextMenu={(nodeId, x, y) =>
-          onElementContextMenu(screen.id, nodeId, x, y)
-        }
+        onSelect={onSelectNode}
+        onContextMenu={onNodeContextMenu}
       />
       {grid && <LayoutGridOverlay width={screen.width} />}
     </div>
@@ -490,7 +515,7 @@ export function MobileScreen({
           hoveredId={inspectHoverId}
           active={inspectMode}
         />
-        {renderFeedback?.(shownState, feedbackLayout, fullLength && hasTree)}
+        {renderFeedback?.(screen.id, shownState, feedbackLayout, fullLength && hasTree)}
       </div>
 
       {hasTree && states.length > 0 && !forcedState && (
@@ -537,9 +562,9 @@ export function MobileScreen({
                 }}
               >
                 {showStatusBar && <DeviceStatusBar platform={statusPlatform} light={statusLight} />}
-                {treeContent(nodesIn(name), false)}
-                {showHomeIndicator && <DeviceHomeIndicator platform={statusPlatform} light={indicatorLight(nodesIn(name))} />}
-                {renderFeedback?.(name, feedbackLayout, fullLength)}
+                {treeContent(inlineNodes?.get(name) ?? {}, false)}
+                {showHomeIndicator && <DeviceHomeIndicator platform={statusPlatform} light={indicatorLight(inlineNodes?.get(name))} />}
+                {renderFeedback?.(screen.id, name, feedbackLayout, fullLength)}
               </div>
             </div>
           ))}
@@ -547,4 +572,4 @@ export function MobileScreen({
       )}
     </div>
   )
-}
+})

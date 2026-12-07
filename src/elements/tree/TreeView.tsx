@@ -5,7 +5,7 @@
  * Fidelity picks the renderer: `hifi` draws through the active design-system
  * pack (hifi.tsx); `wireframe` draws rough sketches (sketch.tsx). Same JSON.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useDesignSystem } from '../../design-system/DesignSystemContext'
 import type { Fidelity, TargetPlatform } from '../../projects/types'
@@ -44,7 +44,8 @@ interface Props {
   insets?: { top: number; bottom: number }
 }
 
-export function TreeView({
+/** Memoized: the canvas re-renders on every pan and zoom; a tree only redraws when its props change. */
+export const TreeView = memo(function TreeView({
   root,
   nodes: screenNodes,
   components,
@@ -189,4 +190,4 @@ export function TreeView({
       )}
     </>
   )
-}
+})
