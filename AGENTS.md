@@ -207,6 +207,8 @@ Connect screens the way a user moves through them:
 - Reorder with `reorderJourneys { journeyIds }` (every id once). The order drives the Journeys panel and
   the canvas's **Arrange by journey** view (one row per journey, display only), so don't rewrite
   screen `x` / `y` to group a flow.
+- The canvas's arrows toggle (⇧F) is a **flow view**: screens are laid out left to right in journey order with
+  right-angled arrows. It's display only and goes away when toggled off, so never copy its positions into `x` / `y`.
 - When you build a flow from the docs, add the journey **and** the actions that connect its steps.
   Lint reports `journey-gap` (a step nothing navigates from), `broken-link` and `self-link`.
 

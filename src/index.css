@@ -3182,3 +3182,79 @@ body.is-dragging-node * {
   font-size: 13px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
+/* Flow view: lanes run under the screens (passing behind inline states); stubs and dots stay on top. */
+.flows-layer.is-under {
+  z-index: -1;
+}
+/* Flow view colours: readable on the light and the dark canvas. */
+[data-theme='light'] {
+  --flow-line: #2f6feb;
+  --flow-chip-bg: #fff;
+}
+[data-theme='dark'] {
+  --flow-line: #7aa7ff;
+  --flow-chip-bg: #22262e;
+}
+/* Lanes keep a readable width when zoomed out over a big flow. */
+.flows-layer.is-under .flow-line,
+.flows-layer.is-flow .flow-line {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 2px;
+  transition: opacity 0.15s, stroke-width 0.15s;
+}
+.flows-layer.is-under .flow-link .flow-line,
+.flows-layer.is-under .flow-selected .flow-line,
+.flows-layer.is-flow .flow-link .flow-line,
+.flows-layer.is-flow .flow-selected .flow-line {
+  stroke: var(--flow-line);
+}
+.flows-layer.is-flow .flow-link circle,
+.flows-layer.is-flow .flow-selected circle,
+.flow-head.flow-link,
+.flow-head.flow-selected {
+  fill: var(--flow-line);
+}
+.flows-layer.is-under .flow-journey .flow-line {
+  stroke-width: 3px;
+}
+.flows-layer.is-under .flow.is-followable:hover .flow-line {
+  stroke-width: 4px;
+}
+/* Hover or select a screen: its own arrows stand out, the rest fade back. */
+.flows-layer.has-focus .flow:not(.is-related) {
+  opacity: 0.12;
+}
+.flows-layer.has-focus .flow.is-related .flow-line {
+  stroke-width: 3px;
+}
+/* Back links: a chip at the button instead of a long loop back across the flow. */
+.flow-chip {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.flow-chip rect {
+  fill: var(--flow-chip-bg);
+  stroke: var(--flow-line);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.flow-chip text {
+  fill: var(--flow-line);
+  font: 600 12px system-ui, sans-serif;
+}
+.flow-chip.flow-journey rect {
+  stroke: #7c3aed;
+}
+.flow-chip.flow-journey text {
+  fill: #a78bfa;
+}
+.flow-chip:hover rect {
+  stroke-width: 2.5px;
+}
+.flow-chip.flow-gap rect {
+  stroke: #f59e0b;
+  stroke-dasharray: 4 3;
+}
+.flow-chip.flow-gap text {
+  fill: #d97706;
+}

@@ -26,6 +26,7 @@ import {
 } from '../scene/types'
 import { computeSections } from '../scene/sections'
 import { arrangeByJourney } from '../scene/journey-layout'
+import { flowLayout } from '../scene/flow-layout'
 import { ROW_Y_TOLERANCE, SCREEN_GAP, reflowForExtents, type ScreenExtent } from '../scene/layout'
 import { TEXT_PROP } from '../scene/tree/edit'
 import { useTreeEditing } from './useTreeEditing'
@@ -739,25 +740,58 @@ export function Canvas({
     const inView = allPages ? scene.screens : screensOnActivePage(scene)
     return arrangeByJourney(inView, scene.journeys ?? [], { extentOf, allScreens: scene.screens, pages: scene.pages })
   }, [byJourney, allPages, scene, extentOf])
+  // Flow view (arrows on): screens laid out as a wireflow so the arrows run in tidy lanes.
+  // Display-only: turning arrows off puts every screen back where it was saved.
+  const flow = useMemo(() => {
+    if (!showFlows || byJourney) return null
+    const inView = allPages ? scene.screens : screensOnActivePage(scene)
+    return flowLayout(inView, { extentOf, journeys: scene.journeys ?? [], pages: scene.pages })
+  }, [showFlows, byJourney, allPages, scene, extentOf])
   const screenName = (id: string) => scene.screens.find((s) => s.id === id)?.name ?? id
 
   // Memoized so frames keep their identity across pans and zooms (MobileScreen is memoized).
   const sections = useMemo(
-    () => (allPages && !arranged ? computeSections(laidOut, { extentOf, flat: allFlat }) : []),
-    [allPages, arranged, laidOut, extentOf, allFlat],
+    () => (allPages && !arranged && !flow ? computeSections(laidOut, { extentOf, flat: allFlat }) : []),
+    [allPages, arranged, flow, laidOut, extentOf, allFlat],
   )
   const visible: MobileScreenData[] = useMemo(
     () =>
-      arranged
+      arranged || flow
         ? scene.screens.flatMap((s) => {
-            const at = arranged.positions.get(s.id)
+            const at = (arranged ?? flow)!.positions.get(s.id)
             return at ? [{ ...s, ...at }] : []
           })
         : allPages
         ? sections.flatMap((sec) => sec.screens.map((s) => ({ ...s, y: s.y + sec.dy })))
         : screensOnActivePage(laidOut),
-    [arranged, allPages, sections, laidOut, scene.screens],
+    [arranged, flow, allPages, sections, laidOut, scene.screens],
   )
+
+  // Turning the flow view on or off moves every screen: keep the selected screen (or the one
+  // nearest the middle of the view) where it was on screen, so you don't lose your place.
+  const flowOn = !!flow
+  const lastVisible = useRef(visible)
+  const lastFlowOn = useRef(flowOn)
+  useLayoutEffect(() => {
+    const before = lastVisible.current
+    lastVisible.current = visible
+    if (lastFlowOn.current === flowOn) return
+    lastFlowOn.current = flowOn
+    const viewport = viewportRef.current
+    if (!viewport || !before.length) return
+    const p = panRef.current
+    const k = scaleRef.current
+    const cx = (viewport.clientWidth / 2 - p.x) / k
+    const cy = (viewport.clientHeight / 2 - p.y) / k
+    const dist = (s: MobileScreenData) => Math.hypot(s.x + s.width / 2 - cx, s.y + Math.min(s.height, 400) / 2 - cy)
+    const anchorScreen =
+      before.find((s) => s.id === selectionRef.current?.screenId) ??
+      before.reduce((a, b) => (dist(b) < dist(a) ? b : a))
+    const now = visible.find((s) => s.id === anchorScreen.id)
+    if (!now) return
+    stopViewAnimation()
+    setPan({ x: p.x - (now.x - anchorScreen.x) * k, y: p.y - (now.y - anchorScreen.y) * k })
+  }, [visible, flowOn, stopViewAnimation])
 
   // Stable props for every frame, so panning and zooming don't re-render them.
   const getScene = useCallback(() => sceneRef.current, [])
@@ -935,7 +969,7 @@ export function Canvas({
             ))}
           </section>
         ))}
-        {allPages && !allFlat && !arranged &&
+        {allPages && !allFlat && !arranged && !flow &&
           sections.map((sec) => (
             <section
               key={sec.page.id}
@@ -989,7 +1023,9 @@ export function Canvas({
             mutate={mutate}
             onScreenInserted={onFrameInserted}
             fullLength={fullLength}
-            showStates={showStates}
+            // Flow view: states fold into their chips, so columns stay narrow and no arrow runs
+            // behind a row of state frames (a screen's own "side by side" chip still opens them).
+            showStates={showStates && !flow}
             onExtent={onExtent}
             feedbackPreview={pinToReveal?.comment.target.screenId === screen.id ? pinToReveal : undefined}
             renderFeedback={renderFeedback}
@@ -1003,6 +1039,7 @@ export function Canvas({
           showAll={showFlows}
           journey={journey}
           scale={scale}
+          flow={flow}
           onFollow={followJourneyArrow}
         />
       </div>

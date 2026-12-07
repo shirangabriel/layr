@@ -726,7 +726,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
               <button
                 type="button"
                 className={`chrome-btn ${showFlows ? 'is-on' : ''}`}
-                title={`${showFlows ? 'Hide' : 'Show'} all flow arrows (⇧F)`}
+                title={showFlows ? 'Hide the arrows and put screens back where they were (⇧F)' : 'Flow view: lay screens out left to right with every arrow (⇧F). On screen only.'}
                 aria-label="Flow arrows"
                 aria-pressed={showFlows}
                 onClick={() => setShowFlows((f) => !f)}
