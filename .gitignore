@@ -16,6 +16,12 @@ dist-ssr
 .layr/state/
 .layr/runtime.json
 
+# Layr data of the example apps (created when you run Layr there)
+examples/*/.layr/
+
+# Local Claude Code settings and agent worktrees
+.claude/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
