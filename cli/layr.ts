@@ -39,7 +39,8 @@ Typical flow:
 
 Commands:
   layr init [--agent <${AGENTS.join('|')}|all>[,...]] [--force] [--no-start] [start flags]
-  layr start [--port <n>] [--host <host>] [--workspace <path>] [--no-open]
+  layr start [--port <n>] [--host <host>] [--lan] [--workspace <path>] [--no-open]
+                        --lan: also listen on the local network, to preview screens on a phone
   layr import figma <export.json | url> [--into active] [--name <project name>]
   layr mcp
   layr help
@@ -118,7 +119,8 @@ async function startCanvas(argv: string[]) {
   const workspace = resolveWorkspaceRoot(parseFlag(argv, '--workspace'))
   const paths = workspacePaths(workspace)
   const preferredPort = Number(parseFlag(argv, '--port') || 5173)
-  const host = parseFlag(argv, '--host') || '127.0.0.1'
+  // --lan: reachable from a phone on the same Wi-Fi (other devices need the preview token).
+  const host = parseFlag(argv, '--host') || (hasFlag(argv, '--lan') ? '0.0.0.0' : '127.0.0.1')
   const openBrowser = !hasFlag(argv, '--no-open')
 
   process.env.LAYR_WORKSPACE = workspace
@@ -160,6 +162,11 @@ async function startCanvas(argv: string[]) {
   console.info(`  Canvas   ${localUrl}`)
   console.info(`  Runtime  ${paths.runtimePath}`)
   console.info(`  MCP      from this project:  layr mcp`)
+  console.info(
+    host === '127.0.0.1' || host === 'localhost'
+      ? `  Device   layr start --lan to preview on a phone`
+      : `  Device   Preview on device (canvas toolbar) shows a QR code`,
+  )
   console.info('')
 
   const shutdown = async () => {

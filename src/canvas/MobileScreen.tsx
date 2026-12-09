@@ -293,14 +293,19 @@ export const MobileScreen = memo(function MobileScreen({
     onScreenInserted?.(result.screenId)
   }
 
-  const barsTop = showStatusBar ? STATUS_BAR_HEIGHT : 0
+  // Edge to edge: the tree starts at the top and the status bar draws over it.
+  const overlay = showStatusBar && hasTree ? screen.statusBarOverlay ?? null : null
+  const barsTop = showStatusBar && !overlay ? STATUS_BAR_HEIGHT : 0
   const barsBottom = showHomeIndicator ? HOME_INDICATOR_HEIGHT : 0
+  const statusBarLight = overlay ? overlay === 'light' : statusLight
   // The home-indicator pill sits on an open sheet's surface, so it takes that surface's contrast.
   const indicatorLight = (nodes: NodeMap | undefined) => {
     const sheet = fidelity === 'wireframe' ? undefined : openSheetSurface(screen.root, nodes, activePlatform, orientation, pack.tokens)
     return sheet ? isDarkHex(sheet) : statusLight
   }
-  const treeInsets = useMemo(() => ({ top: barsTop, bottom: barsBottom }), [barsTop, barsBottom])
+  // Sheets and dialogs stay clear of the bars even when the content runs under the status bar.
+  const modalTop = showStatusBar ? STATUS_BAR_HEIGHT : 0
+  const treeInsets = useMemo(() => ({ top: modalTop, bottom: barsBottom }), [modalTop, barsBottom])
   const screenId = screen.id
   const onSelectNode = useCallback((nodeId: string) => onSelectElement(screenId, nodeId), [onSelectElement, screenId])
   const onNodeContextMenu = useCallback(
@@ -487,7 +492,7 @@ export const MobileScreen = memo(function MobileScreen({
 
       <div ref={bodyCallbackRef} className="mobile-screen-body" {...feedbackAttributes(shownState, fullLength && hasTree)}>
         {showStatusBar && (
-          <DeviceStatusBar platform={statusPlatform} light={statusLight} />
+          <DeviceStatusBar platform={statusPlatform} light={statusBarLight} />
         )}
         {isEmpty && (
           <div className="mobile-screen-empty-hint" aria-hidden>
@@ -561,7 +566,7 @@ export const MobileScreen = memo(function MobileScreen({
                   background: screen.background ?? pack.tokens.color.surface,
                 }}
               >
-                {showStatusBar && <DeviceStatusBar platform={statusPlatform} light={statusLight} />}
+                {showStatusBar && <DeviceStatusBar platform={statusPlatform} light={statusBarLight} />}
                 {treeContent(inlineNodes?.get(name) ?? {}, false)}
                 {showHomeIndicator && <DeviceHomeIndicator platform={statusPlatform} light={indicatorLight(inlineNodes?.get(name))} />}
                 {renderFeedback?.(screen.id, name, feedbackLayout, fullLength)}

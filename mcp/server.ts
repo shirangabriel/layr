@@ -508,6 +508,25 @@ function createServer(): McpServer {
   )
 
   server.registerTool(
+    'layr_preview_link',
+    {
+      description:
+        'Link to preview a screen on a real phone: full screen at the phone\'s size, live as the design changes, tap actions navigate, rotating shows landscape. Give the user the URL (or tell them to use the canvas\'s Device button for a QR code). Needs `layr start --lan` and a phone on the same Wi-Fi; `lan: false` means it was started without it.',
+      inputSchema: {
+        screenId: z.string().optional().describe('Screen to open first (default: the first journey step, else the first screen on the active page)'),
+      },
+    },
+    async ({ screenId }) => {
+      try {
+        const q = screenId ? `?screenId=${encodeURIComponent(screenId)}` : ''
+        return textResult(await layrFetch(config, `/api/v1/preview/link${q}`))
+      } catch (err) {
+        return textResult({ error: err instanceof Error ? err.message : String(err) }, true)
+      }
+    },
+  )
+
+  server.registerTool(
     'layr_export_review',
     {
       description:
