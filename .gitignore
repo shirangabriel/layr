@@ -19,8 +19,9 @@ dist-ssr
 # Layr data of the example apps (created when you run Layr there)
 examples/*/.layr/
 
-# Local Claude Code settings and agent worktrees
-.claude/
+# Local Claude Code settings and agent worktrees (shared .claude/ files stay tracked)
+.claude/settings.local.json
+.claude/worktrees/
 
 # Editor directories and files
 .vscode/*
