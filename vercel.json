@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/s/:id/:version/:file", "destination": "/api/view?id=:id&version=:version&file=:file" },
+    { "source": "/s/:id", "destination": "/api/view?id=:id" }
+  ]
+}

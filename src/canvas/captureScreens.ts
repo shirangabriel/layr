@@ -1,4 +1,4 @@
-import { toCanvas } from 'html-to-image'
+import { getFontEmbedCSS, toCanvas } from 'html-to-image'
 import type { Scene } from '../scene/types'
 import type { FeedbackShape } from '../agent-protocol/types'
 
@@ -104,7 +104,7 @@ export async function captureScreens(
 }
 
 /** PNG of screen elements side by side (in order), without editor chrome. */
-export async function captureElements(els: HTMLElement[], scale: number): Promise<Blob> {
+export async function captureElements(els: HTMLElement[], scale: number, fontEmbedCSS?: string): Promise<Blob> {
   await document.fonts.ready
 
   const shots: HTMLCanvasElement[] = []
@@ -120,6 +120,8 @@ export async function captureElements(els: HTMLElement[], scale: number): Promis
         await toCanvas(el, {
           pixelRatio: scale,
           filter: keep,
+          // Embedding the web fonts is most of a capture's time: a batch reads them once.
+          ...(fontEmbedCSS !== undefined ? { fontEmbedCSS } : {}),
           // A broken image (e.g. a missing asset) shouldn't fail the whole render; lint reports it.
           imagePlaceholder: BROKEN_IMAGE,
           // Canvas placement, selection outline and journey dimming aren't part of the screen. Static
@@ -189,6 +191,8 @@ export async function answerReview(
   const url = `/api/v1/render/${encodeURIComponent(req.requestId)}`
   try {
     const screens = []
+    await document.fonts.ready
+    const fontEmbedCSS = els.length > 1 ? await getFontEmbedCSS(els[0]!.el.parentElement?.parentElement ?? document.body) : undefined
     for (const { el, screenId } of els) {
       const box = el.getBoundingClientRect()
       const hotspots = [...el.querySelectorAll<HTMLElement>('[data-nav], [data-back]')]
@@ -210,7 +214,7 @@ export async function answerReview(
           return { ...h, y: top, h: bottom - top }
         })
         .filter((h) => h.w > 0 && h.h > 0)
-      const png = await blobToDataUrl(await captureElements([el], req.scale))
+      const png = await blobToDataUrl(await captureElements([el], req.scale, fontEmbedCSS))
       const screen = scene.screens.find((s) => s.id === screenId)
       screens.push({ id: screenId, name: screen?.name ?? screenId, width: Math.round(box.width), height: Math.round(box.height), png, hotspots })
     }

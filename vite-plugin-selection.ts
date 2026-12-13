@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { Connect, Plugin, ViteDevServer } from 'vite'
 import { createAgentProtocolApi } from './src/agent-protocol/mount.js'
 import { handleRenderRoute } from './src/agent-protocol/render.js'
+import { handleShareRoute } from './src/agent-protocol/share.js'
 import {
   enqueueCommand,
   readSelection,
@@ -563,6 +564,22 @@ export function selectionSyncPlugin(): Plugin {
           handleRenderRoute(req, res, pathOnly, query, readScene, () => mutationContextForActive().platforms, () => {
             const { activeId } = readActive()
             return (activeId && readProjectMeta(ws, activeId)?.name) || 'Layr'
+          })
+        )
+          return
+        if (
+          handleShareRoute(req, res, pathOnly, {
+            stateDir: ws.stateDir,
+            activeProject: () => {
+              const { activeId } = readActive()
+              const meta = activeId ? readProjectMeta(ws, activeId) : null
+              return activeId ? { id: activeId, name: meta?.name || activeId, dir: projectDir(ws, activeId) } : null
+            },
+            selfUrl: () => {
+              const a = server.httpServer?.address()
+              const port = a && typeof a === 'object' ? a.port : server.config.server.port
+              return `http://127.0.0.1:${port}`
+            },
           })
         )
           return

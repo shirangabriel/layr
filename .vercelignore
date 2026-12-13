@@ -1,0 +1,5 @@
+.layr
+examples/*/.layr
+.claude
+.env*
+figma-plugin

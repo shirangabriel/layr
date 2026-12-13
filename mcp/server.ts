@@ -527,6 +527,34 @@ function createServer(): McpServer {
   )
 
   server.registerTool(
+    'layr_share',
+    {
+      description:
+        'Share the active project by link, like Figma\'s "Copy link": publishes its screens (the review export: every screen as an image, tap actions as hotspots) to the Layr share service and returns a unique URL anyone with the link can open. Sharing again updates the same link, with the scope it had unless journeyId/pageId is given. action "status" reads the link and whether it has unpublished changes (changed); it reads the current link, "stop" takes it down. Needs the canvas open in a browser and sharing set up (`layr share setup`). Ask the user before sharing: it publishes their designs to a URL.',
+      inputSchema: {
+        action: z.enum(['publish', 'status', 'stop']).optional().describe('Default: publish'),
+        journeyId: z.string().optional().describe('Share one journey only'),
+        pageId: z.string().optional().describe('Default: the active page'),
+        fullLength: z.boolean().optional().describe('Screens at full content height (default true)'),
+      },
+    },
+    async ({ action, journeyId, pageId, fullLength }) => {
+      try {
+        if (action === 'status') return textResult(await layrFetch(config, '/api/v1/share'))
+        if (action === 'stop') return textResult(await layrFetch(config, '/api/v1/share', { method: 'DELETE' }))
+        return textResult(
+          await layrFetch(config, '/api/v1/share', {
+            method: 'POST',
+            body: JSON.stringify({ journeyId, pageId, fullLength }),
+          }),
+        )
+      } catch (err) {
+        return textResult({ error: err instanceof Error ? err.message : String(err) }, true)
+      }
+    },
+  )
+
+  server.registerTool(
     'layr_export_review',
     {
       description:
