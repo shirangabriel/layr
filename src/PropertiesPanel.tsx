@@ -15,6 +15,10 @@ import type { SceneMutation } from './scene/mutations'
 import { resolveNode } from './scene/tree/ops'
 import { PROPS, SPACE, STYLE_RADII, TONES, type OverrideKey, type PropType, type TreeNode } from './scene/tree/types'
 import { COLOR_KEYS } from './design-system/custom-tokens'
+import { motionPlatformForDevice } from './motion/platform'
+import { screenModal } from './motion/scene'
+import { defaultTransition } from './motion/transitions'
+import { TRANSITION_NOTES, TRANSITIONS, type MotionPlatform, type TransitionIntent } from './motion/types'
 import type { MobileScreen, Scene } from './scene/types'
 
 type Mutate = (m: SceneMutation | SceneMutation[]) => Promise<Scene>
@@ -205,7 +209,11 @@ export function PropertiesPanel({
               value={node.action?.type === 'navigate' ? `nav:${node.action.to}` : node.action?.type === 'back' ? 'back' : ''}
               onChange={(e) => {
                 const v = e.target.value
-                update({ action: v === '' ? null : v === 'back' ? { type: 'back' } : { type: 'navigate', to: v.slice(4) } })
+                const transition = node.action?.type === 'navigate' ? node.action.transition : undefined
+                update({
+                  action:
+                    v === '' ? null : v === 'back' ? { type: 'back' } : { type: 'navigate', to: v.slice(4), ...(transition ? { transition } : {}) },
+                })
               }}
             >
               <option value="">— nothing</option>
@@ -240,6 +248,14 @@ export function PropertiesPanel({
             <span className="props-reset-spacer" />
           )}
         </div>
+        {node.action?.type === 'navigate' && (
+          <TransitionRow
+            action={node.action}
+            platform={motionPlatformForDevice(screen.deviceId)}
+            target={scene.screens.find((x) => x.id === (node.action as { to: string }).to)}
+            onChange={(action) => update({ action })}
+          />
+        )}
       </section>
       {node.component === 'Instance' && (
         <section>
@@ -438,5 +454,42 @@ function TextInput({
         }
       }}
     />
+  )
+}
+
+/** How a navigate plays: its intent, or the default for the target and the screen's platform. */
+function TransitionRow({
+  action,
+  platform,
+  target,
+  onChange,
+}: {
+  action: { type: 'navigate'; to: string; transition?: TransitionIntent }
+  platform: MotionPlatform
+  target: MobileScreen | undefined
+  onChange: (action: { type: 'navigate'; to: string; transition?: TransitionIntent }) => void
+}) {
+  return (
+    <div className="props-row">
+      <label title="How it plays; each platform plays its native version (device preview, share Play)">transition</label>
+      <div className="props-field">
+        <select
+          value={action.transition ?? ''}
+          title={action.transition ? TRANSITION_NOTES[action.transition] : undefined}
+          onChange={(e) => {
+            const t = e.target.value as TransitionIntent | ''
+            onChange({ type: 'navigate', to: action.to, ...(t ? { transition: t } : {}) })
+          }}
+        >
+          <option value="">default ({defaultTransition(platform, screenModal(target))})</option>
+          {TRANSITIONS.map((t) => (
+            <option key={t} value={t} title={TRANSITION_NOTES[t]}>
+              {t}
+            </option>
+          ))}
+        </select>
+      </div>
+      <span className="props-reset-spacer" />
+    </div>
   )
 }

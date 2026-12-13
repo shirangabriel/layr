@@ -1,4 +1,5 @@
 /** Pure operations on a screen's layout tree (scene v2 nodes). */
+import { TRANSITIONS } from '../../motion/types.ts'
 import type { TargetPlatform } from '../../projects/types.ts'
 import {
   CONTAINERS,
@@ -32,7 +33,7 @@ export function validateTree(screenId: string, root: string, nodes: NodeMap): vo
     if (node.id !== id) fail(`${screenId}: node key ${id} ≠ node.id ${node.id}`)
     if (!isComponent(node.component)) fail(`${screenId}: unknown component "${String(node.component)}" on ${id}`)
     if (node.action !== undefined && !isNodeAction(node.action)) {
-      fail(`${screenId}: ${id}.action must be { "type": "navigate", "to": "<screenId>" } or { "type": "back" }`)
+      fail(`${screenId}: ${id}.action must be { "type": "navigate", "to": "<screenId>", "transition"?: ${TRANSITIONS.map((t) => `"${t}"`).join(' | ')} } or { "type": "back" }`)
     }
     if (node.children?.length && !CONTAINERS.has(node.component)) {
       fail(`${screenId}: ${node.component} can't have children (${id})`)

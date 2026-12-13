@@ -33,6 +33,8 @@ import { createPreviewGuard, handlePreviewLink, loadPreviewToken } from './src/a
 import { iosBarStyleFor } from './src/preview/status-bar.js'
 import { DEVICE_PRESETS, targetPlatformOf } from './src/scene/devices.js'
 import { ICON_NAMES } from './src/icons/glyphs.js'
+import { MOTION_PLATFORMS, TRANSITIONS, TRANSITION_NOTES } from './src/motion/types.js'
+import { MOTION_TOKENS } from './src/motion/tokens.js'
 import { LINT_RULES } from './src/scene/tree/lint.js'
 import { LAYOUT_GRIDS } from './src/scene/grid.js'
 import { FIDELITIES } from './src/projects/types.js'
@@ -210,8 +212,16 @@ function buildCatalog(scene?: Scene, assets: { name: string; ref: string; type: 
     },
     overrideKeys: ['mobile', 'web', 'desktop', 'mobile:portrait', 'mobile:landscape'],
     action: {
-      shape: '{ "type": "navigate", "to": "<screenId>" } | { "type": "back" }',
-      notes: 'Any node may carry `action` (set with updateNode, remove with action: null). It is the same on every layout. Navigate links draw as arrows on the canvas.',
+      shape: '{ "type": "navigate", "to": "<screenId>", "transition"?: TransitionIntent } | { "type": "back" }',
+      notes: 'Any node may carry `action` (set with updateNode, remove with action: null). It is the same on every layout. Navigate links draw as arrows on the canvas. `transition` is the intent; each platform plays its native version in the device preview and share links (Play). Leave it unset for the default: the target\'s open BottomSheet / Dialog opens as a sheet / dialog, otherwise phones push and the web crossfades. A back reverses however its screen arrived.',
+    },
+    transitions: TRANSITIONS.map((name) => ({ name, notes: TRANSITION_NOTES[name] })),
+    motion: {
+      notes: 'Motion follows the operating system, not the design system: a screen on an iPhone device moves like iOS, on an Android device like Material, web and desktop like the web. The device preview uses the phone it runs on; the share page lets the viewer switch. Reduced Motion turns every transition into a short crossfade.',
+      platforms: MOTION_PLATFORMS,
+      tokens: Object.fromEntries(
+        MOTION_PLATFORMS.map((p) => [p, Object.fromEntries(Object.entries(MOTION_TOKENS[p]).map(([use, spec]) => [use, spec.native]))]),
+      ),
     },
     journeys: {
       shape: '{ id, name, description?, steps: screenId[] }',

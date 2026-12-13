@@ -1,5 +1,8 @@
 import { getFontEmbedCSS, toCanvas } from 'html-to-image'
-import type { Scene } from '../scene/types'
+import { motionPlatformForDevice } from '../motion/platform'
+import { screenModal } from '../motion/scene'
+import { screenShowsStatusBar } from '../scene/orientation-layout'
+import { STATUS_BAR_HEIGHT, type Scene } from '../scene/types'
 import type { FeedbackShape } from '../agent-protocol/types'
 
 const GAP = 48
@@ -205,6 +208,7 @@ export async function answerReview(
             w: Math.round(r.width),
             h: Math.round(r.height),
             ...(n.dataset.nav ? { to: n.dataset.nav } : { back: true }),
+            ...(n.dataset.transition ? { transition: n.dataset.transition } : {}),
           }
         })
         // Clip to the frame: content below the fold isn't in the image.
@@ -216,7 +220,20 @@ export async function answerReview(
         .filter((h) => h.w > 0 && h.h > 0)
       const png = await blobToDataUrl(await captureElements([el], req.scale, fontEmbedCSS))
       const screen = scene.screens.find((s) => s.id === screenId)
-      screens.push({ id: screenId, name: screen?.name ?? screenId, width: Math.round(box.width), height: Math.round(box.height), png, hotspots })
+      screens.push({
+        id: screenId,
+        name: screen?.name ?? screenId,
+        width: Math.round(box.width),
+        height: Math.round(box.height),
+        png,
+        hotspots,
+        // For the share page's Play mode: which motion it plays, the visible frame, the status bar
+        // (an iOS card starts below it), and whether it opens a sheet or dialog.
+        motion: motionPlatformForDevice(screen?.deviceId),
+        viewHeight: screen ? Math.min(Math.round(box.height), screen.height) : Math.round(box.height),
+        statusBar: screen && screenShowsStatusBar(screen) && !screen.statusBarOverlay ? STATUS_BAR_HEIGHT : 0,
+        ...(screenModal(screen) ? { modal: screenModal(screen)! } : {}),
+      })
     }
     await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ screens }) })
   } catch (err) {

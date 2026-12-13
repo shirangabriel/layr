@@ -169,7 +169,11 @@ active page; the device must belong to the active platform. Neighbouring screens
 { "op": "reorderJourneys", "journeyIds": ["sign-in", "first-run", "log-a-habit"] }
 ```
 
-`action` is `{ type: "navigate", to }` or `{ type: "back" }` and is the same on every layout. Journeys
+`action` is `{ type: "navigate", to, transition? }` or `{ type: "back" }` and is the same on every layout.
+`transition` is the intent (`push`, `modal`, `sheet`, `dialog`, `fade`, `none`; catalog `transitions`);
+the device preview and share links play each platform's native version, chosen by the screen's device
+(`motion` in the catalog lists each platform's tokens). Unset, a target with an open BottomSheet / Dialog
+opens as a sheet / dialog and otherwise phones push and the web crossfades. Journeys
 live in `scene.journeys` (`{ id, name, description?, steps }`); ids are slugged from the name.
 Removing a screen removes it from journeys. Lint: `broken-link`, `self-link`, `journey-gap`.
 `reorderJourneys` takes every journey id exactly once, like `reorderPages`. The order is the order of

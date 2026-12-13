@@ -207,6 +207,15 @@ Connect screens the way a user moves through them:
 - **Tap actions:** any node can carry `action`: `{ "type": "navigate", "to": "<screenId>" }` or
   `{ "type": "back" }`. Set it with `updateNode` (remove with `"action": null`). It's the same on
   every layout. Navigate actions draw as arrows on the canvas.
+- **Transitions (native motion):** a navigate may name how it plays with `transition`: `push`
+  (forward in a hierarchy), `modal` (a task that interrupts), `sheet` / `dialog` (the target's open
+  BottomSheet / Dialog animates in over the same screen), `fade` (peer change) or `none`. Write the
+  intent only; each platform plays its native version in the device preview and on share links (Play):
+  iOS push with edge-swipe back and cards you drag down, Material shared axis with predictive back,
+  web crossfades. Motion follows the screen's device (iPhone → iOS, Android → Material), not the
+  design system. Leave `transition` unset unless the default is wrong: a target with an open sheet
+  or dialog opens as one, otherwise phones push and the web crossfades. A back reverses however its
+  screen arrived. Intents are in the catalog (`transitions`); see [docs/native-motion.md](docs/native-motion.md).
 - **Journeys:** named, ordered paths through screens, which may cross pages, e.g.
   `{ "op": "addJourney", "journey": { "name": "First run", "steps": ["welcome", "pick-habits", "reminder"] } }`.
   Edit with `updateJourney { journeyId, props: { name?, steps?, description? } }`, delete with `removeJourney`.
@@ -221,6 +230,7 @@ Connect screens the way a user moves through them:
 ```json
 [
   { "op": "updateNode", "screenId": "welcome", "nodeId": "welcome/cta", "props": { "action": { "type": "navigate", "to": "pick-habits" } } },
+  { "op": "updateNode", "screenId": "pick-habits", "nodeId": "pick-habits/add", "props": { "action": { "type": "navigate", "to": "new-habit", "transition": "modal" } } },
   { "op": "addJourney", "journey": { "name": "First run", "steps": ["welcome", "pick-habits", "reminder"] } }
 ]
 ```

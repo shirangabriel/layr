@@ -7,6 +7,7 @@
  * except px sizes on Image / Overlay placement / maxWidth.
  */
 import type { TargetPlatform } from '../../projects/types.ts'
+import { isTransitionIntent, type TransitionIntent } from '../../motion/types.ts'
 
 /** Spacing scale (8pt rhythm). */
 export const SPACE = {
@@ -125,13 +126,19 @@ export type Surface = 'default' | 'muted' | 'primary'
  * What happens when the user taps a node (prototype flows). `navigate` opens
  * another screen (drawn as an arrow on the canvas); `back` returns to the
  * previous one. Not per-layout: an action is the same on every platform.
+ *
+ * `transition` is the intent of a navigate (`push`, `modal`, `sheet`, …); each platform plays
+ * its native version (src/motion). Unset: a sheet or dialog on the target opens as such, phones
+ * push, the web crossfades. A back reverses however its screen arrived.
  */
-export type NodeAction = { type: 'navigate'; to: string } | { type: 'back' }
+export type NodeAction = { type: 'navigate'; to: string; transition?: TransitionIntent } | { type: 'back' }
 
 export function isNodeAction(v: unknown): v is NodeAction {
   if (!v || typeof v !== 'object') return false
   const a = v as Record<string, unknown>
-  return (a.type === 'navigate' && typeof a.to === 'string' && a.to !== '') || a.type === 'back'
+  if (a.type === 'back') return true
+  if (a.type !== 'navigate' || typeof a.to !== 'string' || a.to === '') return false
+  return a.transition === undefined || isTransitionIntent(a.transition)
 }
 
 /**

@@ -38,6 +38,28 @@ html.is-device-preview #root {
   border-radius: 0;
 }
 
+/* Each screen of the navigation stack is a layer; transitions move layers (src/motion). */
+.preview-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+/* An iOS card: below the status bar, over the shrunken screen behind it. */
+.preview-layer.is-card {
+  bottom: 0;
+  box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.04);
+}
+.preview-layer.is-card .tree-modal-layer {
+  border-radius: inherit;
+}
+/* Back gestures: the screen edge (swipe back), and the top of a card or sheet (drag down). */
+.preview-gesture-strip {
+  position: absolute;
+  z-index: 10;
+  touch-action: none;
+}
+
 .preview-message {
   position: absolute;
   inset: 0;

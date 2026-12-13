@@ -1,6 +1,6 @@
 # Native motion and interaction experiences
 
-Status: **proposal** · Not implemented · Builds on [architecture-v2.md](architecture-v2.md)
+Status: **step 1 implemented** (transition intents, native playback in the device preview and share links, back gestures) · steps 2–5 proposed · Builds on [architecture-v2.md](architecture-v2.md)
 
 ## Goal
 
@@ -189,8 +189,11 @@ override values in `tokens.json` under `motion.<platform>`.
 | `standard` | `.smooth` / `.snappy` per use | `MotionScheme.standard()` | Platform-typical durations, emphasized easing |
 | `expressive` | `.bouncy` | `MotionScheme.expressive()` | Longer durations, `linear()` spring with overshoot |
 
-Exact values are taken from each platform's own definitions at a pinned version (as design
-systems are today) and are listed in `src/motion/<platform>.ts`, not in this doc.
+The values in use are in `src/motion/tokens.ts`, one table per platform: iOS `.smooth` springs
+(SwiftUI's mapping: stiffness (2π / duration)², damping ratio 1 − bounce), Material 3 standard
+motion-scheme springs (default spatial stiffness 700, damping 0.9; effects 1600, 1.0), web
+durations with the emphasized curve. Springs play in the browser as a CSS `linear()` easing sampled
+from the real curve (`src/motion/spring.ts`). Characters and `tokens.json` overrides come in step 3.
 
 The schema extends `customTokens`:
 
@@ -288,9 +291,18 @@ Reads and renders:
 
 Each step ships on its own.
 
-1. **Motion platforms and native transitions.** Motion platform from the device, the canvas toggle,
-   per-platform motion tokens, `push` / `modal` / `sheet` / `dialog` / `back` played natively in the
-   device preview and share links (including edge swipe back and predictive back).
+1. **Motion platforms and native transitions.** ✅ Shipped: `action.transition` (`push`, `modal`,
+   `sheet`, `dialog`, `fade`, `none`) with per-platform defaults; motion platform from the device
+   (device preview: the phone's OS; switchable in its long-press menu); per-platform motion tokens;
+   native playback in the device preview (layers per screen, iOS card over the shrunken screen,
+   sheets and dialogs animating over their scrim) with back gestures (iOS edge swipe, dragging a card
+   or sheet down, Android predictive back from either edge); a **Play** mode on share links and the
+   review export with an iOS / Android / Web switch; the catalog's `transitions` and `motion`; a
+   transition picker in the properties panel. Reduced Motion turns everything into a short crossfade.
+   Not in this step: the canvas toolbar toggle (the canvas has nothing to play until canvas Play,
+   step 3); in Play mode sheets and dialogs fade (a screen image can't move its sheet apart from the
+   screen); in a Safari tab Safari's own edge swipe handles back (the preview's swipe works from the
+   Home Screen).
 2. **Experiences.** `setState`, `dismiss`, `toggle`, `outcomes`, `safety`; forcing outcomes in the
    preview; animated state changes; the UX lint rules.
 3. **Node motion and agents.** `enter` / `stagger` / `layout` / `sharedElement`, character, filmstrip

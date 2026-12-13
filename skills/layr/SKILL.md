@@ -33,7 +33,9 @@ come with the Layr MCP server's instructions. This skill tells you **how to run 
    then a full `replaceTree` with inline children. Prefix node ids with the screen id (`signin/email`).
 3. Repeated UI (cards, rows, chips) becomes a project component (`defineComponent`) and `Instance` nodes
    before the second copy, not after.
-4. Wire it: `action: { type: "navigate", to }` on the tapped nodes, and `addJourney` for the flow.
+4. Wire it: `action: { type: "navigate", to }` on the tapped nodes, and `addJourney` for the flow. Add
+   `transition` only when the default is wrong (`modal` for a task that interrupts, `fade` between peers);
+   each platform plays it natively in the device preview and share links.
 5. Data-driven screens get `loading`, `empty` and `error` states (`setScreenState`), never duplicate screens.
 6. Other platforms or landscape the project targets: node `overrides` (`web`, `mobile:landscape`),
    a real redesign, not a stretched column.

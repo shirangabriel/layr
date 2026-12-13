@@ -113,6 +113,7 @@ export const TreeView = memo(function TreeView({
         data-in-instance={owner[id]}
         data-nav={n.action?.type === 'navigate' ? n.action.to : undefined}
         data-back={n.action?.type === 'back' ? '' : undefined}
+        data-transition={n.action?.type === 'navigate' ? n.action.transition : undefined}
         data-component={n.component}
         className={`tn tn-${n.component} ${extraClass} ${selectedId === id ? 'tn-selected' : ''}`}
         style={{

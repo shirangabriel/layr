@@ -7,7 +7,14 @@
  *
  * Controls: drag or scroll to pan; pinch or ⌘/Ctrl + scroll to zoom at the pointer; + / − / 0 (100%)
  * / 1 (fit all) / 2 (fit the current screen), ← → for the previous / next screen.
+ *
+ * Play (P) opens the prototype on its own, one screen at a time at phone size, and tap actions
+ * play their native transitions (src/motion) for iOS, Android or the web: the viewer's phone, else
+ * the screen's device, switchable in the player.
  */
+import { CARD_GAP, planTransition, type TransitionPlan } from '../motion/transitions.js'
+import { STATUS_BAR_HEIGHT } from '../scene/types.js'
+import { MOTION_PLATFORMS, TRANSITIONS, type MotionPlatform } from '../motion/types.js'
 
 export interface ReviewHotspot {
   x: number
@@ -16,6 +23,8 @@ export interface ReviewHotspot {
   h: number
   to?: string
   back?: boolean
+  /** The navigate's transition intent, when the action names one. */
+  transition?: string
 }
 
 export interface ReviewScreen {
@@ -27,6 +36,25 @@ export interface ReviewScreen {
   /** `data:image/png;base64,…` */
   png: string
   hotspots: ReviewHotspot[]
+  /** Motion platform of the screen's device (Play mode). */
+  motion?: MotionPlatform
+  /** Height of the device frame (the image may be full length, taller). */
+  viewHeight?: number
+  /** Status bar height drawn at the top of the image (an iOS card starts below it). */
+  statusBar?: number
+  /** An open sheet or dialog: navigating here opens it (Play mode). */
+  modal?: 'sheet' | 'dialog'
+}
+
+/** Every platform's transitions, baked into the page for Play mode. */
+function bakedPlans(safeTop: number) {
+  const plans: Record<string, Record<string, TransitionPlan>> = {}
+  for (const p of MOTION_PLATFORMS) {
+    plans[p] = {}
+    for (const t of TRANSITIONS) plans[p]![t] = planTransition(p, t, { safeTop })
+    plans[p]!.reduced = planTransition(p, 'push', { reducedMotion: true })
+  }
+  return plans
 }
 
 const esc = (s: string) =>
@@ -95,12 +123,14 @@ export function buildReviewHtml(opts: {
           if (h.back) return `<a class="hot" style="${style}" href="#" data-back title="Back"></a>`
           if (h.to && ids.has(h.to)) {
             const target = opts.screens.find((x) => x.id === h.to)!
-            return `<a class="hot" style="${style}" href="#${anchor(h.to)}" data-to="${anchor(h.to)}" title="Go to ${esc(target.name)}"></a>`
+            const tr = h.transition && (TRANSITIONS as readonly string[]).includes(h.transition) ? ` data-transition="${h.transition}"` : ''
+            return `<a class="hot" style="${style}" href="#${anchor(h.to)}" data-to="${anchor(h.to)}"${tr} title="Go to ${esc(target.name)}"></a>`
           }
           return `<span class="hot is-missing" style="${style}" title="Goes to ${esc(h.to ?? '?')}, which isn't in this export"></span>`
         })
         .join('')
-      return `<section class="screen" id="${anchor(s.id)}" data-name="${esc(s.name)}" data-n="${i + 1}" data-x="${s.lx}" data-y="${s.ly}" data-w="${s.width}" data-h="${s.height}" style="left:${s.lx}px;top:${s.ly}px;width:${s.width}px;--sw:${s.width}">
+      const play = ` data-motion="${s.motion ?? 'web'}" data-vh="${s.viewHeight ?? s.height}" data-sb="${s.statusBar ?? 0}"${s.modal ? ` data-modal="${s.modal}"` : ''}`
+      return `<section class="screen" id="${anchor(s.id)}" data-name="${esc(s.name)}" data-n="${i + 1}" data-x="${s.lx}" data-y="${s.ly}" data-w="${s.width}" data-h="${s.height}"${play} style="left:${s.lx}px;top:${s.ly}px;width:${s.width}px;--sw:${s.width}">
   <header class="label"><span class="n">${i + 1}</span> ${esc(s.name)}</header>
   <div class="frame" style="width:${s.width}px;height:${s.height}px">
     <img src="${s.png}" width="${s.width}" height="${s.height}" alt="${esc(s.name)}" draggable="false">${spots}
@@ -167,7 +197,27 @@ export function buildReviewHtml(opts: {
     .help { max-width: calc(100% - 32px); }
   }
   @media (prefers-reduced-motion: reduce) { .frame, .hot, .help { transition: none; } }
+  /* Play: the prototype at phone size, with native transitions (src/motion). */
+  .player { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #141416; color: #fff; }
+  .player[hidden] { display: none; }
+  .pl-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; }
+  .pl-bar .group { background: rgba(255,255,255,.1); box-shadow: none; }
+  .pl-bar .group button { color: #fff; }
+  .pl-bar .group button:hover { background: rgba(255,255,255,.12); }
+  .pl-bar .group button.is-on { background: #fff; color: #141416; }
+  .pl-where { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pl-bar .spacer { flex: 1; }
+  .pl-wrap { position: relative; flex: 1; overflow: hidden; }
+  .pl-stage { position: absolute; left: 50%; top: 50%; overflow: hidden; border-radius: 28px; background: #000; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .pl-layer { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; background: #fff; backface-visibility: hidden; scrollbar-width: none; }
+  .pl-layer::-webkit-scrollbar { display: none; }
+  .pl-layer.is-card { border-radius: 10px 10px 0 0; }
+  .pl-inner { position: relative; }
+  .pl-inner img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+  .pl-inner .hot { --z: 1; }
+  .player.show-hot .hot { outline-color: rgba(47,111,237,.85); background: rgba(47,111,237,.12); }
   @media print {
+    .player { display: none !important; }
     @page { margin: 12mm; }
     html, body { height: auto; overflow: visible; display: block; background: #fff; }
     .top { position: static; background: none; border: none; }
@@ -193,6 +243,9 @@ export function buildReviewHtml(opts: {
       <button type="button" class="where" data-go="here" title="Zoom to this screen (2)"></button>
       <button type="button" data-go="next" title="Next screen (→)" aria-label="Next screen">›</button>
     </div>
+    <div class="group" role="group" aria-label="Play">
+      <button type="button" data-go="play" title="Play the prototype with native transitions (P)">▶ Play</button>
+    </div>
     <div class="group" role="group" aria-label="Zoom">
       <button type="button" data-zoom="out" title="Zoom out (−)" aria-label="Zoom out">−</button>
       <button type="button" class="pct" data-zoom="reset" title="Zoom to 100% (0)" aria-label="Zoom to 100%">100%</button>
@@ -206,7 +259,16 @@ export function buildReviewHtml(opts: {
 ${screens}
   </div>
   <div class="mini" id="mini" aria-hidden="true"><div class="mini-inner" id="mini-inner"></div></div>
-  <div class="help" id="help">Drag or scroll to move · pinch or ⌘ scroll to zoom · tap a button on a screen to follow the flow</div>
+  <div class="help" id="help">Drag or scroll to move · pinch or ⌘ scroll to zoom · tap a button on a screen to follow the flow · ▶ Play for the prototype</div>
+</div>
+<div class="player" id="player" hidden role="dialog" aria-label="Prototype">
+  <div class="pl-bar">
+    <div class="group"><button type="button" data-pl="close" title="Back to all screens (Esc)">✕</button><button type="button" data-pl="back" title="Back (←)">‹ Back</button></div>
+    <span class="pl-where" id="pl-where"></span>
+    <span class="spacer"></span>
+    <div class="group" role="group" aria-label="Motion" id="pl-motion"></div>
+  </div>
+  <div class="pl-wrap" id="pl-wrap"><div class="pl-stage" id="pl-stage"></div></div>
 </div>
 <script>
 {
@@ -430,6 +492,7 @@ ${screens}
   })
 
   addEventListener('keydown', (e) => {
+    if (!player.hidden) return playerKey(e)
     if (e.target.closest && e.target.closest('input, select, textarea')) return
     const mod = e.metaKey || e.ctrlKey
     const k = e.key, c = e.code
@@ -441,6 +504,7 @@ ${screens}
     else if (k === 'ArrowRight' && !mod && here) go(screens[here.n] || null)
     else if (k === 'ArrowLeft' && !mod && here) go(screens[here.n - 2] || null)
     else if (k === 'Backspace' && trail.length) back()
+    else if ((k === 'p' || k === 'P') && !mod) openPlayer(here || screens[0])
     else return
     e.preventDefault()
   })
@@ -457,6 +521,7 @@ ${screens}
     else if (g === 'prev' && here) go(screens[here.n - 2] || null)
     else if (g === 'next' && here) go(screens[here.n] || null)
     else if (g === 'here' && here) glide(camFor(here, false))
+    else if (g === 'play') openPlayer(here || screens[0])
   })
   document.getElementById('hot').addEventListener('change', (e) => vp.classList.toggle('show-hot', e.target.checked))
 
@@ -492,6 +557,158 @@ ${screens}
   mini.addEventListener('pointerdown', (e) => { miniDrag = true; mini.setPointerCapture(e.pointerId); miniTo(e, true) })
   mini.addEventListener('pointermove', (e) => { if (miniDrag && e.buttons) miniTo(e, false) })
   mini.addEventListener('pointerup', () => { miniDrag = false })
+
+
+  // ---- Play: one screen at a time at phone size, tap actions with native transitions -------
+  const PLANS = ${JSON.stringify(bakedPlans(STATUS_BAR_HEIGHT))}
+  const CARD_TOP = ${STATUS_BAR_HEIGHT + CARD_GAP}
+  const player = document.getElementById('player')
+  const stage = document.getElementById('pl-stage')
+  const wrap = document.getElementById('pl-wrap')
+  const ua = navigator.userAgent
+  const deviceOS = /android/i.test(ua) ? 'android' : /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1) ? 'ios' : null
+  const LABEL_OS = { ios: 'iOS', android: 'Android', web: 'Web' }
+  const linearOk = !!(window.CSS && CSS.supports && CSS.supports('transition-timing-function', 'linear(0, 1)'))
+  const easeOf = (t) => (t.easing.startsWith('linear(') && !linearOk ? 'cubic-bezier(0.25, 0.9, 0.3, 1)' : t.easing)
+  let motionChoice = 'auto', pstack = [], busy = false
+  const autoMotion = () => deviceOS || (pstack[0] ? pstack[0].s.el.dataset.motion : 'web') || 'web'
+  const motion = () => (motionChoice === 'auto' ? autoMotion() : motionChoice)
+  // An image can't move its sheet or dialog apart from the screen behind it, so those fade in.
+  const flat = (intent) => (intent === 'sheet' || intent === 'dialog' ? 'fade' : intent)
+  const planFor = (intent) => (reduced && intent !== 'none' ? PLANS[motion()].reduced : PLANS[motion()][intent] || PLANS[motion()].push)
+  const REST = ['transform', 'filter', 'borderRadius', 'opacity', 'boxShadow', 'transformOrigin']
+
+  function makeLayer(s, card) {
+    const d = document.createElement('div')
+    d.className = 'pl-layer' + (card ? ' is-card' : '')
+    const inner = document.createElement('div')
+    inner.className = 'pl-inner'
+    inner.style.width = s.w + 'px'
+    inner.style.height = s.h + 'px'
+    inner.appendChild(s.el.querySelector('.frame > img').cloneNode())
+    for (const a of s.el.querySelectorAll('.frame > .hot')) inner.appendChild(a.cloneNode())
+    // A card starts below the status bar, so its own status bar isn't drawn in it.
+    if (card) { d.style.top = CARD_TOP + 'px'; inner.style.marginTop = -(+s.el.dataset.sb || 0) + 'px' }
+    d.appendChild(inner)
+    return d
+  }
+  function rest(entry, behind) {
+    for (const k of REST) entry.el.style[k] = ''
+    if (behind) { Object.assign(entry.el.style, behind); entry.el.style.transformOrigin = 'center top' }
+  }
+  /** Lay out the layers a stack needs at rest: the top, and the screen behind it if it's a card. */
+  function settle() {
+    const top = pstack[pstack.length - 1]
+    const keep = new Set([top])
+    if (top.card && pstack.length > 1) keep.add(pstack[pstack.length - 2])
+    for (const e of pstack) if (!keep.has(e) && e.el.isConnected) e.el.remove()
+    if (top.card && pstack.length > 1) {
+      const below = pstack[pstack.length - 2]
+      if (!below.el.isConnected) stage.insertBefore(below.el, top.el)
+      rest(below, top.behind)
+    }
+    rest(top, null)
+    fit(top.s)
+    document.getElementById('pl-where').textContent = top.s.n + ' / ' + screens.length + ' · ' + top.s.name
+  }
+  function fit(s) {
+    const r = wrap.getBoundingClientRect()
+    const vh = +s.el.dataset.vh || s.h
+    const k = Math.min(1, (r.width - 32) / s.w, (r.height - 32) / vh)
+    stage.style.width = s.w + 'px'
+    stage.style.height = vh + 'px'
+    stage.style.transform = 'translate(-50%, -50%) scale(' + k + ')'
+  }
+  function animate(parts, timing, done) {
+    if (!timing.duration) { done(); return }
+    busy = true
+    const anims = parts.filter((p) => p.el && p.frames.length).map((p) => p.el.animate(p.frames, { duration: timing.duration, easing: easeOf(timing), fill: 'both' }))
+    Promise.all(anims.map((a) => a.finished.catch(() => {}))).then(() => {
+      done()
+      anims.forEach((a) => a.cancel())
+      busy = false
+    })
+  }
+  function playTo(s, intent) {
+    if (busy || !s) return
+    const top = pstack[pstack.length - 1]
+    const it = flat(intent || s.el.dataset.modal || (motion() === 'web' ? 'fade' : 'push'))
+    const plan = planFor(it)
+    const entry = { s, intent: it, card: !!plan.card, behind: plan.card ? plan.exit[plan.exit.length - 1] : null, el: makeLayer(s, !!plan.card) }
+    stage.appendChild(entry.el)
+    pstack.push(entry)
+    if (entry.card) top.el.style.transformOrigin = 'center top'
+    animate([{ el: entry.el, frames: plan.enter }, { el: top.el, frames: plan.exit }], plan.timing, settle)
+  }
+  function playBack() {
+    if (busy || pstack.length < 2) return
+    const top = pstack[pstack.length - 1]
+    const under = pstack[pstack.length - 2]
+    if (!under.el.isConnected) stage.insertBefore(under.el, top.el)
+    if (under.card && pstack.length > 2) {
+      const below = pstack[pstack.length - 3]
+      if (!below.el.isConnected) stage.insertBefore(below.el, under.el)
+      rest(below, under.behind)
+    }
+    const plan = planFor(top.intent)
+    animate([{ el: top.el, frames: plan.back.leave }, { el: under.el, frames: plan.back.reveal }], plan.back.timing, () => {
+      pstack.pop()
+      top.el.remove()
+      settle()
+    })
+  }
+  function drawMotion() {
+    const box = document.getElementById('pl-motion')
+    box.innerHTML = ''
+    for (const m of ['auto', 'ios', 'android', 'web']) {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.textContent = m === 'auto' ? 'Auto (' + LABEL_OS[autoMotion()] + ')' : LABEL_OS[m]
+      b.className = m === motionChoice ? 'is-on' : ''
+      b.title = 'Play transitions as ' + (m === 'auto' ? 'this device, else the screen’s device' : LABEL_OS[m]) + ' does'
+      b.onclick = () => { motionChoice = m; drawMotion() }
+      box.appendChild(b)
+    }
+  }
+  function openPlayer(s) {
+    if (!s) return
+    stage.innerHTML = ''
+    pstack = [{ s, intent: 'none', card: false, behind: null, el: makeLayer(s, false) }]
+    stage.appendChild(pstack[0].el)
+    player.hidden = false
+    player.classList.toggle('show-hot', document.getElementById('hot').checked)
+    hideHelp()
+    drawMotion()
+    settle()
+  }
+  function closePlayer() {
+    const top = pstack[pstack.length - 1]
+    player.hidden = true
+    stage.innerHTML = ''
+    vp.focus({ preventScroll: true })
+    if (top) { cam = camFor(top.s, false); render() }
+  }
+  function playerKey(e) {
+    if (e.key === 'Escape') closePlayer()
+    else if (e.key === 'ArrowLeft' || e.key === 'Backspace') playBack()
+    else return
+    e.preventDefault()
+  }
+  stage.addEventListener('click', (e) => {
+    const a = e.target.closest('a.hot')
+    if (!a) {
+      if (e.target.closest('.pl-inner')) { player.classList.add('show-hot'); setTimeout(() => player.classList.toggle('show-hot', document.getElementById('hot').checked), 700) }
+      return
+    }
+    e.preventDefault()
+    if (a.hasAttribute('data-back')) playBack()
+    else if (a.dataset.to) playTo(byId.get(a.dataset.to), a.dataset.transition)
+  })
+  player.querySelector('[data-pl=close]').onclick = closePlayer
+  player.querySelector('[data-pl=back]').onclick = playBack
+  addEventListener('resize', () => { if (!player.hidden && pstack.length) fit(pstack[pstack.length - 1].s) })
+  // #play opens straight into the prototype (#play=<screen anchor> on a given screen).
+  if (location.hash.startsWith('#play')) setTimeout(() => openPlayer(byId.get(decodeURIComponent(location.hash.slice(6))) || screens[0]))
 
   // ---- Start ---------------------------------------------------------------------------------
   addEventListener('resize', schedule)
