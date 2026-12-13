@@ -52,7 +52,7 @@ layr start          # after that: open the canvas; writes .layr/runtime.json
 layr import figma <file>   # optional: bring a Figma design in (export with figma-plugin/, or a link + FIGMA_TOKEN)
 ```
 
-`layr init` writes the MCP config for each agent it finds (Claude Code `.mcp.json`, Cursor `.cursor/mcp.json`, Zed `.zed/settings.json`; `--agent all` for every one), a Layr section in `AGENTS.md`, a `CLAUDE.md` that imports it, and `.gitignore` entries. It merges into existing files and is safe to re-run.
+`layr init` writes the MCP config for each agent it finds (Claude Code `.mcp.json`, Cursor `.cursor/mcp.json`, Zed `.zed/settings.json`; `--agent all` for every one), a Layr section in `AGENTS.md`, a `CLAUDE.md` that imports it, the `layr` skill (`.claude/skills/layr`, and `.cursor/skills/layr` for Cursor: the step-by-step workflow for a design session), and `.gitignore` entries. Copies of the skill it wrote are updated on re-run; one you edited is kept unless you pass `--force`. It merges into existing files and is safe to re-run.
 
 Then open an AI agent **in ProjectA**. MCP runs `layr mcp`, which reads `.layr/runtime.json` and talks to that port. The MCP server sends Layr's design rules ([`AGENTS.md`](AGENTS.md)) to the agent on connect.
 

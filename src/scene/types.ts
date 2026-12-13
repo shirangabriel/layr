@@ -143,6 +143,11 @@ export interface MobileScreen {
   orientation?: ScreenOrientation
   deviceId?: string
   statusBar?: boolean
+  /**
+   * Content runs under the status bar (edge to edge) and the bar draws over it, in `light` or
+   * `dark` text for what's behind it. For full-bleed headers; never fake a status bar in the tree.
+   */
+  statusBarOverlay?: 'light' | 'dark' | null
   homeIndicator?: boolean
   elements: UIElement[]
   landscapeElements?: UIElement[]

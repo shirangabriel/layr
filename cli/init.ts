@@ -7,6 +7,7 @@
  *   .mcp.json          Claude Code MCP entry
  *   .cursor/mcp.json   Cursor MCP entry   (if .cursor/ exists or --agent cursor)
  *   .zed/settings.json Zed context server (if .zed/ exists or --agent zed)
+ *   .claude/skills/layr, .cursor/skills/layr   the Layr skill (workflow for design sessions)
  *   .gitignore         ephemeral .layr/runtime.json + .layr/state/
  */
 import fs from 'node:fs'
@@ -29,7 +30,7 @@ const AGENTS_BLOCK = `${BLOCK_START}
 This project's UI is designed in **Layr**. Design data lives in \`.layr/\`.
 
 - Start the canvas with \`layr start\` and keep it running.
-- Use the \`layr_*\` MCP tools to read and edit screens. The Layr server sends its full design rules (spacing, device chrome, platforms, icons) when you connect.
+- Use the \`layr_*\` MCP tools to read and edit screens (the \`layr\` skill has the session workflow). The Layr server sends its full design rules (spacing, device chrome, platforms, icons) when you connect.
 - Work wireframe first, then hi-fi once the flows are approved.
 - When the user says "this" or "selected", read the canvas selection first.
 ${BLOCK_END}`
@@ -127,6 +128,22 @@ function upsertJsonServer(
   return { file: name, status: writeIfChanged(file, `${JSON.stringify(doc, null, 2)}\n`) }
 }
 
+/** Marks a skill copy `layr init` may overwrite; without it the user's edits are kept. */
+const SKILL_MARKER = '<!-- managed by layr init: delete this line to keep your own edits -->'
+
+/** Copy Layr's skill to `<dir>/layr/SKILL.md`, updating earlier managed copies. */
+function upsertSkill(root: string, dir: string, force: boolean): Report {
+  const file = path.join(root, dir, 'layr', 'SKILL.md')
+  const name = rel(root, file)
+  const source = path.join(packageRoot(), 'skills', 'layr', 'SKILL.md')
+  if (!fs.existsSync(source)) return { file: name, status: 'skipped', note: `missing ${source}` }
+  const next = `${fs.readFileSync(source, 'utf8').replace(/\s*$/, '')}\n\n${SKILL_MARKER}\n`
+  if (fs.existsSync(file) && !force && !fs.readFileSync(file, 'utf8').includes(SKILL_MARKER)) {
+    return { file: name, status: 'skipped', note: 'edited copy kept (use --force)' }
+  }
+  return { file: name, status: writeIfChanged(file, next) }
+}
+
 function upsertGitignore(root: string): Report {
   const file = path.join(root, '.gitignore')
   const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
@@ -165,10 +182,12 @@ export function runInit(root: string, agents: Agent[], force = false): void {
     if (agent === 'claude') {
       reports.push(upsertClaudeMd(root))
       reports.push(upsertJsonServer(root, path.join(root, '.mcp.json'), 'mcpServers', { ...cmd }, force))
+      reports.push(upsertSkill(root, '.claude/skills', force))
     } else if (agent === 'cursor') {
       reports.push(
         upsertJsonServer(root, path.join(root, '.cursor/mcp.json'), 'mcpServers', { ...cmd }, force),
       )
+      reports.push(upsertSkill(root, '.cursor/skills', force))
     } else if (agent === 'zed') {
       reports.push(
         upsertJsonServer(

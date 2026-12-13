@@ -113,6 +113,12 @@ Web/desktop artboards: no status bar / home indicator.
 
 Hide status bar / home indicator only when the user explicitly asks.
 
+**Full-bleed headers** (a photo or colour running behind the status bar): set
+`"statusBarOverlay": "light"` (or `"dark"`, the bar's text colour for what's behind it) with `updateScreen`.
+The tree then starts at the top edge and the status bar draws over it; sheets and dialogs still keep clear
+of it. Leave room for the bar above the header's content (a `Spacer` of `xl` as its first child). Never draw a fake status bar
+(`9:41`, wifi, battery) in the tree: on a real phone (device preview) the phone draws its own.
+
 ## Orientation & landscape
 
 Rotate or resize frames with `setOrientation` / `setDevice` (MCP: `layr_set_orientation`,
@@ -313,6 +319,13 @@ Material 48dp, which pads controls drawn at 32px or more), `small-text` (body un
 11px in the type scale), `missing-alt` (images and photo tiles), and `missing-label` (icon-only buttons).
 Fix contrast in the tokens (a darker custom role, a different primary) rather than per screen, since the
 app will use the same colours.
+
+## Preview on a real device
+
+`layr_preview_link { screenId? }` returns a URL that opens the screen full screen on a phone on the same
+Wi-Fi: real size and safe areas, live edits, tap actions, landscape on rotate. The canvas's **Device**
+button shows it as a QR code. It needs `layr start --lan`; if `lan` is false, tell the user to restart with
+it. Offer it when the user wants to check readability, touch targets or thumb reach for real.
 
 ## Export for review and handover
 

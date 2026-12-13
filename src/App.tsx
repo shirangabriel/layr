@@ -14,6 +14,7 @@ import {
 import { findGoogleFont } from './design-system/fonts'
 import { NewProjectModal } from './NewProjectModal'
 import { ImportFigmaModal } from './ImportFigmaModal'
+import { DevicePreviewModal } from './DevicePreviewModal'
 import { PagesBar } from './PagesBar'
 import { ProjectsSidebar } from './ProjectsSidebar'
 import { useProjects, type ThemePatch } from './projects/useProjects'
@@ -169,6 +170,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
     setPreviewFontId,
   } = useDesignSystem()
   const [selection, setSelection] = useState<Selection>(null)
+  const [devicePreviewOpen, setDevicePreviewOpen] = useState(false)
   const [scale, setScale] = useState(1)
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode())
   const [sidebarOpen, setSidebarOpen] = useState(() => {
@@ -509,6 +511,17 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
           setImportFile(null)
         }}
       />
+      {devicePreviewOpen && (() => {
+        // The selected screen, else the first one on the page.
+        const id = selection?.screenId ?? scene.screens.find((x) => x.pageId === scene.activePageId)?.id ?? null
+        return (
+          <DevicePreviewModal
+            screenId={id}
+            screenName={scene.screens.find((x) => x.id === id)?.name}
+            onClose={() => setDevicePreviewOpen(false)}
+          />
+        )
+      })()}
       {fileOver && !importOpen && <div className="app-drop-hint">Drop a Figma export to import it, or images to add them as assets</div>}
       {assetNote && <div className="app-toast" role="status">{assetNote}</div>}
 
@@ -750,6 +763,15 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
                 onClick={() => toggleReview('fullLength')}
               >
                 ↕ Full length
+              </button>
+              <button
+                type="button"
+                className={`chrome-btn chrome-btn-text ${devicePreviewOpen ? 'is-on' : ''}`}
+                title="Preview the selected screen on your phone (QR code)"
+                aria-pressed={devicePreviewOpen}
+                onClick={() => setDevicePreviewOpen((o) => !o)}
+              >
+                ▯ Device
               </button>
               <button
                 type="button"

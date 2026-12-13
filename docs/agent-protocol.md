@@ -374,6 +374,40 @@ black 32% for Material). A modal's own `scrim` prop picks `"strong"`, `"blur"`, 
 
 (`GET/PUT /api/design-system` still work and map to `theme.designSystem`.)
 
+## Preview on device
+
+`GET /api/v1/preview/link[?screenId=]` → `{ lan, port, path, urls, hint }`. Open a URL on a phone on the
+same Wi-Fi: `/preview?screen=<id>&t=<token>` draws that screen full screen at the phone's size (its own
+status bar and home indicator, real safe areas), live as the scene changes. Tap actions navigate (browser
+back works), rotating shows the `mobile:landscape` layout, `&state=<name>` opens a screen state, and a
+long-press opens the screen, state and journey list. The canvas's **Device** button shows it as a QR code.
+
+**Edge-to-edge screens** (`statusBarOverlay`) only reach the top of the phone when the preview is opened
+from the **Home Screen** (Share → Add to Home Screen). In a Safari tab, Safari owns the status bar strip and
+fills it with `theme-color`; the preview shows the tip "Add to Home Screen to see this screen edge to edge"
+once. On the Home Screen, iOS fixes the status bar style for the whole session, when the web app is added and
+launched, so it follows the screen the preview opens on (the one it was added from):
+
+- That screen is edge to edge with `statusBarOverlay: "light"`: `black-translucent`. Every screen draws
+  under the bar; edge-to-edge screens start at the top edge, the others keep the top inset filled with their
+  background. iOS always draws **white** status bar text in this mode, so on light screens the time and
+  battery are white on a light strip. That's a limit of the preview, not of the design.
+- Any other screen: `default` (dark text). Screens sit below the bar as before; an edge-to-edge screen
+  still starts at the top, under dark status bar text.
+
+To check a light edge-to-edge screen, add it to the Home Screen from that screen; to check the rest, add
+one of them. The server writes the tag into the `/preview` HTML (`src/preview/status-bar.ts`), and a
+Safari tab keeps it on the current screen so Add to Home Screen picks the right one.
+
+**Android:** Chrome can't put a web page under the status bar. An installed web app (`display: standalone`)
+gets a system status bar tinted with `theme-color`, and `display: fullscreen` hides the bar instead, so
+edge-to-edge screens show their content below the bar there, on a strip in the screen's background colour.
+
+Needs `layr start --lan` (or `vite --host`); `lan: false` means the server only listens on this computer.
+Requests from other machines need the token (from the link, then a cookie; kept in
+`.layr/state/preview-token`), may only `GET`, and only reach `/api/scene`, `/api/projects`,
+`/api/projects/tokens` and assets. Everything else answers 403 to them.
+
 ## Figma import
 
 ```http
@@ -405,4 +439,4 @@ Prefer `/api/v1/*` over reading these files when the server is up.
 
 ## Auth model
 
-Dev-local trust. No tokens yet. `agentId` is a soft identity for the lease. Do not expose the dev server publicly without adding auth.
+Dev-local trust for this computer: `agentId` is a soft identity for the lease. With `--lan`, other machines only get the read-only, token-gated device preview (see Preview on device). Do not expose the dev server publicly.

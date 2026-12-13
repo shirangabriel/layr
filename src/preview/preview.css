@@ -1,0 +1,193 @@
+/* Device preview (/preview): one screen filling the phone, under its own status bar and home indicator. */
+html.is-device-preview,
+html.is-device-preview body,
+html.is-device-preview #root {
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+.preview-safe-probe {
+  position: fixed;
+  visibility: hidden;
+  pointer-events: none;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.preview-frame {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The canvas hint ("select the screen and scroll") doesn't apply on a phone. */
+.preview-frame .tree-overflow {
+  display: none;
+}
+.preview-frame [data-nav],
+.preview-frame [data-back] {
+  cursor: pointer;
+}
+.preview-frame .tree-modal-layer {
+  border-radius: 0;
+}
+
+.preview-message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 32px;
+  text-align: center;
+  font: 15px/1.4 system-ui, sans-serif;
+  color: #6b6b6b;
+}
+
+.preview-hint {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.82);
+  color: #fff;
+  font: 500 13px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: preview-hint 3.5s ease forwards;
+}
+@keyframes preview-hint {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.preview-menu-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.4);
+  font: 15px/1.35 system-ui, -apple-system, sans-serif;
+  animation: preview-fade 0.15s ease;
+}
+.preview-menu {
+  width: 100%;
+  max-height: 80%;
+  overflow-y: auto;
+  padding: 8px 16px calc(env(safe-area-inset-bottom) + 16px);
+  border-radius: 16px 16px 0 0;
+  background: #fff;
+  color: #1a1a1a;
+  animation: preview-up 0.2s ease;
+}
+@media (orientation: landscape) {
+  .preview-menu {
+    max-width: 480px;
+    margin: 0 auto;
+  }
+}
+.preview-menu-grip {
+  width: 36px;
+  height: 5px;
+  margin: 0 auto 8px;
+  border-radius: 3px;
+  background: #d4d4d4;
+}
+.preview-menu section {
+  padding: 8px 0;
+  border-bottom: 1px solid #eee;
+}
+.preview-menu h2 {
+  margin: 4px 0 2px;
+  font-size: 18px;
+}
+.preview-menu h3 {
+  margin: 4px 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #888;
+}
+.preview-menu-meta {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #666;
+}
+.preview-menu-warn {
+  color: #b45309;
+}
+.preview-menu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.preview-menu-chips button,
+.preview-menu-row,
+.preview-menu-close {
+  appearance: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+}
+.preview-menu-chips button {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #f1f1f1;
+}
+.preview-menu-chips button.is-on {
+  background: #1a1a1a;
+  color: #fff;
+}
+.preview-menu-row {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+  background: none;
+  text-align: left;
+}
+.preview-menu-row.is-on {
+  font-weight: 600;
+}
+.preview-menu-row:disabled {
+  opacity: 0.4;
+}
+.preview-menu-muted {
+  font-size: 13px;
+  color: #888;
+}
+.preview-menu-close {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 12px;
+  border-radius: 12px;
+  background: #f1f1f1;
+  font-weight: 600;
+}
+@keyframes preview-fade {
+  from { opacity: 0; }
+}
+@keyframes preview-up {
+  from { transform: translateY(24px); opacity: 0; }
+}
+
+/* Older absolute-element screens: drawn at design size, scaled to the phone's width. */
+.preview-legacy {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}

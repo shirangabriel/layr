@@ -28,6 +28,8 @@ import { COLOR_KEYS } from './src/design-system/custom-tokens.js'
 import { resolvePack } from './src/design-system/resolve-pack.js'
 import { tokensToCompose, tokensToCss } from './src/design-system/export-tokens.js'
 import { handleAssetRoute, listAssets } from './src/agent-protocol/assets.js'
+import { createPreviewGuard, handlePreviewLink, loadPreviewToken } from './src/agent-protocol/preview.js'
+import { iosBarStyleFor } from './src/preview/status-bar.js'
 import { DEVICE_PRESETS, targetPlatformOf } from './src/scene/devices.js'
 import { ICON_NAMES } from './src/icons/glyphs.js'
 import { LINT_RULES } from './src/scene/tree/lint.js'
@@ -502,6 +504,25 @@ export function selectionSyncPlugin(): Plugin {
 
   return {
     name: 'selection-sync',
+    // Device preview: the tags a phone reads before any script runs. iOS takes the status bar
+    // style when a Home Screen web app is added and launched (src/preview/status-bar.ts).
+    transformIndexHtml(html, ctx) {
+      const url = ctx.originalUrl ?? ctx.path
+      if (!url.startsWith('/preview')) return html
+      let style = 'default'
+      try {
+        style = iosBarStyleFor(readScene(), new URLSearchParams(url.split('?')[1] ?? '').get('screen'))
+      } catch {
+        // no active project: the page says so
+      }
+      return html.replace(
+        /<meta name="viewport"[^>]*>/,
+        '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />\n' +
+          '    <meta name="apple-mobile-web-app-capable" content="yes" />\n' +
+          '    <meta name="mobile-web-app-capable" content="yes" />\n' +
+          `    <meta name="apple-mobile-web-app-status-bar-style" content="${style}" />`,
+      )
+    },
     configureServer(server) {
       serverRef = server
       console.info(
@@ -511,8 +532,22 @@ export function selectionSyncPlugin(): Plugin {
       migrateWorkspaceDesignSystem()
 
       protocolApi = createAgentProtocolApi({ workspacePaths: ws, getActiveProjectId: () => readActive().activeId })
+      // Device preview: other machines need the token and only read (src/agent-protocol/preview.ts).
+      const previewToken = loadPreviewToken(ws.stateDir)
+      server.middlewares.use(createPreviewGuard(previewToken))
       server.middlewares.use((req, res, next) => {
         const [pathOnly, query = ''] = (req.url ?? '').split('?')
+        if (
+          handlePreviewLink(req, res, pathOnly, query, {
+            token: previewToken,
+            port: () => {
+              const a = server.httpServer?.address()
+              return a && typeof a === 'object' ? a.port : server.config.server.port
+            },
+            host: () => server.config.server.host,
+          })
+        )
+          return
         if (pathOnly === '/api/v1/catalog' && req.method === 'GET') {
           res.setHeader('Content-Type', 'application/json')
           let scene: Scene | undefined
