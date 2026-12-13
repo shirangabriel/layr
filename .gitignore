@@ -12,9 +12,8 @@ dist
 dist-ssr
 *.local
 
-# Ephemeral per-workspace Layr runtime (port pointer + agent state)
-.layr/state/
-.layr/runtime.json
+# Layr design data from running Layr in this repo (local, like the example apps')
+.layr/
 
 # Layr data of the example apps (created when you run Layr there)
 examples/*/.layr/
