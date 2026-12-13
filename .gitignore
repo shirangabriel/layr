@@ -33,3 +33,5 @@ examples/*/.layr/
 *.njsproj
 *.sln
 *.sw?
+.vercel
+.env*

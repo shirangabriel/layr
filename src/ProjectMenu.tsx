@@ -3,7 +3,6 @@ import { ContextMenu } from './ContextMenu'
 import type { ProjectMeta } from './projects/types'
 
 interface Props {
-  open: boolean
   projects: ProjectMeta[]
   recentProjects: ProjectMeta[]
   activeId: string
@@ -13,7 +12,8 @@ interface Props {
   onRename: (projectId: string, name: string) => void | Promise<void>
   onDuplicate: (projectId: string) => void | Promise<void>
   onDelete: (projectId: string) => void | Promise<void>
-  onClose: () => void
+  /** Close the menu after an action that leaves it (switching, creating, importing). */
+  onDone: () => void
 }
 
 function FolderIcon() {
@@ -43,8 +43,8 @@ function MoreIcon() {
   )
 }
 
-export function ProjectsSidebar({
-  open,
+/** The project switcher's dropdown at the top of the left panel: projects, new, import. */
+export function ProjectMenu({
   projects,
   recentProjects,
   activeId,
@@ -54,7 +54,7 @@ export function ProjectsSidebar({
   onRename,
   onDuplicate,
   onDelete,
-  onClose,
+  onDone,
 }: Props) {
   const [menu, setMenu] = useState<{
     projectId: string
@@ -70,8 +70,6 @@ export function ProjectsSidebar({
     renameRef.current?.focus()
     renameRef.current?.select()
   }, [renamingId])
-
-  if (!open) return null
 
   const startRename = (project: ProjectMeta) => {
     setMenu(null)
@@ -135,7 +133,10 @@ export function ProjectsSidebar({
               <button
                 type="button"
                 className={`projects-item ${recent ? 'projects-item-recent' : ''}`}
-                onClick={() => onSelect(project.id)}
+                onClick={() => {
+                  onSelect(project.id)
+                  onDone()
+                }}
               >
                 {!recent && <FolderIcon />}
                 <span className="projects-item-name">{project.name}</span>
@@ -161,32 +162,28 @@ export function ProjectsSidebar({
     : null
 
   return (
-    <aside className="projects-sidebar" aria-label="Projects">
-      <div className="projects-sidebar-header">
-        <div className="projects-brand">Layr</div>
-        <button
-          type="button"
-          className="projects-close"
-          onClick={onClose}
-          title="Close projects"
-          aria-label="Close projects panel"
-        >
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
-            <path
-              fill="currentColor"
-              d="M3.2 3.2a.75.75 0 0 1 1.06 0L8 6.94l3.74-3.74a.75.75 0 1 1 1.06 1.06L9.06 8l3.74 3.74a.75.75 0 1 1-1.06 1.06L8 9.06l-3.74 3.74a.75.75 0 0 1-1.06-1.06L6.94 8 3.2 4.26a.75.75 0 0 1 0-1.06z"
-            />
-          </svg>
-        </button>
-      </div>
-
-      <button type="button" className="projects-new" onClick={onNewProject}>
+    <div className="project-menu" role="dialog" aria-label="Projects">
+      <button
+        type="button"
+        className="projects-new"
+        onClick={() => {
+          onNewProject()
+          onDone()
+        }}
+      >
         <span className="projects-new-icon" aria-hidden>
           +
         </span>
         New project
       </button>
-      <button type="button" className="projects-new projects-import" onClick={onImportFigma}>
+      <button
+        type="button"
+        className="projects-new projects-import"
+        onClick={() => {
+          onImportFigma()
+          onDone()
+        }}
+      >
         <span className="projects-new-icon" aria-hidden>
           ↓
         </span>
@@ -203,7 +200,7 @@ export function ProjectsSidebar({
         </ul>
       </div>
 
-      {recentProjects.length > 0 && (
+      {recentProjects.length > 0 && projects.length > 6 && (
         <div className="projects-section projects-section-recents">
           <div className="projects-section-label">Recents</div>
           <ul className="projects-list">
@@ -251,6 +248,6 @@ export function ProjectsSidebar({
           }}
         />
       )}
-    </aside>
+    </div>
   )
 }

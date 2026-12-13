@@ -69,6 +69,8 @@ interface Props {
   onActivateJourney?: (journeyId: string) => void
   /** Select a screen, switching page if needed (reference cards in Arrange by journey). */
   onFocusScreen?: (screenId: string) => void
+  /** Glide to a screen (switching page if needed); a new `id` asks again for the same screen. */
+  frameRequest?: { screenId: string; id: number } | null
   projectId: string
   feedbackOpen: boolean
   onFeedbackOpenChange: (open: boolean) => void
@@ -148,6 +150,7 @@ export function Canvas({
   byJourney = false,
   onActivateJourney,
   onFocusScreen,
+  frameRequest,
   projectId,
   feedbackOpen,
   onFeedbackOpenChange,
@@ -855,10 +858,16 @@ export function Canvas({
   const entryScreenId = journey?.steps[0]
   const lastJourneyId = useRef<string | null>(null)
   const journeyFocus = useRef<{ screenId: string; pageAsked: number } | null>(null)
+  // The left panel's Screens list asks for a screen the same way.
+  const lastFrameRequest = useRef<number | null>(null)
   useEffect(() => {
     if (journeyId !== lastJourneyId.current) {
       lastJourneyId.current = journeyId
       journeyFocus.current = journeyId && entryScreenId ? { screenId: entryScreenId, pageAsked: 0 } : null
+    }
+    if (frameRequest && frameRequest.id !== lastFrameRequest.current) {
+      lastFrameRequest.current = frameRequest.id
+      journeyFocus.current = { screenId: frameRequest.screenId, pageAsked: 0 }
     }
     const focus = journeyFocus.current
     if (!focus) return
@@ -881,7 +890,7 @@ export function Canvas({
       frameScreen(target)
     })
     return () => cancelAnimationFrame(frame)
-  }, [journeyId, entryScreenId, visible, scene.screens, scene.activePageId, allPages, openPage, frameScreen])
+  }, [journeyId, entryScreenId, frameRequest, visible, scene.screens, scene.activePageId, allPages, openPage, frameScreen])
 
   // Dots every 24 world px, thinned out when zoomed out so they don't turn into noise.
   let dotStep = 24 * scale

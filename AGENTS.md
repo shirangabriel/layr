@@ -327,6 +327,18 @@ Wi-Fi: real size and safe areas, live edits, tap actions, landscape on rotate. T
 button shows it as a QR code. It needs `layr start --lan`; if `lan` is false, tell the user to restart with
 it. Offer it when the user wants to check readability, touch targets or thumb reach for real.
 
+## Share by link
+
+`layr_share` (`POST /api/v1/share`, CLI `layr share`, canvas **Share** button) publishes the active page
+(or one journey) to the Layr share service and returns a unique link (`<service>/s/<id>`), like Figma's
+Share: anyone with the link can view the screens and click through tap actions, without Layr. Sharing
+again updates the same link and keeps its scope (page or journey) unless you pass one; the canvas's
+**Publish** button (CLI `layr publish`) does that in one click. `action: "status"` reads it, including
+`changed` (edits not on the link yet); `"stop"` takes it down. Screens are full length
+by default. Needs the canvas open and sharing set up once per machine (`layr share setup --url --token`,
+stored in `~/.layr/share.json`); the link's edit key stays in `.layr/state/shares.json`. **Ask the user
+before sharing**: it puts their designs on a public URL.
+
 ## Export for review and handover
 
 - **Review**: `layr_export_review { journeyId | pageId | screenIds, outFile }` (`GET /api/v1/export/review.html`)

@@ -19,6 +19,7 @@ import {
   type LayrRuntime,
 } from '../src/workspace.ts'
 import { AGENTS, parseAgents, runInit } from './init.ts'
+import { loadShareConfig, saveShareConfig } from '../src/agent-protocol/share.ts'
 
 const pkgRoot = packageRoot()
 const args = process.argv.slice(2)
@@ -42,6 +43,10 @@ Commands:
   layr start [--port <n>] [--host <host>] [--lan] [--workspace <path>] [--no-open]
                         --lan: also listen on the local network, to preview screens on a phone
   layr import figma <export.json | url> [--into active] [--name <project name>]
+  layr share [--journey <id> | --page <id>] [--no-full-length]
+                        publish the active project's screens to a link (same link each time)
+  layr share status | stop | setup --url <share service> --token <token>
+  layr publish          push the latest changes to the project's link (same scope as last time)
   layr mcp
   layr help
 
@@ -49,6 +54,8 @@ Environment:
   LAYR_WORKSPACE   Project root (default: current directory)
   LAYR_URL         Override canvas URL for MCP (else .layr/runtime.json)
   FIGMA_TOKEN      Figma personal access token, only for importing by link (file content: read)
+  LAYR_SHARE_URL   Share service (else ~/.layr/share.json from \`layr share setup\`)
+  LAYR_SHARE_TOKEN Share service token
 `)
 }
 
@@ -102,6 +109,59 @@ async function runImport(argv: string[]) {
     if (r.issues.length > 15) console.info(`  …and ${r.issues.length - 15} more`)
   }
   console.info('\nNext: ask your agent to "tidy the Figma import" (it reads the report and lint).')
+}
+
+/** `layr share`: the running canvas renders the screens and publishes them to the share service. */
+async function runShare(argv: string[]) {
+  const sub = argv[0] && !argv[0].startsWith('--') ? argv[0] : 'publish'
+  if (sub === 'setup') {
+    const url = parseFlag(argv, '--url') ?? process.env.LAYR_SHARE_URL
+    const token = parseFlag(argv, '--token') ?? process.env.LAYR_SHARE_TOKEN
+    if (!url || !token) throw new Error('usage: layr share setup --url <share service, e.g. https://layr.example.com> --token <token>')
+    saveShareConfig({ url, token })
+    console.info(`Sharing set up: links will be on ${new URL(url).origin}/s/…  (saved in ~/.layr/share.json)`)
+    return
+  }
+  const base = resolveLayrUrl()
+  const call = async (method: string, body?: unknown) => {
+    let res: Response
+    try {
+      res = await fetch(`${base}/api/v1/share`, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      })
+    } catch {
+      throw new Error(`Layr isn't running at ${base}. Start it with \`layr start\` first.`)
+    }
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
+    if (!res.ok) throw new Error(String(data.error ?? res.statusText))
+    return data
+  }
+  if (sub === 'status') {
+    const r = await call('GET')
+    const share = r.share as { url: string; sharedAt: string; screens: number; changed: boolean } | null
+    console.info(r.configured ? `Share service  ${r.service}` : 'Sharing is not set up (layr share setup --url … --token …)')
+    console.info(share ? `Shared         ${share.url}  (${share.screens} screens, ${share.sharedAt})` : 'This project is not shared')
+    if (share) console.info(share.changed ? 'Changes        not published yet (layr publish)' : 'Changes        all published')
+    return
+  }
+  if (sub === 'stop') {
+    const r = await call('DELETE')
+    console.info(`Stopped sharing. ${r.url} now shows "not found".`)
+    return
+  }
+  if (sub !== 'publish') throw new Error(`Unknown: layr share ${sub}`)
+  if (!loadShareConfig()) throw new Error('Sharing is not set up. Run: layr share setup --url <share service> --token <token>')
+  console.info('Rendering screens on the canvas and uploading…')
+  const r = await call('POST', {
+    ...(parseFlag(argv, '--journey') ? { journeyId: parseFlag(argv, '--journey') } : {}),
+    ...(parseFlag(argv, '--page') ? { pageId: parseFlag(argv, '--page') } : {}),
+    fullLength: !hasFlag(argv, '--no-full-length'),
+  })
+  console.info(`\n  ${r.updated ? 'Updated' : 'Shared'} "${r.title}" · ${r.screens} screens`)
+  console.info(`  ${r.url}\n`)
+  console.info('  Anyone with the link can view it. `layr publish` pushes later changes to it; `layr share stop` takes it down.')
 }
 
 function parseFlag(argv: string[], name: string): string | undefined {
@@ -214,6 +274,11 @@ if (cmd === 'init') {
 } else if (cmd === 'import') {
   void runImport(args.slice(1)).catch((err: Error) => {
     console.error(`[layr] import failed: ${err.message}`)
+    process.exit(1)
+  })
+} else if (cmd === 'share' || cmd === 'publish') {
+  void runShare(cmd === 'publish' ? ['publish', ...args.slice(1)] : args.slice(1)).catch((err: Error) => {
+    console.error(`[layr] share failed: ${err.message}`)
     process.exit(1)
   })
 } else if (cmd === 'mcp') {

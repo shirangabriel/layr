@@ -38,6 +38,7 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
     title: 'Canvas',
     items: [
       ['Space + drag', 'Pan'],
+      [`${MOD}\\`, 'Show / hide side panel'],
       [`${MOD}+ · ${MOD}− · ${MOD}0`, 'Zoom in · out · 100%'],
       [`Hold ${ALT.replace('+', '')}`, 'Inspect spacing'],
       [isMac ? '⌃G' : 'Ctrl+G', 'Show / hide layout grid'],

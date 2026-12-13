@@ -1,6 +1,7 @@
 import { DeviceSizePicker } from './DeviceSizePicker'
 import { FontPicker } from './FontPicker'
 import { PrimaryColorPicker } from './PrimaryColorPicker'
+import { SideSection } from './SideSection'
 import type { MockupFontId } from './design-system/fonts'
 import type { DesignSystemPack, PrimarySwatch } from './design-system/types'
 import type { Fidelity, TargetPlatform } from './projects/types'
@@ -34,6 +35,11 @@ interface Props {
   onActivePlatformChange?: (platform: TargetPlatform) => void
   fidelity?: Fidelity
   onFidelityChange?: (fidelity: Fidelity) => void
+  /** `bar`: floating over the canvas (panel hidden). `panel`: pinned at the top of the left panel. */
+  layout?: 'bar' | 'panel'
+  /** Panel layout: the Design section is collapsed (the summary stays in its header). */
+  collapsed?: boolean
+  onToggleCollapsed?: () => void
 }
 
 export function DesignSystemBar({
@@ -59,9 +65,13 @@ export function DesignSystemBar({
   onActivePlatformChange,
   fidelity = 'hifi',
   onFidelityChange,
+  layout = 'bar',
+  collapsed = false,
+  onToggleCollapsed,
 }: Props) {
   const sketching = fidelity === 'wireframe'
-  if (!open) {
+  const panel = layout === 'panel'
+  if (!panel && !open) {
     return (
       <button
         type="button"
@@ -80,8 +90,8 @@ export function DesignSystemBar({
     )
   }
 
-  return (
-    <div className="ds-bar" role="toolbar" aria-label="Appearance">
+  const fidelityField = (
+    <>
       {onFidelityChange && (
         <div className="ds-field">
           <span className="ds-field-label">Fidelity</span>
@@ -101,7 +111,10 @@ export function DesignSystemBar({
           </div>
         </div>
       )}
-
+    </>
+  )
+  const platformField = (
+    <>
       {platforms.length > 1 && onActivePlatformChange && (
         <div className="ds-field">
           <span className="ds-field-label">Platform</span>
@@ -124,7 +137,10 @@ export function DesignSystemBar({
           </div>
         </div>
       )}
-
+    </>
+  )
+  const themeFields = (
+    <>
       <div
         className={`ds-hifi-group ${sketching ? 'is-dimmed' : ''}`}
         title={sketching ? 'Applies in Hi-fi. Still remembered while wireframing.' : undefined}
@@ -167,7 +183,41 @@ export function DesignSystemBar({
         onChange={onDeviceChange}
         targetPlatform={activePlatform}
       />
+    </>
+  )
 
+  if (panel) {
+    return (
+      <div className="design-pinned">
+        {platformField}
+        <SideSection
+          title="Design"
+          collapsed={collapsed}
+          onToggle={() => onToggleCollapsed?.()}
+          className="design-section"
+          actions={
+            collapsed && (
+              <button type="button" className="design-summary" onClick={() => onToggleCollapsed?.()} title="Show design settings">
+                <span className="ds-bar-collapsed-swatch" style={{ background: primaryColor }} aria-hidden />
+                {sketching ? 'Wireframe' : designSystem.name}
+              </button>
+            )
+          }
+        >
+          <div className="ds-panel">
+            {fidelityField}
+            {themeFields}
+          </div>
+        </SideSection>
+      </div>
+    )
+  }
+
+  return (
+    <div className="ds-bar" role="toolbar" aria-label="Appearance">
+      {fidelityField}
+      {platformField}
+      {themeFields}
       <button
         type="button"
         className="ds-bar-collapse"

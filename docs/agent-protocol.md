@@ -307,6 +307,34 @@ bodyLarge, label → labelLarge, caption → bodySmall); success, warning and cu
 plus `ScrimAlpha` and `Dimens.scrimBlur` (CSS: `--layr-scrim-color`, `--layr-scrim-opacity`,
 `--layr-scrim-blur`). Blur is optional on Android (API 31+, often off), so the colour must work alone.
 
+## Share by link
+
+```
+GET    /api/v1/share          → { configured, service, share: { url, shareId, sharedAt, screens, title, scope, changed } | null }
+POST   /api/v1/share          { journeyId?, pageId?, fullLength? (default true), scale? } → { url, screens, updated, ... }
+DELETE /api/v1/share          stop sharing the active project (the link shows "not found")
+POST   /api/v1/share/setup    { url, token } → writes ~/.layr/share.json
+```
+
+Publishes the review export (see Export) to a share service and returns a unique link,
+`<service>/s/<id>`. Each project keeps one link: sharing again uploads a new version and the link shows it.
+Without `journeyId` / `pageId` it keeps the link's scope (else the open page). `changed` is true when the
+scene, theme, tokens or assets differ from what was published; the canvas's **Publish** button and
+`layr publish` push them.
+Needs the canvas open. The service is this repo's `api/` (Vercel Functions + a private Vercel Blob store):
+
+| Service route | Purpose |
+| --- | --- |
+| `POST /api/share` | start a version (new link, or `shareId` + `editKey` for an existing one) |
+| `PUT /api/share?id=&version=&file=` | upload `index.html` or a screen image (≤ 4.4 MB each) |
+| `POST /api/share?id=&action=publish` | make that version live, delete older ones |
+| `DELETE /api/share?id=` | take the link down |
+| `GET /s/:id`, `/s/:id/:version/:file` | view (no sign-in) |
+
+Publishing needs `Authorization: Bearer <LAYR_SHARE_TOKEN>` (set on the service); changing a link also
+needs its `X-Layr-Edit-Key`, returned once when the link is created and kept in `.layr/state/shares.json`.
+Viewers get the page in a CSP sandbox with `noindex`.
+
 ## Catalog and lint
 
 ```http

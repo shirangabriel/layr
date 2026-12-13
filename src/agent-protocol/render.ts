@@ -17,7 +17,7 @@ type Pending = {
   expected: number
   errors: string[]
   /** Review export: the canvas replies with JSON screens; the server answers with HTML. */
-  review?: { project: string; title: string; description?: string }
+  review?: { project: string; title: string; description?: string; positions?: Record<string, { x: number; y: number }>; flow?: boolean }
 }
 
 const pending = new Map<string, Pending>()
@@ -145,6 +145,10 @@ export function handleRenderRoute(
             project: project(),
             title: journey ? journey.name : params.get('screens') ? 'Screens' : (page?.name ?? 'Screens'),
             description: journey?.description,
+            // Where the designer put each screen on the canvas: the shared page keeps that arrangement.
+            // A journey is laid out as one row in step order instead.
+            positions: journey ? undefined : Object.fromEntries(scene.screens.map((sc) => [sc.id, { x: sc.x, y: sc.y }])),
+            flow: Boolean(journey),
           }
         : undefined
       const scale = Math.min(3, Math.max(1, Math.round(Number(params.get('scale')) || 2)))

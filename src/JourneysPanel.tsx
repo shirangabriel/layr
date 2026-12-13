@@ -9,6 +9,7 @@ import { useState } from 'react'
 import type { SceneMutation } from './scene/mutations'
 import { journeyGaps } from './scene/tree/lint'
 import type { Journey, Scene, Selection } from './scene/types'
+import { SideAddButton, SideSection } from './SideSection'
 
 type Mutate = (m: SceneMutation | SceneMutation[]) => Promise<Scene>
 
@@ -24,6 +25,9 @@ export function JourneysPanel({
   byJourney,
   onToggleByJourney,
   onClose,
+  embedded = false,
+  collapsed = false,
+  onToggleCollapsed,
 }: {
   scene: Scene
   selection: Selection
@@ -36,6 +40,10 @@ export function JourneysPanel({
   byJourney: boolean
   onToggleByJourney: () => void
   onClose: () => void
+  /** A section of the left panel instead of a floating panel. */
+  embedded?: boolean
+  collapsed?: boolean
+  onToggleCollapsed?: () => void
 }) {
   const journeys = scene.journeys ?? []
   const screenName = (id: string) => scene.screens.find((s) => s.id === id)?.name ?? id
@@ -69,31 +77,24 @@ export function JourneysPanel({
     setDropAt(null)
   }
 
-  return (
-    <aside className="journeys-panel" aria-label="Journeys">
-      <header className="journeys-head">
-        <strong>Journeys</strong>
-        <span className="journeys-head-actions">
-          {journeys.length > 0 && (
-            <button
-              type="button"
-              className={`journey-btn ${byJourney ? 'is-on' : ''}`}
-              aria-pressed={byJourney}
-              title={
-                byJourney
-                  ? 'Back to the saved layout'
-                  : 'One row per journey, in this order, on screen only (screen positions are kept)'
-              }
-              onClick={onToggleByJourney}
-            >
-              Arrange by journey
-            </button>
-          )}
-          <button type="button" className="chrome-btn" onClick={onClose} aria-label="Close journeys">
-            ✕
-          </button>
-        </span>
-      </header>
+  const arrangeBtn = journeys.length > 0 && (
+    <button
+      type="button"
+      className={`journey-btn ${byJourney ? 'is-on' : ''}`}
+      aria-pressed={byJourney}
+      title={
+        byJourney
+          ? 'Back to the saved layout'
+          : 'One row per journey, in this order, on screen only (screen positions are kept)'
+      }
+      onClick={onToggleByJourney}
+    >
+      {embedded ? 'Arrange' : 'Arrange by journey'}
+    </button>
+  )
+
+  const list = (
+    <>
       {journeys.length === 0 && (
         <p className="journeys-empty">
           A journey is an ordered path through screens, like “First run” or “Log a habit”. Select a screen and
@@ -256,11 +257,54 @@ export function JourneysPanel({
           </div>
         )
       })}
-      <div className="journey-actions">
-        <button type="button" className="journey-btn is-primary" onClick={() => void create()}>
-          + New journey{selectedScreen ? ' from selected screen' : ''}
-        </button>
-      </div>
+    </>
+  )
+
+  const createBtn = (
+    <div className="journey-actions">
+      <button type="button" className="journey-btn is-primary" onClick={() => void create()}>
+        + New journey{selectedScreen ? ' from selected screen' : ''}
+      </button>
+    </div>
+  )
+
+  if (embedded) {
+    return (
+      <SideSection
+        title="Journeys"
+        count={journeys.length || undefined}
+        collapsed={collapsed}
+        onToggle={() => onToggleCollapsed?.()}
+        className="journeys-section"
+        actions={
+          <>
+            {arrangeBtn}
+            <SideAddButton
+              label={selectedScreen ? 'New journey from selected screen' : 'New journey'}
+              onClick={() => void create()}
+            />
+          </>
+        }
+      >
+        {list}
+        {journeys.length === 0 && createBtn}
+      </SideSection>
+    )
+  }
+
+  return (
+    <aside className="journeys-panel" aria-label="Journeys">
+      <header className="journeys-head">
+        <strong>Journeys</strong>
+        <span className="journeys-head-actions">
+          {arrangeBtn}
+          <button type="button" className="chrome-btn" onClick={onClose} aria-label="Close journeys">
+            ✕
+          </button>
+        </span>
+      </header>
+      {list}
+      {createBtn}
     </aside>
   )
 }
