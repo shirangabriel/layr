@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { Canvas } from './canvas/Canvas'
 import { useAgentProtocol } from './agent-protocol/useAgentProtocol'
 import { answerRender } from './canvas/captureScreens'
@@ -6,6 +6,7 @@ import { RenderStage } from './canvas/RenderStage'
 import { needsStage } from './canvas/render-jobs'
 import type { RenderRequest } from './agent-protocol/useAgentProtocol'
 import { ControllerChip } from './ControllerChip'
+import { ChromeIcon } from './ChromeIcons'
 import { DesignSystemBar } from './DesignSystemBar'
 import {
   DesignSystemProvider,
@@ -15,8 +16,10 @@ import { findGoogleFont } from './design-system/fonts'
 import { NewProjectModal } from './NewProjectModal'
 import { ImportFigmaModal } from './ImportFigmaModal'
 import { DevicePreviewModal } from './DevicePreviewModal'
+import { ShareModal } from './ShareModal'
+import { useShare } from './useShare'
 import { PagesBar } from './PagesBar'
-import { ProjectsSidebar } from './ProjectsSidebar'
+import { PanelIcon, ScreensSection, SidePanel, useSideSections } from './SidePanel'
 import { useProjects, type ThemePatch } from './projects/useProjects'
 import { takeLegacyTheme } from './design-system/storage'
 import { reviewDefaults, type ProjectReviewView, type TargetPlatform } from './projects/types'
@@ -171,6 +174,9 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
   } = useDesignSystem()
   const [selection, setSelection] = useState<Selection>(null)
   const [devicePreviewOpen, setDevicePreviewOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
+  // Re-checks the link whenever the scene or the project (theme, fidelity…) changes.
+  const share = useShare(activeProject?.id, scene, activeProject)
   const [scale, setScale] = useState(1)
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode())
   const [sidebarOpen, setSidebarOpen] = useState(() => {
@@ -182,6 +188,9 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
     return v === null ? true : v === 'true'
   })
   const [newProjectOpen, setNewProjectOpen] = useState(false)
+  const sideSections = useSideSections()
+  // The Screens list asks the canvas to glide to a screen; a new id repeats it for the same screen.
+  const [frameRequest, setFrameRequest] = useState<{ screenId: string; id: number } | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [importFile, setImportFile] = useState<File | null>(null)
   const [fileOver, setFileOver] = useState(false)
@@ -365,6 +374,9 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
       } else if (!mod && !e.altKey && !e.shiftKey && !e.repeat && k === 'c') {
         e.preventDefault()
         setFeedbackProject((id) => id === activeId ? null : activeId)
+      } else if (mod && e.key === '\\') {
+        e.preventDefault()
+        setSidebarOpen((o) => !o)
       } else if (e.key === '?' || (e.shiftKey && e.code === 'Slash')) {
         e.preventDefault()
         setShortcutsOpen((o) => !o)
@@ -467,34 +479,114 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
     syncSelection(null)
   }
 
+  const designProps: ComponentProps<typeof DesignSystemBar> = {
+    open: dsBarOpen,
+    onOpenChange: setDsBarOpen,
+    designSystem: pack,
+    designSystems: packs,
+    onDesignSystemChange: setDesignSystemId,
+    primaryColor,
+    primaryIsDefault,
+    recommendedPrimaries: pack.recommendedPrimaries,
+    onPrimaryChange: setPrimaryColor,
+    deviceId: globalDeviceId,
+    deviceMixed,
+    onDeviceChange: (id) => void onGlobalDeviceChange(id),
+    fontId,
+    previewFontId,
+    onFontCommit: setFontId,
+    onFontPreview: setPreviewFontId,
+    packDefaultFontLabel: packFontLabel,
+    platforms,
+    activePlatform,
+    onActivePlatformChange: (p) => void onPlatformChange(p),
+    fidelity,
+    onFidelityChange: (f) => void setFidelity(f, activeId),
+  }
+
+  const pagesProps = {
+    scene: loading ? EMPTY_SCENE : scene,
+    mutate,
+    allActive: allPages,
+    onShowAll: () => setAllPages(true),
+    allFlat,
+    onToggleFlat: toggleAllFlat,
+    onActivePageChange: (pageId: string) => {
+      setAllPages(false)
+      const stillVisible = selection && scene.screens.some((s) => s.id === selection.screenId && s.pageId === pageId)
+      if (!stillVisible) {
+        setSelection(null)
+        syncSelection(null)
+      }
+    },
+  }
+
   return (
     <div
       className={`app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}
     >
-      <ProjectsSidebar
-        open={sidebarOpen}
-        projects={projects}
-        recentProjects={recentProjects}
-        activeId={activeId}
-        onSelect={(id) => {
-          void onSelectProject(id)
-        }}
-        onNewProject={() => setNewProjectOpen(true)}
-        onImportFigma={() => {
-          setImportFile(null)
-          setImportOpen(true)
-        }}
-        onRename={(id, name) => {
-          void renameProject(id, name)
-        }}
-        onDuplicate={(id) => {
-          void onDuplicateProject(id)
-        }}
-        onDelete={(id) => {
-          void onDeleteProject(id)
-        }}
-        onClose={() => setSidebarOpen(false)}
-      />
+      {sidebarOpen && (
+        <SidePanel
+          projectName={activeProject?.name ?? 'Layr'}
+          onClose={() => setSidebarOpen(false)}
+          pinned={
+            <DesignSystemBar
+              {...designProps}
+              layout="panel"
+              collapsed={sideSections.isCollapsed('design')}
+              onToggleCollapsed={() => sideSections.toggle('design')}
+            />
+          }
+          projectMenu={{
+            projects,
+            recentProjects,
+            activeId,
+            onSelect: (id) => void onSelectProject(id),
+            onNewProject: () => setNewProjectOpen(true),
+            onImportFigma: () => {
+              setImportFile(null)
+              setImportOpen(true)
+            },
+            onRename: (id, name) => void renameProject(id, name),
+            onDuplicate: (id) => void onDuplicateProject(id),
+            onDelete: (id) => void onDeleteProject(id),
+          }}
+        >
+          <PagesBar
+            {...pagesProps}
+            layout="list"
+            collapsed={sideSections.isCollapsed('pages')}
+            onToggleCollapsed={() => sideSections.toggle('pages')}
+          />
+          <JourneysPanel
+            embedded
+            collapsed={sideSections.isCollapsed('journeys')}
+            onToggleCollapsed={() => sideSections.toggle('journeys')}
+            scene={scene}
+            selection={selection}
+            mutate={mutate}
+            activeId={activeJourney?.id ?? null}
+            onActivate={setActiveJourney}
+            onFocusScreen={focusScreen}
+            allPages={allPages}
+            onShowAll={() => setAllPages(true)}
+            byJourney={byJourney}
+            onToggleByJourney={() => setByJourney(!byJourney)}
+            onClose={() => sideSections.toggle('journeys')}
+          />
+          <ScreensSection
+            scene={loading ? EMPTY_SCENE : scene}
+            allPages={allPages}
+            selection={selection}
+            collapsed={sideSections.isCollapsed('screens')}
+            onToggle={() => sideSections.toggle('screens')}
+            onFocusScreen={(screenId) => {
+              focusScreen(screenId)
+              setFrameRequest({ screenId, id: Date.now() })
+            }}
+          />
+        </SidePanel>
+      )}
 
       {shortcutsOpen && <ShortcutsPanel onClose={() => setShortcutsOpen(false)} />}
       <NewProjectModal
@@ -522,13 +614,29 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
           />
         )
       })()}
+      {shareOpen && activeProject && (
+        <ShareModal
+          projectName={activeProject.name}
+          pageName={scene.pages.find((p) => p.id === scene.activePageId)?.name}
+          activePageId={scene.activePageId}
+          status={share.status}
+          publishing={share.publishing}
+          publish={share.publish}
+          refresh={share.refresh}
+          journeys={(scene.journeys ?? []).map((j) => ({ id: j.id, name: j.name }))}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
       {fileOver && !importOpen && <div className="app-drop-hint">Drop a Figma export to import it, or images to add them as assets</div>}
       {assetNote && <div className="app-toast" role="status">{assetNote}</div>}
 
       <div className="app-main">
         <WhatsNew
           onShowFlows={() => setShowFlows(true)}
-          onOpenJourneys={() => setJourneysOpen(true)}
+          onOpenJourneys={() => {
+            setSidebarOpen(true)
+            sideSections.expand('journeys')
+          }}
           onImportFigma={() => setImportOpen(true)}
         />
         {!sidebarOpen && (
@@ -536,52 +644,73 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
             type="button"
             className="projects-open"
             onClick={() => setSidebarOpen(true)}
-            title="Open projects"
-            aria-label="Open projects panel"
+            title="Show panel (⌘\)"
+            aria-label="Show panel"
           >
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
-              <path
-                fill="currentColor"
-                d="M2 3.5A1.5 1.5 0 0 1 3.5 2h2.878a1.5 1.5 0 0 1 1.06.44l.622.62a.5.5 0 0 0 .353.147H12.5A1.5 1.5 0 0 1 14 4.5v8A1.5 1.5 0 0 1 12.5 14h-9A1.5 1.5 0 0 1 2 12.5v-9z"
-              />
-            </svg>
+            <PanelIcon />
           </button>
         )}
-        <DesignSystemBar
-          open={dsBarOpen}
-          onOpenChange={setDsBarOpen}
-          designSystem={pack}
-          designSystems={packs}
-          onDesignSystemChange={setDesignSystemId}
-          primaryColor={primaryColor}
-          primaryIsDefault={primaryIsDefault}
-          recommendedPrimaries={pack.recommendedPrimaries}
-          onPrimaryChange={setPrimaryColor}
-          deviceId={globalDeviceId}
-          deviceMixed={deviceMixed}
-          onDeviceChange={(id) => {
-            void onGlobalDeviceChange(id)
-          }}
-          fontId={fontId}
-          previewFontId={previewFontId}
-          onFontCommit={setFontId}
-          onFontPreview={setPreviewFontId}
-          packDefaultFontLabel={packFontLabel}
-          platforms={platforms}
-          activePlatform={activePlatform}
-          onActivePlatformChange={(p) => {
-            void onPlatformChange(p)
-          }}
-          fidelity={fidelity}
-          onFidelityChange={(f) => {
-            void setFidelity(f, activeId)
-          }}
-        />
-        <SettingsMenu
-          themeMode={themeMode}
-          onThemeChange={setThemeMode}
-          review={activeProject ? { project: projectReview, current: { showStates, fullLength }, onSave: saveReviewDefaults } : undefined}
-        />
+        {!sidebarOpen && <DesignSystemBar {...designProps} />}
+        {/* Top right: the agent, then sending the design somewhere, then preferences */}
+        <div className="chrome-top-right">
+          <ControllerChip
+            controller={controller}
+            onRelease={() => {
+              void releaseController().catch(() => {})
+            }}
+          />
+          <button
+            type="button"
+            className={`chrome-pill ${devicePreviewOpen ? 'is-on' : ''}`}
+            title="Preview the selected screen on your phone (QR code)"
+            aria-pressed={devicePreviewOpen}
+            onClick={() => setDevicePreviewOpen((o) => !o)}
+          >
+            <ChromeIcon name="phone" />
+            Preview
+          </button>
+          {share.status?.share && (share.status.share.changed || share.publishing) && (
+            <button
+              type="button"
+              className="chrome-pill"
+              title={`Publish your latest changes to ${share.status.share.url.replace(/^https?:\/\//, '')}`}
+              disabled={share.publishing}
+              onClick={() => {
+                share
+                  .publish()
+                  .then((r) => setAssetNote(`Published · ${r.screens} screens are live on the link`))
+                  .catch((e: unknown) => setAssetNote(`Publish failed: ${e instanceof Error ? e.message : String(e)}`))
+              }}
+            >
+              {share.publishing ? 'Publishing…' : 'Publish changes'}
+            </button>
+          )}
+          <button
+            type="button"
+            className={`chrome-pill chrome-pill-primary ${shareOpen ? 'is-on' : ''}`}
+            title={
+              share.status?.share
+                ? share.status.share.changed
+                  ? 'Shared · the link is behind your latest changes'
+                  : 'Shared · the link shows your latest design'
+                : 'Share this project by link'
+            }
+            aria-pressed={shareOpen}
+            disabled={!activeProject}
+            onClick={() => setShareOpen((o) => !o)}
+          >
+            {share.status?.share && (
+              <span className={`chrome-share-dot ${share.status.share.changed ? 'is-stale' : ''}`} aria-hidden />
+            )}
+            Share
+          </button>
+          <SettingsMenu
+            themeMode={themeMode}
+            onThemeChange={setThemeMode}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
+            review={activeProject ? { project: projectReview, current: { showStates, fullLength }, onSave: saveReviewDefaults } : undefined}
+          />
+        </div>
 
         {!feedbackOpen && selectedTreeScreen && selection?.kind === 'element' && (
           <PropertiesPanel
@@ -597,7 +726,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
           />
         )}
 
-        {journeysOpen && (
+        {journeysOpen && !sidebarOpen && (
           <JourneysPanel
             scene={scene}
             selection={selection}
@@ -650,6 +779,7 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
           byJourney={byJourney}
           onActivateJourney={(id) => setActiveJourney(activeJourney?.id === id ? null : id)}
           onFocusScreen={focusScreen}
+          frameRequest={frameRequest}
           projectId={activeId}
           feedbackOpen={feedbackOpen}
           onFeedbackOpenChange={(open) => setFeedbackProject(open ? activeId : null)}
@@ -675,190 +805,166 @@ function AppShell({ projectsApi }: { projectsApi: ReturnType<typeof useProjects>
         />
 
         <div className="chrome-bottom-stack">
-          <PagesBar
-            scene={loading ? EMPTY_SCENE : scene}
-            mutate={mutate}
-            allActive={allPages}
-            onShowAll={() => setAllPages(true)}
-            allFlat={allFlat}
-            onToggleFlat={toggleAllFlat}
-            onActivePageChange={(pageId) => {
-              setAllPages(false)
-              const stillVisible =
-                selection &&
-                scene.screens.some(
-                  (s) => s.id === selection.screenId && s.pageId === pageId,
-                )
-              if (!stillVisible) {
-                setSelection(null)
-                syncSelection(null)
-              }
-            }}
-          />
-          <footer className="chrome-bottom">
-            <div className="chrome-history" role="group" aria-label="History">
-              <button
-                type="button"
-                className="chrome-btn"
-                disabled={!history.canUndo}
-                title={history.canUndo ? `Undo ${history.undoLabel} (⌘Z)` : 'Nothing to undo'}
-                aria-label="Undo"
-                onClick={() => void runHistory('undo')}
-              >
-                ↶
-              </button>
-              <button
-                type="button"
-                className="chrome-btn"
-                disabled={!history.canRedo}
-                title={history.canRedo ? `Redo ${history.redoLabel} (⇧⌘Z)` : 'Nothing to redo'}
-                aria-label="Redo"
-                onClick={() => void runHistory('redo')}
-              >
-                ↷
-              </button>
-              <button
-                type="button"
-                className="chrome-btn"
-                title="Keyboard shortcuts (?)"
-                aria-label="Keyboard shortcuts"
-                onClick={() => setShortcutsOpen((o) => !o)}
-              >
-                ⌘
-              </button>
-              <button
-                type="button"
-                className={`chrome-btn ${layoutGrid ? 'is-on' : ''}`}
-                title={`${layoutGrid ? 'Hide' : 'Show'} layout grid (⌃G)`}
-                aria-label="Layout grid"
-                aria-pressed={layoutGrid}
-                onClick={() => setLayoutGrid((g) => !g)}
-              >
-                ▥
-              </button>
-              <button
-                type="button"
-                className={`chrome-btn ${showFlows ? 'is-on' : ''}`}
-                title={showFlows ? 'Hide the arrows and put screens back where they were (⇧F)' : 'Flow view: lay screens out left to right with every arrow (⇧F). On screen only.'}
-                aria-label="Flow arrows"
-                aria-pressed={showFlows}
-                onClick={() => setShowFlows((f) => !f)}
-              >
-                ⇢
-              </button>
-              <button
-                type="button"
-                className={`chrome-btn chrome-btn-text ${showStates ? 'is-on' : ''}`}
-                title={`${showStates ? 'Hide' : 'Show'} every screen state beside its screen (⇧S)`}
-                aria-pressed={showStates}
-                onClick={() => toggleReview('showStates')}
-              >
-                ⧉ States
-              </button>
-              <button
-                type="button"
-                className={`chrome-btn chrome-btn-text ${fullLength ? 'is-on' : ''}`}
-                title={`${fullLength ? 'Clip screens to the device height' : 'Show screens at their full length'} (⇧L)`}
-                aria-pressed={fullLength}
-                onClick={() => toggleReview('fullLength')}
-              >
-                ↕ Full length
-              </button>
-              <button
-                type="button"
-                className={`chrome-btn chrome-btn-text ${devicePreviewOpen ? 'is-on' : ''}`}
-                title="Preview the selected screen on your phone (QR code)"
-                aria-pressed={devicePreviewOpen}
-                onClick={() => setDevicePreviewOpen((o) => !o)}
-              >
-                ▯ Device
-              </button>
-              <button
-                type="button"
-                className={`chrome-btn chrome-btn-text ${feedbackOpen ? 'is-on' : ''}`}
-                title="Mark canvas feedback (C)"
-                aria-pressed={feedbackOpen}
-                onClick={() => setFeedbackProject(feedbackOpen ? null : activeId)}
-              >
-                Feedback
-              </button>
-              <button
-                type="button"
-                className={`chrome-btn chrome-btn-text chrome-journeys-btn ${journeysOpen ? 'is-on' : ''}`}
-                title={
-                  (activeJourney ? `Highlighted journey: ${activeJourney.name}. ` : '') +
-                  `${scene.journeys?.length ?? 0} ${scene.journeys?.length === 1 ? 'journey' : 'journeys'}`
-                }
-                aria-pressed={journeysOpen}
-                onClick={() => setJourneysOpen((o) => !o)}
-              >
-                {activeJourney ? (
-                  <>
-                    Journey: <span className="chrome-journeys-name">{activeJourney.name}</span>
-                  </>
-                ) : (
-                  `Journeys${scene.journeys?.length ? ` (${scene.journeys.length})` : ''}`
-                )}
-              </button>
+          {/* Left: where you are (pages, journeys) */}
+          <div className="chrome-nav">
+            {!sidebarOpen && <PagesBar {...pagesProps} />}
+            <div className="chrome-pill-group">
+              {!sidebarOpen && (
+                <button
+                  type="button"
+                  className={`chrome-pill chrome-journeys-btn ${journeysOpen ? 'is-on' : ''}`}
+                  title={
+                    (activeJourney ? `Highlighted journey: ${activeJourney.name}. ` : '') +
+                    `${scene.journeys?.length ?? 0} ${scene.journeys?.length === 1 ? 'journey' : 'journeys'}`
+                  }
+                  aria-pressed={journeysOpen}
+                  onClick={() => setJourneysOpen((o) => !o)}
+                >
+                  <ChromeIcon name="route" />
+                  {activeJourney ? (
+                    <span className="chrome-journeys-name">{activeJourney.name}</span>
+                  ) : (
+                    <>
+                      Journeys
+                      {!!scene.journeys?.length && <span className="chrome-count">{scene.journeys.length}</span>}
+                    </>
+                  )}
+                </button>
+              )}
               {byJourney && (
                 <button
                   type="button"
-                  className="chrome-btn chrome-btn-text is-on"
+                  className="chrome-pill is-on"
                   title="Screens are arranged one row per journey (on screen only). Click to go back to the saved layout."
                   aria-pressed
                   onClick={() => setByJourney(false)}
                 >
-                  ▤ By journey
+                  By journey ✕
                 </button>
               )}
-              {historyNote && <span className="chrome-history-note">{historyNote}</span>}
             </div>
-            <div className="chrome-zoom">
-              {!loading && <ScreenCount scene={scene} allPages={allPages} />}
+          </div>
+
+          {/* Centre: how the canvas looks right now */}
+          <div className="chrome-toolbar" role="toolbar" aria-label="Canvas">
+            {historyNote && <span className="chrome-history-note" role="status">{historyNote}</span>}
+            <div className="chrome-toolbar-group">
               <button
                 type="button"
-                className="chrome-btn"
-                onClick={() =>
-                  setScale((s) => Math.max(0.1, +(s - 0.1).toFixed(2)))
-                }
+                className="tool-btn"
+                disabled={!history.canUndo}
+                data-tip={history.canUndo ? `Undo ${history.undoLabel}  ⌘Z` : 'Nothing to undo'}
+                aria-label="Undo"
+                onClick={() => void runHistory('undo')}
               >
-                −
+                <ChromeIcon name="undo" />
               </button>
-              <span>{Math.round(scale * 100)}%</span>
               <button
                 type="button"
-                className="chrome-btn"
-                onClick={() =>
-                  setScale((s) => Math.min(3, +(s + 0.1).toFixed(2)))
-                }
+                className="tool-btn"
+                disabled={!history.canRedo}
+                data-tip={history.canRedo ? `Redo ${history.redoLabel}  ⇧⌘Z` : 'Nothing to redo'}
+                aria-label="Redo"
+                onClick={() => void runHistory('redo')}
               >
-                +
+                <ChromeIcon name="redo" />
               </button>
             </div>
-            <ControllerChip
-              controller={controller}
-              onRelease={() => {
-                void releaseController().catch(() => {})
-              }}
-            />
-            <div
-              className="chrome-selection"
-              title="Selection synced for the agent — refer to this in chat"
-            >
-              {selectionLabel(selection)}
-              {platforms.length > 1 && (
-                <span className="chrome-platform-tag"> · {activePlatform}</span>
-              )}
-              {scene.pages.length > 1 && (
-                <span className="chrome-platform-tag">
-                  {' '}
-                  · {allPages
-                    ? 'All pages'
-                    : (scene.pages.find((p) => p.id === scene.activePageId)?.name ?? 'Page')}
-                </span>
-              )}
+            <div className="chrome-toolbar-group">
+              <button
+                type="button"
+                className={`tool-btn ${showStates ? 'is-on' : ''}`}
+                data-tip="States side by side  ⇧S"
+                aria-label="States side by side"
+                aria-pressed={showStates}
+                onClick={() => toggleReview('showStates')}
+              >
+                <ChromeIcon name="states" />
+              </button>
+              <button
+                type="button"
+                className={`tool-btn ${fullLength ? 'is-on' : ''}`}
+                data-tip="Full length  ⇧L"
+                aria-label="Full length"
+                aria-pressed={fullLength}
+                onClick={() => toggleReview('fullLength')}
+              >
+                <ChromeIcon name="fullLength" />
+              </button>
+              <button
+                type="button"
+                className={`tool-btn ${showFlows ? 'is-on' : ''}`}
+                data-tip="Flow view  ⇧F"
+                aria-label="Flow view"
+                aria-pressed={showFlows}
+                onClick={() => setShowFlows((f) => !f)}
+              >
+                <ChromeIcon name="flow" />
+              </button>
+              <button
+                type="button"
+                className={`tool-btn ${layoutGrid ? 'is-on' : ''}`}
+                data-tip="Layout grid  ⌃G"
+                aria-label="Layout grid"
+                aria-pressed={layoutGrid}
+                onClick={() => setLayoutGrid((g) => !g)}
+              >
+                <ChromeIcon name="grid" />
+              </button>
             </div>
-          </footer>
+            <div className="chrome-toolbar-group">
+              <button
+                type="button"
+                className={`tool-btn ${feedbackOpen ? 'is-on' : ''}`}
+                data-tip="Feedback  C"
+                aria-label="Feedback"
+                aria-pressed={feedbackOpen}
+                onClick={() => setFeedbackProject(feedbackOpen ? null : activeId)}
+              >
+                <ChromeIcon name="comment" />
+              </button>
+            </div>
+            <div className="chrome-toolbar-group chrome-zoom">
+              <button
+                type="button"
+                className="tool-btn"
+                data-tip="Zoom out"
+                aria-label="Zoom out"
+                onClick={() => setScale((s) => Math.max(0.1, +(s - 0.1).toFixed(2)))}
+              >
+                <ChromeIcon name="minus" />
+              </button>
+              <button
+                type="button"
+                className="tool-btn chrome-zoom-value"
+                data-tip="Reset to 100%"
+                aria-label={`Zoom ${Math.round(scale * 100)}%, reset to 100%`}
+                onClick={() => setScale(1)}
+              >
+                {Math.round(scale * 100)}%
+              </button>
+              <button
+                type="button"
+                className="tool-btn"
+                data-tip="Zoom in"
+                aria-label="Zoom in"
+                onClick={() => setScale((s) => Math.min(3, +(s + 0.1).toFixed(2)))}
+              >
+                <ChromeIcon name="plus" />
+              </button>
+            </div>
+          </div>
+
+          {/* Right: status */}
+          <div className="chrome-status">
+            {!loading && !sidebarOpen && <ScreenCount scene={scene} allPages={allPages} />}
+            {selection && (
+              <div className="chrome-selection" title="Selection synced for the agent — refer to this in chat">
+                {selectionLabel(selection)}
+                {platforms.length > 1 && <span className="chrome-platform-tag"> · {activePlatform}</span>}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

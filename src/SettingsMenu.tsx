@@ -5,6 +5,7 @@ import type { ThemeMode } from './theme'
 interface Props {
   themeMode: ThemeMode
   onThemeChange: (mode: ThemeMode) => void
+  onOpenShortcuts: () => void
   /** The active project's review defaults: how the canvas opens for whoever reviews it. */
   review?: {
     project: Required<ProjectReviewView>
@@ -29,7 +30,7 @@ function themeLabel(mode: ThemeMode) {
   return THEME_OPTIONS.find((o) => o.id === mode)?.label ?? 'System'
 }
 
-export function SettingsMenu({ themeMode, onThemeChange, review }: Props) {
+export function SettingsMenu({ themeMode, onThemeChange, onOpenShortcuts, review }: Props) {
   const [open, setOpen] = useState(false)
   const [themeOpen, setThemeOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -95,8 +96,32 @@ export function SettingsMenu({ themeMode, onThemeChange, review }: Props) {
             </span>
           </button>
 
+          {themeOpen && (
+            <div className="settings-submenu" role="group" aria-label="Theme">
+              {THEME_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={themeMode === opt.id}
+                  className={`settings-menu-item ${themeMode === opt.id ? 'is-active' : ''}`}
+                  onClick={() => {
+                    onThemeChange(opt.id)
+                    setOpen(false)
+                  }}
+                >
+                  <span>{opt.label}</span>
+                  {themeMode === opt.id && (
+                    <span className="settings-check">✓</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+
           {review && (
-            <div className="settings-submenu" role="group" aria-label="Project review view">
+            <div role="group" aria-label="Project review view">
+              <div className="settings-divider" role="separator" />
               <div className="settings-menu-heading" title="How the canvas opens for anyone reviewing this project. Each person can still toggle their own view.">
                 Project opens with
               </div>
@@ -128,28 +153,19 @@ export function SettingsMenu({ themeMode, onThemeChange, review }: Props) {
             </div>
           )}
 
-          {themeOpen && (
-            <div className="settings-submenu" role="group" aria-label="Theme">
-              {THEME_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={themeMode === opt.id}
-                  className={`settings-menu-item ${themeMode === opt.id ? 'is-active' : ''}`}
-                  onClick={() => {
-                    onThemeChange(opt.id)
-                    setOpen(false)
-                  }}
-                >
-                  <span>{opt.label}</span>
-                  {themeMode === opt.id && (
-                    <span className="settings-check">✓</span>
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="settings-divider" role="separator" />
+          <button
+            type="button"
+            role="menuitem"
+            className="settings-menu-item"
+            onClick={() => {
+              onOpenShortcuts()
+              setOpen(false)
+            }}
+          >
+            <span>Keyboard shortcuts</span>
+            <kbd className="settings-menu-meta">?</kbd>
+          </button>
         </div>
       )}
     </div>
