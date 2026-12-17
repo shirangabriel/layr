@@ -6,7 +6,9 @@
  * gives one screen per page.
  *
  * Controls: drag or scroll to pan; pinch or ⌘/Ctrl + scroll to zoom at the pointer; + / − / 0 (100%)
- * / 1 (fit all) / 2 (fit the current screen), ← → for the previous / next screen.
+ * / 1 (fit all) / 2 (fit the current screen), ← → for the previous / next screen. Flow (F) is the
+ * canvas's flow view: screens move into the order a user goes through them, joined screen to screen
+ * by right-angled arrows; back links and long jumps are chips under each screen.
  *
  * Play (P) opens the prototype on its own, one screen at a time at phone size, and tap actions
  * play their native transitions (src/motion) for iOS, Android or the web: the viewer's phone, else
@@ -15,6 +17,10 @@
 import { CARD_GAP, planTransition, type TransitionPlan } from '../motion/transitions.js'
 import { STATUS_BAR_HEIGHT } from '../scene/types.js'
 import { MOTION_PLATFORMS, TRANSITIONS, type MotionPlatform } from '../motion/types.js'
+import { FLOW_ENTRY_Y, FLOW_LANE, FLOW_MAX_SPAN, flowLayout, type FlowLayout } from '../scene/flow-layout.js'
+import type { ScreenExtent } from '../scene/layout.js'
+import { laneOrder, rounded, type Pt, type Run } from '../scene/flow-route.js'
+import type { Journey, MobileScreen } from '../scene/types.js'
 
 export interface ReviewHotspot {
   x: number
@@ -102,6 +108,144 @@ function layout(screens: ReviewScreen[], positions?: Record<string, { x: number;
   return out
 }
 
+/** Flow view: room kept above each screen for its name, and the smallest zoom jump chips shrink at. */
+const LABEL_ROOM = 90
+const JUMP_MIN_Z = 0.6
+
+interface FlowView {
+  /** Where each screen goes in the flow view. */
+  at: Map<string, { x: number; y: number }>
+  /** Arrows, one per pair of screens, as SVG. */
+  svg: string
+  /** Back links and long jumps of each screen: chips under it, not lines. */
+  jumps: Map<string, { to: string; back: boolean }[]>
+}
+
+/**
+ * The flow view, as the canvas's (⇧F): screens laid out left to right in the order a user moves
+ * through them (flowLayout), one right-angled arrow per pair of screens from edge to edge, routed
+ * through lanes in the column gaps; arrows into one screen merge. Back links and links that skip
+ * far ahead (tab bars, "Home") would cross the whole flow, so they're chips under the screen.
+ */
+function flowView(placed: Placed[], journey: boolean): FlowView | null {
+  const ids = new Set(placed.map((s) => s.id))
+  const targets = new Map<string, string[]>()
+  for (const s of placed) {
+    const t = [...new Set(s.hotspots.filter((h) => !h.back && h.to && h.to !== s.id && ids.has(h.to)).map((h) => h.to!))]
+    if (t.length) targets.set(s.id, t)
+  }
+  if (!targets.size) return null
+  // flowLayout reads screens as the canvas has them: size, saved position, and navigate actions.
+  const pseudo = placed.map((s) => ({
+    id: s.id,
+    name: s.name,
+    width: s.width,
+    height: s.height,
+    x: s.lx,
+    y: s.ly,
+    pageId: 'p',
+    nodes: Object.fromEntries((targets.get(s.id) ?? []).map((to, i) => [`n${i}`, { id: `n${i}`, action: { type: 'navigate', to } }])),
+  })) as unknown as MobileScreen[]
+  const journeys = journey ? [{ id: 'j', name: 'j', steps: placed.map((s) => s.id) }] : []
+  const nameOf = new Map(placed.map((s) => [s.id, s.name]))
+  const isJump = (f: FlowLayout, from: string, to: string) => {
+    const a = f.column.get(from)
+    const b = f.column.get(to)
+    return a !== undefined && b !== undefined && (b <= a || b - a > FLOW_MAX_SPAN)
+  }
+  /**
+   * Room each screen needs as drawn on the share page: its name label above (it keeps its size
+   * on screen, so it takes more of the board when zoomed out) and its jump chips below. The
+   * layout sees screens that tall, so lines and neighbours stay clear of both.
+   */
+  const chipRoom = (f: FlowLayout | null, s: Placed) => {
+    if (!f) return 0
+    const texts = (targets.get(s.id) ?? []).filter((to) => isJump(f, s.id, to)).map((to) => nameOf.get(to)!)
+    if (!texts.length) return 0
+    let rows = 1
+    let x = 0
+    for (const t of texts) {
+      const w = Math.min(s.width, (t.length * 7 + 30) / JUMP_MIN_Z)
+      if (x && x + w > s.width) { rows++; x = 0 }
+      x += w + 6 / JUMP_MIN_Z
+    }
+    return (12 + rows * 30) / JUMP_MIN_Z
+  }
+  const run = (prev: FlowLayout | null) => {
+    const room = new Map(placed.map((s) => [s.id, LABEL_ROOM + chipRoom(prev, s)]))
+    return flowLayout(pseudo, {
+      originX: 0,
+      originY: 0,
+      journeys: journeys as Journey[],
+      extentOf: (m) => ({ width: m.width, height: m.height + room.get(m.id)! }) as ScreenExtent,
+    })
+  }
+  // Which links are jumps depends on the columns, so lay out once, then again with chip room.
+  const flow = run(run(null))
+  // The screen itself sits below its label room.
+  const box = new Map(placed.map((s) => {
+    const b = flow.boxes.get(s.id)
+    return [s.id, b && { x: b.x, y: b.y + LABEL_ROOM, w: s.width, h: s.height }]
+  }))
+
+  interface Draft { from: string; to: string; ys: number[]; gaps: number[]; groups: string[]; exit: Pt; end: Pt }
+  const drafts: Draft[] = []
+  const runs = new Map<number, Run[]>()
+  const jumps = new Map<string, { to: string; back: boolean }[]>()
+  for (const s of placed) {
+    const S = box.get(s.id)
+    const a = flow.column.get(s.id)
+    if (!S || a === undefined) continue
+    const forward: { to: string; T: { x: number; y: number; w: number; h: number } }[] = []
+    for (const to of targets.get(s.id) ?? []) {
+      const b = flow.column.get(to)
+      const T = box.get(to)
+      if (b === undefined || !T) continue
+      if (isJump(flow, s.id, to)) jumps.set(s.id, [...(jumps.get(s.id) ?? []), { to, back: b <= a }])
+      else forward.push({ to, T })
+    }
+    // Arrows leave the right edge one under another, in the order of where they're going.
+    forward.sort((p, q) => p.T.y - q.T.y)
+    forward.forEach(({ to, T }, i) => {
+      const b = flow.column.get(to)!
+      const y0 = S.y + Math.min(FLOW_ENTRY_Y + i * 22, S.h - 16)
+      const ys = [y0, ...(flow.waypoints.get(`${s.id}>${to}`) ?? []), T.y + FLOW_ENTRY_Y]
+      const gaps: number[] = []
+      for (let l = a; l < b; l++) gaps.push(l)
+      if (ys.length !== gaps.length + 1) return
+      const groups = gaps.map((_, k) => (k === gaps.length - 1 ? `in:${to}` : `${s.id}>${to}`))
+      drafts.push({ from: s.id, to, ys, gaps, groups, exit: { x: S.x + S.w, y: y0 }, end: { x: T.x, y: T.y + FLOW_ENTRY_Y } })
+      gaps.forEach((g, k) => runs.set(g, [...(runs.get(g) ?? []), { gap: g, y1: ys[k]!, y2: ys[k + 1]!, dir: 1, group: groups[k]! }]))
+    })
+  }
+  // A lane per group in each gap, ordered for the fewest crossings, centred in the gap.
+  const laneX = new Map<string, number>()
+  for (const [g, rs] of runs) {
+    const order = laneOrder(rs)
+    const left = flow.columns[g]!.x + flow.columns[g]!.w
+    const right = flow.columns[g + 1]!.x
+    const step = Math.min(FLOW_LANE * 1.4, (right - left - 48) / Math.max(1, order.length - 1))
+    const x0 = (left + right) / 2 - (step * (order.length - 1)) / 2
+    order.forEach((group, i) => laneX.set(`${g}|${group}`, x0 + i * step))
+  }
+  const anchor = (id: string) => `screen-${encodeURIComponent(id)}`
+  const name = new Map(placed.map((s) => [s.id, s.name]))
+  const svg = drafts
+    .map(({ from, to, ys, gaps, groups, exit, end }) => {
+      const pts: Pt[] = [exit]
+      gaps.forEach((g, i) => {
+        const x = laneX.get(`${g}|${groups[i]}`)!
+        pts.push({ x, y: ys[i]! }, { x, y: ys[i + 1]! })
+      })
+      pts.push(end)
+      const d = rounded(pts.map((p) => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 })), 12)
+      return `<g class="arrow" data-from="${anchor(from)}" data-to="${anchor(to)}"><path class="line" d="${d}" marker-end="url(#flow-head)"/><path class="hit" d="${d}"><title>${esc(name.get(from)!)} → ${esc(name.get(to)!)}</title></path></g>`
+    })
+    .join('')
+  const at = new Map([...box].filter(([, b]) => b).map(([id, b]) => [id, { x: b!.x, y: b!.y }]))
+  return { at, svg, jumps }
+}
+
 export function buildReviewHtml(opts: {
   project: string
   title: string
@@ -115,6 +259,7 @@ export function buildReviewHtml(opts: {
   const when = (opts.exportedAt ?? new Date()).toISOString().slice(0, 16).replace('T', ' ')
   const anchor = (id: string) => `screen-${encodeURIComponent(id)}`
   const placed = layout(opts.screens, opts.positions, opts.flow)
+  const flow = flowView(placed, !!opts.flow)
   const screens = placed
     .map((s, i) => {
       const spots = s.hotspots
@@ -130,11 +275,19 @@ export function buildReviewHtml(opts: {
         })
         .join('')
       const play = ` data-motion="${s.motion ?? 'web'}" data-vh="${s.viewHeight ?? s.height}" data-sb="${s.statusBar ?? 0}"${s.modal ? ` data-modal="${s.modal}"` : ''}`
-      return `<section class="screen" id="${anchor(s.id)}" data-name="${esc(s.name)}" data-n="${i + 1}" data-x="${s.lx}" data-y="${s.ly}" data-w="${s.width}" data-h="${s.height}"${play} style="left:${s.lx}px;top:${s.ly}px;width:${s.width}px;--sw:${s.width}">
+      const fa = flow?.at.get(s.id)
+      const fl = fa ? ` data-fx="${fa.x}" data-fy="${fa.y}"` : ''
+      const jumps = (flow?.jumps.get(s.id) ?? [])
+        .map((j) => {
+          const t = opts.screens.find((x) => x.id === j.to)!
+          return `<a class="jump" href="#${anchor(j.to)}" data-to="${anchor(j.to)}" title="Go to ${esc(t.name)}">${j.back ? '↩' : '→'} ${esc(t.name)}</a>`
+        })
+        .join('')
+      return `<section class="screen" id="${anchor(s.id)}" data-name="${esc(s.name)}" data-n="${i + 1}" data-x="${s.lx}" data-y="${s.ly}"${fl} data-w="${s.width}" data-h="${s.height}"${play} style="left:${s.lx}px;top:${s.ly}px;width:${s.width}px;--sw:${s.width}">
   <header class="label"><span class="n">${i + 1}</span> ${esc(s.name)}</header>
   <div class="frame" style="width:${s.width}px;height:${s.height}px">
     <img src="${s.png}" width="${s.width}" height="${s.height}" alt="${esc(s.name)}" draggable="false">${spots}
-  </div>
+  </div>${jumps ? `\n  <nav class="jumps" aria-label="Also goes to">${jumps}</nav>` : ''}
 </section>`
     })
     .join('\n')
@@ -183,6 +336,28 @@ export function buildReviewHtml(opts: {
   .hot.is-missing { cursor: not-allowed; }
   .show-hot .hot.is-missing, .hint-hot .hot.is-missing { outline-style: dashed; outline-color: rgba(240,68,56,.8); background: rgba(240,68,56,.08); }
 
+  /* Flow view (as the canvas's ⇧F): screens in flow order, joined edge to edge by right-angled arrows. */
+  .flows { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; display: none; --k: calc(1 / clamp(.12, var(--z, 1), 2)); }
+  .show-flow .flows { display: block; animation: flow-in .3s .4s both; }
+  @keyframes flow-in { from { opacity: 0; } }
+  .flows .line { fill: none; stroke: #8A8FA0; stroke-width: calc(1.75px * var(--k)); stroke-linejoin: round; transition: opacity .15s, stroke .15s; }
+  .flows #flow-head path { fill: #8A8FA0; }
+  .flows #flow-head-on path { fill: var(--accent); }
+  .flows .hit { fill: none; stroke: transparent; stroke-width: calc(14px * var(--k)); pointer-events: stroke; cursor: pointer; }
+  .flows .arrow:hover .line, .flows .arrow.is-related .line { stroke: var(--accent); stroke-width: calc(2.5px * var(--k)); marker-end: url(#flow-head-on); }
+  .flows.has-focus .arrow:not(.is-related) { opacity: .2; }
+  .viewport.panning .flows .hit, .viewport.panning .jump { pointer-events: none; }
+  .world.relayout .screen { transition: left .5s cubic-bezier(.2, .8, .2, 1), top .5s cubic-bezier(.2, .8, .2, 1); }
+  /* Back links and long jumps: chips under the screen, not lines across the flow. */
+  .jumps { position: absolute; left: 0; top: 100%; display: none; flex-wrap: wrap; gap: 6px; padding-top: 12px; --jz: clamp(${JUMP_MIN_Z}, var(--z, 1), 1.5);
+    width: calc(var(--sw) * var(--jz) * 1px); transform-origin: 0 0; transform: scale(calc(1 / var(--jz))); }
+  .show-flow .jumps { display: flex; animation: flow-in .3s .4s both; }
+  .world.tiny .jumps { visibility: hidden; }
+  .jump { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 10px; border-radius: 12px; background: var(--card); color: var(--muted); font-size: 12px; text-decoration: none; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .jump:hover { color: var(--accent); }
+  .group button.is-on { background: var(--accent); color: #fff; }
+  .group button.is-on:hover { background: var(--accent); }
+
   .mini { position: absolute; right: 16px; bottom: 16px; z-index: 4; padding: 8px; border-radius: 12px; background: rgba(255,255,255,.92); box-shadow: 0 4px 20px rgba(0,0,0,.14); cursor: pointer; touch-action: none; }
   .mini-inner { position: relative; }
   .mini i { position: absolute; display: block; border-radius: 2px; background: #C9C9D0; }
@@ -196,7 +371,7 @@ export function buildReviewHtml(opts: {
     .mini { display: none; }
     .help { max-width: calc(100% - 32px); }
   }
-  @media (prefers-reduced-motion: reduce) { .frame, .hot, .help { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .frame, .hot, .help { transition: none; } .show-flow .flows, .show-flow .jumps { animation: none; } .flows .line, .world.relayout .screen { transition: none; } }
   /* Play: the prototype at phone size, with native transitions (src/motion). */
   .player { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #141416; color: #fff; }
   .player[hidden] { display: none; }
@@ -221,7 +396,7 @@ export function buildReviewHtml(opts: {
     @page { margin: 12mm; }
     html, body { height: auto; overflow: visible; display: block; background: #fff; }
     .top { position: static; background: none; border: none; }
-    .tools, .mini, .help { display: none; }
+    .tools, .mini, .help, .flows, .jumps { display: none !important; }
     .viewport { overflow: visible; }
     .world { position: static; transform: none !important; --z: 1 !important; }
     .screen { position: static; break-inside: avoid; page-break-after: always; display: flex; flex-direction: column; align-items: center; width: auto !important; }
@@ -243,7 +418,8 @@ export function buildReviewHtml(opts: {
       <button type="button" class="where" data-go="here" title="Zoom to this screen (2)"></button>
       <button type="button" data-go="next" title="Next screen (→)" aria-label="Next screen">›</button>
     </div>
-    <div class="group" role="group" aria-label="Play">
+    <div class="group" role="group" aria-label="View">
+      ${flow ? `<button type="button" data-go="flow" aria-pressed="false" title="Flow view: screens in the order a user moves through them, with arrows (F)">↝ Flow</button>` : ''}
       <button type="button" data-go="play" title="Play the prototype with native transitions (P)">▶ Play</button>
     </div>
     <div class="group" role="group" aria-label="Zoom">
@@ -257,9 +433,10 @@ export function buildReviewHtml(opts: {
 <div class="viewport" id="vp" tabindex="0" aria-label="Screens canvas">
   <div class="world" id="world">
 ${screens}
+    <svg class="flows" id="flows" aria-hidden="true"><defs><marker id="flow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker><marker id="flow-head-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>${flow?.svg ?? ''}</svg>
   </div>
   <div class="mini" id="mini" aria-hidden="true"><div class="mini-inner" id="mini-inner"></div></div>
-  <div class="help" id="help">Drag or scroll to move · pinch or ⌘ scroll to zoom · tap a button on a screen to follow the flow · ▶ Play for the prototype</div>
+  <div class="help" id="help">Drag or scroll to move · pinch or ⌘ scroll to zoom · tap a button on a screen to follow the flow${flow ? ' · ↝ Flow lays the screens out as a flow' : ''} · ▶ Play for the prototype</div>
 </div>
 <div class="player" id="player" hidden role="dialog" aria-label="Prototype">
   <div class="pl-bar">
@@ -281,13 +458,20 @@ ${screens}
   const screens = [...document.querySelectorAll('.screen')].map((el) => ({
     el, id: el.id, name: el.dataset.name, n: +el.dataset.n,
     x: +el.dataset.x, y: +el.dataset.y, w: +el.dataset.w, h: +el.dataset.h,
+    // Saved arrangement, and the flow view's (when the screen has a place in it).
+    home: { x: +el.dataset.x, y: +el.dataset.y },
+    flow: el.dataset.fx ? { x: +el.dataset.fx, y: +el.dataset.fy } : null,
   }))
   const byId = new Map(screens.map((s) => [s.id, s]))
   const LABEL = 30
-  const bounds = {
-    x0: Math.min(...screens.map((s) => s.x)), y0: Math.min(...screens.map((s) => s.y)) - LABEL,
-    x1: Math.max(...screens.map((s) => s.x + s.w)), y1: Math.max(...screens.map((s) => s.y + s.h)),
+  let bounds
+  function measure() {
+    bounds = {
+      x0: Math.min(...screens.map((s) => s.x)), y0: Math.min(...screens.map((s) => s.y)) - LABEL,
+      x1: Math.max(...screens.map((s) => s.x + s.w)), y1: Math.max(...screens.map((s) => s.y + s.h)),
+    }
   }
+  measure()
   const MIN = 0.05, MAX = 4, PAD = 48
   const minW = Math.min(...screens.map((s) => s.w))
   // The camera: the world point at the centre of the viewport, and the zoom.
@@ -477,7 +661,12 @@ ${screens}
   vp.addEventListener('click', (e) => {
     const a = e.target.closest('a.hot')
     if (a) e.preventDefault()
+    const jump = e.target.closest('a.jump')
+    if (jump) e.preventDefault()
     if (dragged || e.target.closest('.mini')) return
+    const arrow = e.target.closest('.flows .arrow')
+    if (arrow) return go(byId.get(arrow.dataset.to), true, byId.get(arrow.dataset.from))
+    if (jump) return go(byId.get(jump.dataset.to), true, byId.get(jump.closest('.screen').id))
     if (a && a.hasAttribute('data-back')) return back()
     if (a && a.dataset.to) return go(byId.get(a.dataset.to), true, byId.get(a.closest('.screen').id))
     // A tap on a screen outside its tap targets shows where they are, like a prototype.
@@ -505,6 +694,7 @@ ${screens}
     else if (k === 'ArrowLeft' && !mod && here) go(screens[here.n - 2] || null)
     else if (k === 'Backspace' && trail.length) back()
     else if ((k === 'p' || k === 'P') && !mod) openPlayer(here || screens[0])
+    else if ((k === 'f' || k === 'F') && !mod && flowBtn) toggleFlow()
     else return
     e.preventDefault()
   })
@@ -522,24 +712,79 @@ ${screens}
     else if (g === 'next' && here) go(screens[here.n] || null)
     else if (g === 'here' && here) glide(camFor(here, false))
     else if (g === 'play') openPlayer(here || screens[0])
+    else if (g === 'flow') toggleFlow()
   })
+
+  // ---- Flow view: arrows from tap targets to the screens they open ---------------------------
+  const flows = document.getElementById('flows')
+  const flowBtn = document.querySelector('[data-go=flow]')
+  const arrowEls = [...flows.querySelectorAll('.arrow')]
+  let relayoutTimer = 0
+  /** Screens glide into the flow arrangement (or back to the saved one) and the camera fits it. */
+  function toggleFlow(on = !vp.classList.contains('show-flow')) {
+    vp.classList.toggle('show-flow', on)
+    flowBtn.classList.toggle('is-on', on)
+    flowBtn.setAttribute('aria-pressed', String(on))
+    hideHelp()
+    focusFlow(null)
+    if (!reduced) {
+      world.classList.add('relayout')
+      clearTimeout(relayoutTimer)
+      relayoutTimer = setTimeout(() => world.classList.remove('relayout'), 550)
+    }
+    for (const s of screens) {
+      const p = (on && s.flow) || s.home
+      s.x = p.x; s.y = p.y
+      s.el.style.left = p.x + 'px'
+      s.el.style.top = p.y + 'px'
+    }
+    measure()
+    buildMini()
+    here = null
+    glide(fitAll())
+  }
+  // The screen under the pointer brings out its own arrows (in and out) and fades the rest.
+  let focusId = null
+  function focusFlow(id) {
+    if (id === focusId) return
+    focusId = id
+    let any = false
+    for (const el of arrowEls) {
+      const rel = !!id && (el.dataset.from === id || el.dataset.to === id)
+      el.classList.toggle('is-related', rel)
+      any = any || rel
+    }
+    flows.classList.toggle('has-focus', any)
+  }
+  world.addEventListener('pointerover', (e) => {
+    if (!vp.classList.contains('show-flow') || e.target.closest('.flows')) return
+    const s = e.target.closest('.screen')
+    focusFlow(s ? s.id : null)
+  })
+  world.addEventListener('pointerleave', () => focusFlow(null))
   document.getElementById('hot').addEventListener('change', (e) => vp.classList.toggle('show-hot', e.target.checked))
 
   // ---- Minimap -------------------------------------------------------------------------------
   const mini = document.getElementById('mini')
   const inner = document.getElementById('mini-inner')
-  const bw = bounds.x1 - bounds.x0, bh = bounds.y1 - bounds.y0
-  const ms = Math.min(180 / bw, 130 / bh)
-  inner.style.width = bw * ms + 'px'
-  inner.style.height = bh * ms + 'px'
-  miniRects = screens.map((s) => {
-    const r = document.createElement('i')
-    r.style.cssText = 'left:' + (s.x - bounds.x0) * ms + 'px;top:' + (s.y - bounds.y0) * ms + 'px;width:' + Math.max(2, s.w * ms) + 'px;height:' + Math.max(2, s.h * ms) + 'px'
-    inner.appendChild(r)
-    return r
-  })
+  let bw, bh, ms
   const box = document.createElement('b')
-  inner.appendChild(box)
+  function buildMini() {
+    bw = bounds.x1 - bounds.x0; bh = bounds.y1 - bounds.y0
+    ms = Math.min(180 / bw, 130 / bh)
+    inner.style.width = bw * ms + 'px'
+    inner.style.height = bh * ms + 'px'
+    inner.innerHTML = ''
+    miniRects = screens.map((s) => {
+      const r = document.createElement('i')
+      r.style.cssText = 'left:' + (s.x - bounds.x0) * ms + 'px;top:' + (s.y - bounds.y0) * ms + 'px;width:' + Math.max(2, s.w * ms) + 'px;height:' + Math.max(2, s.h * ms) + 'px'
+      r.classList.toggle('is-here', s === here)
+      inner.appendChild(r)
+      return r
+    })
+    inner.appendChild(box)
+  }
+  buildMini()
   function drawMini(v) {
     const x0 = cam.x - v.w / 2 / cam.z, y0 = cam.y - v.h / 2 / cam.z
     const l = clamp((x0 - bounds.x0) * ms, -4, bw * ms), t = clamp((y0 - bounds.y0) * ms, -4, bh * ms)
